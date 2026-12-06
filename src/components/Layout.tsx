@@ -1,0 +1,128 @@
+import React from 'react';
+import {
+  AlertCircle,
+  BarChart3,
+  BookOpen,
+  CalendarDays,
+  CheckCircle2,
+  Info,
+  LucideIcon,
+  PlusCircle,
+} from 'lucide-react';
+import { useTraining } from '../context/TrainingContext';
+
+export type NavTab = 'dashboard' | 'log' | 'techniques' | 'history';
+
+interface LayoutProps {
+  activeTab: NavTab;
+  onTabChange: (tab: NavTab) => void;
+  children: React.ReactNode;
+}
+
+const NAV_ITEMS: { id: NavTab; label: string; icon: LucideIcon }[] = [
+  { id: 'dashboard', label: 'Statistiikat', icon: BarChart3 },
+  { id: 'log', label: 'Kirjaa', icon: PlusCircle },
+  { id: 'techniques', label: 'Tekniikat', icon: BookOpen },
+  { id: 'history', label: 'Historia', icon: CalendarDays },
+];
+
+export const Layout: React.FC<LayoutProps> = ({ activeTab, onTabChange, children }) => {
+  const { data, toast } = useTraining();
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div>
+          <div className="brand-lockup">
+            <div className="brand-badge">M</div>
+            <div>
+              <div className="brand-title">MatLog</div>
+              <span className="brand-subtitle">MMA &amp; Urheiluseuranta</span>
+            </div>
+          </div>
+
+          <nav className="sidebar-nav" aria-label="Päänavigaatio">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onTabChange(item.id)}
+                  className={`sidebar-nav-btn ${activeTab === item.id ? 'active' : ''}`}
+                >
+                  <Icon size={18} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="sidebar-footer">
+          <div style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: 4 }}>
+            Paikallinen tallennus
+          </div>
+          <div>
+            {data.sessions.length} treeniä &bull; {data.techniques.length} tekniikkaa
+          </div>
+        </div>
+      </aside>
+
+      <header className="mobile-header">
+        <div className="brand-lockup">
+          <div className="brand-badge">M</div>
+          <div>
+            <div className="brand-title">MatLog</div>
+            <span className="brand-subtitle">MMA &amp; Urheiluseuranta</span>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          onClick={() => onTabChange('log')}
+        >
+          <PlusCircle size={15} />
+          Kirjaa
+        </button>
+      </header>
+
+      <main className="main-content">{children}</main>
+
+      <nav className="bottom-nav" aria-label="Mobiilinavigaatio">
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onTabChange(item.id)}
+              className={`bottom-nav-btn ${activeTab === item.id ? 'active' : ''}`}
+            >
+              <Icon size={20} />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {toast && (
+        <div
+          role="status"
+          className={`toast ${
+            toast.variant === 'error'
+              ? 'toast-error'
+              : toast.variant === 'success'
+              ? 'toast-success'
+              : ''
+          }`}
+        >
+          {toast.variant === 'success' && <CheckCircle2 size={16} color="#10b981" />}
+          {toast.variant === 'error' && <AlertCircle size={16} color="#f43f5e" />}
+          {toast.variant === 'info' && <Info size={16} color="#38bdf8" />}
+          <span>{toast.text}</span>
+        </div>
+      )}
+    </div>
+  );
+};
