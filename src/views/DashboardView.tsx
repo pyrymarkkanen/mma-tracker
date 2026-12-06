@@ -266,7 +266,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onQuickLog, onEdit
               </button>
             ))}
           </div>
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => onQuickLog()}>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm desktop-only"
+            onClick={() => onQuickLog()}
+          >
             <PlusCircle size={16} />
             Kirjaa treeni
           </button>
@@ -531,7 +535,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onQuickLog, onEdit
                     <YAxis
                       type="category"
                       dataKey="name"
-                      width={120}
+                      width={104}
                       tick={{ fill: '#e2e8f0', fontSize: 12 }}
                     />
                     <Tooltip
@@ -620,7 +624,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onQuickLog, onEdit
                   <YAxis
                     type="category"
                     dataKey="name"
-                    width={120}
+                    width={104}
                     tick={{ fill: '#e2e8f0', fontSize: 12 }}
                   />
                   <Tooltip

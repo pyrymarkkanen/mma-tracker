@@ -269,15 +269,14 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
             <input
               type="text"
               className="input"
-              style={{ flex: 1, minWidth: 180 }}
+              style={{ flex: '1 1 180px', minWidth: 0 }}
               placeholder="Uusi aihe tai laji (esim. Juoksu, Sali, Lukkopaini)"
               value={newTopicName}
               onChange={(e) => setNewTopicName(e.target.value)}
               required
             />
             <select
-              className="select"
-              style={{ width: 150 }}
+              className="select filter-select"
               value={newTopicCategory}
               onChange={(e) => setNewTopicCategory(e.target.value as TopicCategory)}
             >
@@ -322,15 +321,14 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
                 type="text"
                 className="input"
                 aria-label="Aihealueen nimi"
-                style={{ flex: 1, minWidth: 160 }}
+                style={{ flex: '1 1 180px', minWidth: 0 }}
                 value={editTopicName}
                 onChange={(e) => setEditTopicName(e.target.value)}
                 required
               />
               <select
-                className="select"
+                className="select filter-select"
                 aria-label="Aihealueen kategoria"
-                style={{ width: 150 }}
                 value={editTopicCategory}
                 onChange={(e) => setEditTopicCategory(e.target.value as TopicCategory)}
               >
@@ -508,7 +506,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
       {/* Search & Filters */}
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="inline-row" style={{ marginBottom: 12 }}>
-          <div style={{ position: 'relative', flex: 1, minWidth: 200 }}>
+          <div style={{ position: 'relative', flex: '1 1 200px', minWidth: 0 }}>
             <Search
               size={15}
               style={{
@@ -530,9 +528,8 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
           </div>
 
           <select
-            className="select"
+            className="select filter-select"
             aria-label="Järjestys"
-            style={{ width: 220 }}
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as SortKey)}
           >

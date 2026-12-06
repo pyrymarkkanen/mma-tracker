@@ -370,7 +370,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onEditSession, onOpenA
       {/* Filters */}
       <div className="card">
         <div className="inline-row">
-          <div style={{ position: 'relative', flex: 1, minWidth: 190 }}>
+          <div style={{ position: 'relative', flex: '1 1 200px', minWidth: 0 }}>
             <Search
               size={15}
               style={{
@@ -392,9 +392,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onEditSession, onOpenA
           </div>
 
           <select
-            className="select"
+            className="select filter-select"
             aria-label="Suodata aihealueen mukaan"
-            style={{ width: 185 }}
             value={topicFilter}
             onChange={(e) => setTopicFilter(e.target.value)}
           >
@@ -407,9 +406,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onEditSession, onOpenA
           </select>
 
           <select
-            className="select"
+            className="select filter-select"
             aria-label="Suodata treenityypin mukaan"
-            style={{ width: 175 }}
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value as SessionType | 'all')}
           >

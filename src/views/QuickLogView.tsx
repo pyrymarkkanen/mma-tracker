@@ -485,7 +485,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
               <input
                 type="text"
                 className="input"
-                style={{ flex: 1, minWidth: 180 }}
+                style={{ flex: '1 1 180px', minWidth: 0 }}
                 placeholder="Pohjan nimi, esim. Tiistain sparri..."
                 value={templateName}
                 onChange={(e) => setTemplateName(e.target.value)}
@@ -728,14 +728,13 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
                 <input
                   type="text"
                   className="input"
-                  style={{ flex: 1, minWidth: 160 }}
+                  style={{ flex: '1 1 180px', minWidth: 0 }}
                   placeholder="Esim. Juoksu, Voimaharjoittelu, Paini..."
                   value={newTopicName}
                   onChange={(e) => setNewTopicName(e.target.value)}
                 />
                 <select
-                  className="select"
-                  style={{ width: 140 }}
+                  className="select filter-select"
                   value={newTopicCategory}
                   onChange={(e) => setNewTopicCategory(e.target.value as TopicCategory)}
                 >
@@ -839,14 +838,13 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
               <input
                 type="text"
                 className="input"
-                style={{ flex: 1, minWidth: 160 }}
+                style={{ flex: '1 1 180px', minWidth: 0 }}
                 placeholder="Tekniikan nimi, esim. Calf Kick, D'Arce..."
                 value={newTechName}
                 onChange={(e) => setNewTechName(e.target.value)}
               />
               <select
-                className="select"
-                style={{ width: 190 }}
+                className="select filter-select"
                 value={newTechTopicId}
                 onChange={(e) => setNewTechTopicId(e.target.value)}
               >
