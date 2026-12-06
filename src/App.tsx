@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
+import { AuthModal } from './components/AuthModal';
 import { Layout, NavTab } from './components/Layout';
+import { AuthProvider } from './context/AuthContext';
 import { TrainingProvider } from './context/TrainingContext';
 import { TrainingSession } from './types/training';
 import { DashboardView } from './views/DashboardView';
@@ -13,6 +15,7 @@ const AppContent: React.FC = () => {
   const [preselect, setPreselect] = useState<{ topicId?: string; techniqueId?: string } | null>(
     null
   );
+  const [authModalOpen, setAuthModalOpen] = useState(false);
 
   const handleOpenQuickLog = (opts?: { topicId?: string; techniqueId?: string }) => {
     setEditingSession(null);
@@ -34,30 +37,40 @@ const AppContent: React.FC = () => {
     setActiveTab(tab);
   };
 
+  const openAuthModal = () => setAuthModalOpen(true);
+
   return (
-    <Layout activeTab={activeTab} onTabChange={handleTabChange}>
-      {activeTab === 'dashboard' && <DashboardView onQuickLog={handleOpenQuickLog} />}
-      {activeTab === 'log' && (
-        <QuickLogView
-          editingSession={editingSession}
-          preselect={preselect}
-          onFinish={() => {
-            setEditingSession(null);
-            setPreselect(null);
-            setActiveTab('dashboard');
-          }}
-        />
-      )}
-      {activeTab === 'techniques' && <TechniquesView onQuickLog={handleOpenQuickLog} />}
-      {activeTab === 'history' && <HistoryView onEditSession={handleEditSession} />}
-    </Layout>
+    <>
+      <Layout activeTab={activeTab} onTabChange={handleTabChange} onOpenAuth={openAuthModal}>
+        {activeTab === 'dashboard' && <DashboardView onQuickLog={handleOpenQuickLog} />}
+        {activeTab === 'log' && (
+          <QuickLogView
+            editingSession={editingSession}
+            preselect={preselect}
+            onFinish={() => {
+              setEditingSession(null);
+              setPreselect(null);
+              setActiveTab('dashboard');
+            }}
+          />
+        )}
+        {activeTab === 'techniques' && <TechniquesView onQuickLog={handleOpenQuickLog} />}
+        {activeTab === 'history' && (
+          <HistoryView onEditSession={handleEditSession} onOpenAuth={openAuthModal} />
+        )}
+      </Layout>
+
+      <AuthModal open={authModalOpen} onClose={() => setAuthModalOpen(false)} />
+    </>
   );
 };
 
 export const App: React.FC = () => (
-  <TrainingProvider>
-    <AppContent />
-  </TrainingProvider>
+  <AuthProvider>
+    <TrainingProvider>
+      <AppContent />
+    </TrainingProvider>
+  </AuthProvider>
 );
 
 export default App;

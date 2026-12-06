@@ -1,0 +1,287 @@
+import { describe, expect, it } from 'vitest';
+import { createInitialAppData } from '../data/defaultSeed';
+import { AppData, TrainingSession } from '../types/training';
+import {
+  buildMetaAfterFullReplace,
+  createEmptySyncMeta,
+  mergeAppDataWithRemote,
+  RemoteDataset,
+  SEED_EPOCH,
+} from './sync';
+
+const USER_ID = 'user-123';
+
+function makeSession(id: string, date: string, notes: string): TrainingSession {
+  return {
+    id,
+    date,
+    durationMinutes: 60,
+    rpe: 7,
+    sessionTypes: ['technique'],
+    topicIds: ['topic-boxing'],
+    techniqueIds: ['tech-jab'],
+    notes,
+    createdAt: `${date}T18:00:00.000Z`,
+  };
+}
+
+describe('sync merge engine', () => {
+  it('pushes all local topics, techniques, and sessions on first login to empty cloud', () => {
+    const localData = createInitialAppData();
+    const session = makeSession('session-1', '2026-12-05', 'Ensimmäinen treeni');
+    localData.sessions = [session];
+
+    const localMeta = createEmptySyncMeta();
+    localMeta.sessionUpdatedAt['session-1'] = '2026-12-05T19:00:00.000Z';
+
+    const emptyRemote: RemoteDataset = { topics: [], techniques: [], sessions: [] };
+    const now = '2026-12-06T10:00:00.000Z';
+
+    const result = mergeAppDataWithRemote(localData, localMeta, emptyRemote, USER_ID, now);
+
+    expect(result.data.topics).toHaveLength(localData.topics.length);
+    expect(result.data.techniques).toHaveLength(localData.techniques.length);
+    expect(result.data.sessions).toEqual([session]);
+
+    expect(result.pushPlan.topicsToUpsert).toHaveLength(localData.topics.length);
+    expect(result.pushPlan.techniquesToUpsert).toHaveLength(localData.techniques.length);
+    expect(result.pushPlan.sessionsToUpsert).toHaveLength(1);
+    expect(result.pushPlan.sessionsToUpsert[0].user_id).toBe(USER_ID);
+    expect(result.meta.lastSyncedAt).toBe(now);
+    expect(result.meta.lastSyncedUserId).toBe(USER_ID);
+    expect(result.meta.hasPendingChanges).toBe(false);
+  });
+
+  it('respects remote deletions and edits on a fresh second device without resurrecting defaults', () => {
+    // Device 2 starts fresh with default seed items (no updatedAt entries -> SEED_EPOCH)
+    const device2Data = createInitialAppData();
+    const device2Meta = createEmptySyncMeta();
+
+    const remote: RemoteDataset = {
+      topics: device2Data.topics.map((t, index) => ({
+        user_id: USER_ID,
+        id: t.id,
+        name: t.id === 'topic-boxing' ? 'Nyrkkeily & Pysty' : t.name,
+        color: t.color,
+        category: t.category,
+        sort_order: index,
+        updated_at: '2026-12-04T12:00:00.000Z',
+        deleted_at: t.id === 'topic-clinch' ? '2026-12-05T08:00:00.000Z' : null,
+      })),
+      techniques: device2Data.techniques.map((tech) => ({
+        user_id: USER_ID,
+        id: tech.id,
+        name: tech.name,
+        topic_id: tech.topicId,
+        proficiency: tech.id === 'tech-uppercut' ? 'go_to' : tech.proficiency,
+        notes: tech.notes,
+        created_at: tech.createdAt,
+        updated_at: '2026-12-04T12:00:00.000Z',
+        deleted_at: tech.id === 'tech-check-hook' ? '2026-12-05T08:00:00.000Z' : null,
+      })),
+      sessions: [
+        {
+          user_id: USER_ID,
+          id: 'remote-session-1',
+          date: '2026-12-05',
+          duration_minutes: 90,
+          rpe: 8,
+          session_types: ['sparring'],
+          topic_ids: ['topic-boxing'],
+          technique_ids: ['tech-jab'],
+          notes: 'Pilvestä haettu sparri',
+          created_at: '2026-12-05T19:00:00.000Z',
+          updated_at: '2026-12-05T19:00:00.000Z',
+          deleted_at: null,
+        },
+      ],
+    };
+
+    const result = mergeAppDataWithRemote(device2Data, device2Meta, remote, USER_ID);
+
+    expect(result.data.topics.find((t) => t.id === 'topic-clinch')).toBeUndefined();
+    expect(result.data.topics.find((t) => t.id === 'topic-boxing')?.name).toBe('Nyrkkeily & Pysty');
+    expect(result.data.techniques.find((t) => t.id === 'tech-check-hook')).toBeUndefined();
+    expect(result.data.techniques.find((t) => t.id === 'tech-uppercut')?.proficiency).toBe('go_to');
+    expect(result.data.sessions).toHaveLength(1);
+    expect(result.data.sessions[0].notes).toBe('Pilvestä haettu sparri');
+    expect(result.meta.deletedTopics['topic-clinch']).toBe('2026-12-05T08:00:00.000Z');
+    expect(result.meta.deletedTechniques['tech-check-hook']).toBe('2026-12-05T08:00:00.000Z');
+
+    // Fresh device must not push anything back over remote edits/deletes
+    expect(result.pushPlan.topicsToUpsert).toHaveLength(0);
+    expect(result.pushPlan.techniquesToUpsert).toHaveLength(0);
+    expect(result.pushPlan.sessionsToUpsert).toHaveLength(0);
+    expect(result.pushPlan.topicsToSoftDelete).toHaveLength(0);
+  });
+
+  it('merges concurrent offline edits using newer updatedAt and keeps distinct new sessions', () => {
+    const localData: AppData = {
+      version: 1,
+      topics: [],
+      techniques: [],
+      sessions: [
+        makeSession('s-shared-local-newer', '2026-12-05', 'Paikallinen uudempi muokkaus'),
+        makeSession('s-shared-remote-newer', '2026-12-04', 'Vanha paikallinen teksti'),
+        makeSession('s-local-only', '2026-12-06', 'Tehty salilla offline'),
+      ],
+    };
+
+    const localMeta = createEmptySyncMeta();
+    localMeta.sessionUpdatedAt['s-shared-local-newer'] = '2026-12-06T12:00:00.000Z';
+    localMeta.sessionUpdatedAt['s-shared-remote-newer'] = '2026-12-05T10:00:00.000Z';
+    localMeta.sessionUpdatedAt['s-local-only'] = '2026-12-06T13:00:00.000Z';
+
+    const remote: RemoteDataset = {
+      topics: [],
+      techniques: [],
+      sessions: [
+        {
+          user_id: USER_ID,
+          id: 's-shared-local-newer',
+          date: '2026-12-05',
+          duration_minutes: 60,
+          rpe: 7,
+          session_types: ['technique'],
+          topic_ids: ['topic-boxing'],
+          technique_ids: ['tech-jab'],
+          notes: 'Vanha pilviteksti',
+          created_at: '2026-12-05T18:00:00.000Z',
+          updated_at: '2026-12-05T18:00:00.000Z',
+          deleted_at: null,
+        },
+        {
+          user_id: USER_ID,
+          id: 's-shared-remote-newer',
+          date: '2026-12-04',
+          duration_minutes: 75,
+          rpe: 9,
+          session_types: ['sparring'],
+          topic_ids: ['topic-boxing'],
+          technique_ids: ['tech-jab'],
+          notes: 'Uudempi pilvimuokkaus',
+          created_at: '2026-12-04T18:00:00.000Z',
+          updated_at: '2026-12-06T11:30:00.000Z',
+          deleted_at: null,
+        },
+        {
+          user_id: USER_ID,
+          id: 's-remote-only',
+          date: '2026-12-03',
+          duration_minutes: 45,
+          rpe: 6,
+          session_types: ['conditioning'],
+          topic_ids: [],
+          technique_ids: [],
+          notes: 'Lisätty läppärillä',
+          created_at: '2026-12-03T18:00:00.000Z',
+          updated_at: '2026-12-03T19:00:00.000Z',
+          deleted_at: null,
+        },
+      ],
+    };
+
+    const result = mergeAppDataWithRemote(localData, localMeta, remote, USER_ID);
+
+    expect(result.data.sessions).toHaveLength(4);
+    expect(result.data.sessions.find((s) => s.id === 's-shared-local-newer')?.notes).toBe(
+      'Paikallinen uudempi muokkaus'
+    );
+    expect(result.data.sessions.find((s) => s.id === 's-shared-remote-newer')?.notes).toBe(
+      'Uudempi pilvimuokkaus'
+    );
+    expect(result.data.sessions.find((s) => s.id === 's-shared-remote-newer')?.rpe).toBe(9);
+    expect(result.data.sessions.find((s) => s.id === 's-local-only')).toBeDefined();
+    expect(result.data.sessions.find((s) => s.id === 's-remote-only')).toBeDefined();
+
+    // Only local-newer and local-only are pushed
+    const pushedIds = result.pushPlan.sessionsToUpsert.map((s) => s.id).sort();
+    expect(pushedIds).toEqual(['s-local-only', 's-shared-local-newer']);
+  });
+
+  it('queues soft delete when deleted locally offline and removes items deleted remotely', () => {
+    const localData: AppData = {
+      version: 1,
+      topics: [],
+      techniques: [],
+      sessions: [makeSession('s-deleted-remotely', '2026-12-02', 'Poistettu toisella laitteella')],
+    };
+
+    const localMeta = createEmptySyncMeta();
+    localMeta.deletedSessions['s-deleted-locally'] = '2026-12-06T14:00:00.000Z';
+    localMeta.sessionUpdatedAt['s-deleted-remotely'] = '2026-12-02T18:00:00.000Z';
+
+    const remote: RemoteDataset = {
+      topics: [],
+      techniques: [],
+      sessions: [
+        {
+          user_id: USER_ID,
+          id: 's-deleted-locally',
+          date: '2026-12-01',
+          duration_minutes: 60,
+          rpe: 7,
+          session_types: ['technique'],
+          topic_ids: [],
+          technique_ids: [],
+          notes: 'Vielä aktiivinen pilvessä',
+          created_at: '2026-12-01T18:00:00.000Z',
+          updated_at: '2026-12-01T19:00:00.000Z',
+          deleted_at: null,
+        },
+        {
+          user_id: USER_ID,
+          id: 's-deleted-remotely',
+          date: '2026-12-02',
+          duration_minutes: 60,
+          rpe: 7,
+          session_types: ['technique'],
+          topic_ids: [],
+          technique_ids: [],
+          notes: 'Poistettu toisella laitteella',
+          created_at: '2026-12-02T18:00:00.000Z',
+          updated_at: '2026-12-06T15:00:00.000Z',
+          deleted_at: '2026-12-06T15:00:00.000Z',
+        },
+      ],
+    };
+
+    const result = mergeAppDataWithRemote(localData, localMeta, remote, USER_ID);
+
+    expect(result.data.sessions).toHaveLength(0);
+    expect(result.pushPlan.sessionsToSoftDelete).toEqual([
+      { id: 's-deleted-locally', deletedAt: '2026-12-06T14:00:00.000Z' },
+    ]);
+    expect(result.meta.deletedSessions['s-deleted-locally']).toBe('2026-12-06T14:00:00.000Z');
+    expect(result.meta.deletedSessions['s-deleted-remotely']).toBe('2026-12-06T15:00:00.000Z');
+  });
+
+  it('buildMetaAfterFullReplace tombstones removed items and timestamps new ones', () => {
+    const prevData: AppData = {
+      version: 1,
+      topics: [{ id: 't1', name: 'A', color: '#fff', category: 'mma' }],
+      techniques: [],
+      sessions: [makeSession('s-old', '2026-12-01', 'Vanha')],
+    };
+    const prevMeta = createEmptySyncMeta();
+    prevMeta.lastSyncedAt = '2026-12-01T12:00:00.000Z';
+    prevMeta.lastSyncedUserId = USER_ID;
+
+    const nextData: AppData = {
+      version: 1,
+      topics: [{ id: 't1', name: 'A', color: '#fff', category: 'mma' }],
+      techniques: [],
+      sessions: [makeSession('s-new', '2026-12-06', 'Uusi')],
+    };
+
+    const now = '2026-12-06T16:00:00.000Z';
+    const nextMeta = buildMetaAfterFullReplace(prevData, prevMeta, nextData, now);
+
+    expect(nextMeta.deletedSessions['s-old']).toBe(now);
+    expect(nextMeta.sessionUpdatedAt['s-new']).toBe(now);
+    expect(nextMeta.topicUpdatedAt['t1']).toBe(now);
+    expect(nextMeta.hasPendingChanges).toBe(true);
+    expect(nextMeta.lastSyncedUserId).toBe(USER_ID);
+    expect(SEED_EPOCH).toBe('1970-01-01T00:00:00.000Z');
+  });
+});

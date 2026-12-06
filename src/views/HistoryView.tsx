@@ -1,13 +1,19 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  Cloud,
+  CloudOff,
   Download,
   Edit3,
+  LogIn,
+  LogOut,
+  RefreshCw,
   RotateCcw,
   Search,
   Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { useTraining } from '../context/TrainingContext';
 import {
   SESSION_TYPE_LABELS,
@@ -19,6 +25,7 @@ import { exportAppDataJson } from '../utils/storage';
 
 interface HistoryViewProps {
   onEditSession: (session: TrainingSession) => void;
+  onOpenAuth: () => void;
 }
 
 function formatSessionDate(dateStr: string): string {
@@ -30,8 +37,31 @@ function formatSessionDate(dateStr: string): string {
   });
 }
 
-export const HistoryView: React.FC<HistoryViewProps> = ({ onEditSession }) => {
-  const { data, deleteSession, loadDemoData, importData, resetData, showToast } = useTraining();
+function formatSyncTimestamp(iso: string): string {
+  return new Date(iso).toLocaleString('fi-FI', {
+    day: 'numeric',
+    month: 'numeric',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export const HistoryView: React.FC<HistoryViewProps> = ({ onEditSession, onOpenAuth }) => {
+  const { user, isConfigured, signOut } = useAuth();
+  const {
+    data,
+    deleteSession,
+    loadDemoData,
+    importData,
+    resetData,
+    showToast,
+    syncStatus,
+    lastSyncedAt,
+    syncError,
+    hasPendingChanges,
+    syncNow,
+  } = useTraining();
   const [search, setSearch] = useState('');
   const [topicFilter, setTopicFilter] = useState<string>('all');
   const [typeFilter, setTypeFilter] = useState<SessionType | 'all'>('all');
@@ -91,6 +121,14 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onEditSession }) => {
     }
   };
 
+  const handleSignOut = async () => {
+    if (hasPendingChanges) {
+      await syncNow();
+    }
+    await signOut();
+    showToast('Kirjauduttu ulos. Data säilyy paikallisesti.', 'info');
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div className="page-header" style={{ marginBottom: 4 }}>
@@ -100,6 +138,96 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onEditSession }) => {
             {data.sessions.length} kirjattua harjoitusta &bull; selaa, muokkaa tai ota varmuuskopio
           </p>
         </div>
+      </div>
+
+      {/* Cloud Sync Card */}
+      <div className="card">
+        <div className="card-header">
+          <div>
+            <h2 className="card-title">
+              <Cloud size={18} color="#38bdf8" />
+              Pilvisynkronointi
+            </h2>
+            <p className="card-subtitle">
+              {user
+                ? `Kirjautunut: ${user.email}`
+                : 'Synkronoi treenit, tekniikat ja aihealueet turvallisesti laitteiden välillä.'}
+            </p>
+          </div>
+          {user && (
+            <span
+              className={`badge ${
+                syncStatus === 'synced'
+                  ? 'badge-success'
+                  : syncStatus === 'error'
+                    ? 'badge-accent'
+                    : syncStatus === 'offline'
+                      ? 'badge-warn'
+                      : ''
+              }`}
+            >
+              {syncStatus === 'synced' && 'Synkronoitu'}
+              {syncStatus === 'syncing' && 'Synkronoidaan…'}
+              {syncStatus === 'offline' && 'Offline — muutokset jonossa'}
+              {syncStatus === 'error' && 'Synkronointivirhe'}
+              {syncStatus === 'local' && 'Paikallinen'}
+            </span>
+          )}
+        </div>
+
+        {!isConfigured ? (
+          <p className="card-subtitle" style={{ margin: 0 }}>
+            Pilvisynkronoinnin ympäristömuuttujia ei ole määritetty. Sovellus toimii normaalisti paikallisella tallennuksella.
+          </p>
+        ) : !user ? (
+          <div className="inline-row">
+            <button type="button" className="btn btn-primary btn-sm" onClick={onOpenAuth}>
+              <LogIn size={15} />
+              Kirjaudu / Luo tili
+            </button>
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              Nykyiset paikalliset treenit yhdistetään tiliisi automaattisesti.
+            </span>
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div className="inline-row">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => void syncNow()}
+                disabled={syncStatus === 'syncing'}
+              >
+                <RefreshCw size={15} className={syncStatus === 'syncing' ? 'spin' : ''} />
+                {syncStatus === 'syncing' ? 'Synkronoidaan…' : 'Synkronoi nyt'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => void handleSignOut()}
+              >
+                <LogOut size={15} />
+                Kirjaudu ulos
+              </button>
+              {lastSyncedAt && (
+                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                  Viimeksi synkronoitu: {formatSyncTimestamp(lastSyncedAt)}
+                </span>
+              )}
+            </div>
+            {syncStatus === 'offline' && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#fbbf24' }}>
+                <CloudOff size={14} />
+                Ei verkkoyhteyttä — muutokset tallennetaan paikallisesti ja synkronoidaan heti yhteyden palattua.
+              </div>
+            )}
+            {syncError && (
+              <div className="auth-alert auth-alert-error" style={{ padding: '8px 12px' }}>
+                {syncError}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Data Management Card */}

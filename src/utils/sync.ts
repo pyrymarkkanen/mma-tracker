@@ -1,0 +1,621 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  AppData,
+  ProficiencyLevel,
+  SessionType,
+  Technique,
+  Topic,
+  TopicCategory,
+  TrainingSession,
+} from '../types/training';
+
+export const SYNC_META_KEY = 'matlog_sync_meta_v1';
+export const SEED_EPOCH = '1970-01-01T00:00:00.000Z';
+
+export type SyncStatus = 'local' | 'syncing' | 'synced' | 'offline' | 'error';
+
+export interface SyncMeta {
+  topicUpdatedAt: Record<string, string>;
+  techniqueUpdatedAt: Record<string, string>;
+  sessionUpdatedAt: Record<string, string>;
+  deletedTopics: Record<string, string>;
+  deletedTechniques: Record<string, string>;
+  deletedSessions: Record<string, string>;
+  hasPendingChanges: boolean;
+  lastSyncedAt: string | null;
+  lastSyncedUserId: string | null;
+}
+
+export interface RemoteTopicRow {
+  user_id: string;
+  id: string;
+  name: string;
+  color: string;
+  category: string;
+  sort_order: number;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface RemoteTechniqueRow {
+  user_id: string;
+  id: string;
+  name: string;
+  topic_id: string;
+  proficiency: string;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface RemoteSessionRow {
+  user_id: string;
+  id: string;
+  date: string;
+  duration_minutes: number;
+  rpe: number;
+  session_types: string[];
+  topic_ids: string[];
+  technique_ids: string[];
+  notes: string;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+export interface RemoteDataset {
+  topics: RemoteTopicRow[];
+  techniques: RemoteTechniqueRow[];
+  sessions: RemoteSessionRow[];
+}
+
+export interface SoftDeleteOp {
+  id: string;
+  deletedAt: string;
+}
+
+export interface SyncPushPlan {
+  topicsToUpsert: RemoteTopicRow[];
+  techniquesToUpsert: RemoteTechniqueRow[];
+  sessionsToUpsert: RemoteSessionRow[];
+  topicsToSoftDelete: SoftDeleteOp[];
+  techniquesToSoftDelete: SoftDeleteOp[];
+  sessionsToSoftDelete: SoftDeleteOp[];
+}
+
+export interface MergeResult {
+  data: AppData;
+  meta: SyncMeta;
+  pushPlan: SyncPushPlan;
+}
+
+const VALID_SESSION_TYPES = new Set<SessionType>([
+  'technique',
+  'drill',
+  'sparring',
+  'conditioning',
+  'other',
+]);
+
+const VALID_PROFICIENCIES = new Set<ProficiencyLevel>([
+  'learning',
+  'drilling',
+  'sparring_ready',
+  'go_to',
+]);
+
+export function createEmptySyncMeta(): SyncMeta {
+  return {
+    topicUpdatedAt: {},
+    techniqueUpdatedAt: {},
+    sessionUpdatedAt: {},
+    deletedTopics: {},
+    deletedTechniques: {},
+    deletedSessions: {},
+    hasPendingChanges: false,
+    lastSyncedAt: null,
+    lastSyncedUserId: null,
+  };
+}
+
+function sanitizeStringRecord(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {};
+  }
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof key === 'string' && key && typeof value === 'string' && value) {
+      result[key] = value;
+    }
+  }
+  return result;
+}
+
+export function loadSyncMeta(): SyncMeta {
+  try {
+    const raw = window.localStorage.getItem(SYNC_META_KEY);
+    if (!raw) {
+      return createEmptySyncMeta();
+    }
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return createEmptySyncMeta();
+    }
+    return {
+      topicUpdatedAt: sanitizeStringRecord(parsed.topicUpdatedAt),
+      techniqueUpdatedAt: sanitizeStringRecord(parsed.techniqueUpdatedAt),
+      sessionUpdatedAt: sanitizeStringRecord(parsed.sessionUpdatedAt),
+      deletedTopics: sanitizeStringRecord(parsed.deletedTopics),
+      deletedTechniques: sanitizeStringRecord(parsed.deletedTechniques),
+      deletedSessions: sanitizeStringRecord(parsed.deletedSessions),
+      hasPendingChanges: Boolean(parsed.hasPendingChanges),
+      lastSyncedAt: typeof parsed.lastSyncedAt === 'string' ? parsed.lastSyncedAt : null,
+      lastSyncedUserId: typeof parsed.lastSyncedUserId === 'string' ? parsed.lastSyncedUserId : null,
+    };
+  } catch {
+    return createEmptySyncMeta();
+  }
+}
+
+export function saveSyncMeta(meta: SyncMeta): void {
+  try {
+    window.localStorage.setItem(SYNC_META_KEY, JSON.stringify(meta));
+  } catch {
+    // Ignore storage quota errors in restricted browser modes
+  }
+}
+
+export function buildMetaAfterFullReplace(
+  prevData: AppData,
+  prevMeta: SyncMeta,
+  nextData: AppData,
+  now: string = new Date().toISOString()
+): SyncMeta {
+  const nextTopicIds = new Set(nextData.topics.map((t) => t.id));
+  const nextTechIds = new Set(nextData.techniques.map((t) => t.id));
+  const nextSessionIds = new Set(nextData.sessions.map((s) => s.id));
+
+  const topicUpdatedAt: Record<string, string> = {};
+  const techniqueUpdatedAt: Record<string, string> = {};
+  const sessionUpdatedAt: Record<string, string> = {};
+
+  const deletedTopics: Record<string, string> = { ...prevMeta.deletedTopics };
+  const deletedTechniques: Record<string, string> = { ...prevMeta.deletedTechniques };
+  const deletedSessions: Record<string, string> = { ...prevMeta.deletedSessions };
+
+  for (const prev of prevData.topics) {
+    if (!nextTopicIds.has(prev.id)) {
+      deletedTopics[prev.id] = now;
+    }
+  }
+  for (const prev of prevData.techniques) {
+    if (!nextTechIds.has(prev.id)) {
+      deletedTechniques[prev.id] = now;
+    }
+  }
+  for (const prev of prevData.sessions) {
+    if (!nextSessionIds.has(prev.id)) {
+      deletedSessions[prev.id] = now;
+    }
+  }
+
+  for (const item of nextData.topics) {
+    topicUpdatedAt[item.id] = now;
+    delete deletedTopics[item.id];
+  }
+  for (const item of nextData.techniques) {
+    techniqueUpdatedAt[item.id] = now;
+    delete deletedTechniques[item.id];
+  }
+  for (const item of nextData.sessions) {
+    sessionUpdatedAt[item.id] = now;
+    delete deletedSessions[item.id];
+  }
+
+  return {
+    topicUpdatedAt,
+    techniqueUpdatedAt,
+    sessionUpdatedAt,
+    deletedTopics,
+    deletedTechniques,
+    deletedSessions,
+    hasPendingChanges: true,
+    lastSyncedAt: prevMeta.lastSyncedAt,
+    lastSyncedUserId: prevMeta.lastSyncedUserId,
+  };
+}
+
+function toMs(iso: string | null | undefined): number {
+  if (!iso) return 0;
+  const ms = Date.parse(iso);
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
+function sanitizeCategory(value: string): TopicCategory {
+  return value === 'other' ? 'other' : 'mma';
+}
+
+function sanitizeProficiency(value: string): ProficiencyLevel {
+  return VALID_PROFICIENCIES.has(value as ProficiencyLevel)
+    ? (value as ProficiencyLevel)
+    : 'learning';
+}
+
+function sanitizeSessionTypes(values: unknown): SessionType[] {
+  if (!Array.isArray(values)) return ['technique'];
+  const filtered = values.filter((t): t is SessionType =>
+    VALID_SESSION_TYPES.has(t as SessionType)
+  );
+  return filtered.length > 0 ? filtered : ['technique'];
+}
+
+function sanitizeTopicFromRemote(row: RemoteTopicRow): Topic {
+  return {
+    id: row.id,
+    name: row.name,
+    color: row.color || '#3b82f6',
+    category: sanitizeCategory(row.category),
+  };
+}
+
+function sanitizeTechniqueFromRemote(row: RemoteTechniqueRow): Technique {
+  return {
+    id: row.id,
+    name: row.name,
+    topicId: row.topic_id,
+    proficiency: sanitizeProficiency(row.proficiency),
+    notes: row.notes ?? '',
+    createdAt: row.created_at,
+  };
+}
+
+function sanitizeSessionFromRemote(row: RemoteSessionRow): TrainingSession {
+  const durationMinutes =
+    typeof row.duration_minutes === 'number' && row.duration_minutes > 0
+      ? Math.round(row.duration_minutes)
+      : 60;
+  const rpe =
+    typeof row.rpe === 'number' && row.rpe >= 1 && row.rpe <= 10 ? Math.round(row.rpe) : 5;
+
+  return {
+    id: row.id,
+    date: typeof row.date === 'string' ? row.date.slice(0, 10) : '',
+    durationMinutes,
+    rpe,
+    sessionTypes: sanitizeSessionTypes(row.session_types),
+    topicIds: Array.isArray(row.topic_ids)
+      ? row.topic_ids.filter((id): id is string => typeof id === 'string')
+      : [],
+    techniqueIds: Array.isArray(row.technique_ids)
+      ? row.technique_ids.filter((id): id is string => typeof id === 'string')
+      : [],
+    notes: row.notes ?? '',
+    createdAt: row.created_at,
+  };
+}
+
+interface RemoteRowBase {
+  id: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
+interface MergeCollectionOptions<TLocal extends { id: string }, TRemote extends RemoteRowBase> {
+  localItems: TLocal[];
+  localUpdatedAt: Record<string, string>;
+  localDeleted: Record<string, string>;
+  remoteRows: TRemote[];
+  toRemote: (item: TLocal, updatedAt: string) => TRemote;
+  fromRemote: (row: TRemote) => TLocal;
+}
+
+interface MergeCollectionResult<TLocal, TRemote> {
+  items: TLocal[];
+  updatedAt: Record<string, string>;
+  deleted: Record<string, string>;
+  toUpsert: TRemote[];
+  toSoftDelete: SoftDeleteOp[];
+}
+
+function mergeEntityCollection<TLocal extends { id: string }, TRemote extends RemoteRowBase>(
+  opts: MergeCollectionOptions<TLocal, TRemote>
+): MergeCollectionResult<TLocal, TRemote> {
+  const localMap = new Map(opts.localItems.map((item) => [item.id, item]));
+  const remoteMap = new Map(opts.remoteRows.map((row) => [row.id, row]));
+
+  const allIds = new Set<string>([
+    ...localMap.keys(),
+    ...Object.keys(opts.localDeleted),
+    ...remoteMap.keys(),
+  ]);
+
+  const items: TLocal[] = [];
+  const updatedAt: Record<string, string> = {};
+  const deleted: Record<string, string> = {};
+  const toUpsert: TRemote[] = [];
+  const toSoftDelete: SoftDeleteOp[] = [];
+
+  for (const id of allIds) {
+    const localTombstone = opts.localDeleted[id];
+    const localItem = localMap.get(id);
+    const localState = localTombstone
+      ? { deleted: true as const, ts: localTombstone }
+      : localItem
+        ? { deleted: false as const, ts: opts.localUpdatedAt[id] ?? SEED_EPOCH, item: localItem }
+        : null;
+
+    const remoteRow = remoteMap.get(id);
+    const remoteState = remoteRow
+      ? {
+          deleted: Boolean(remoteRow.deleted_at),
+          ts: remoteRow.deleted_at ?? remoteRow.updated_at,
+          row: remoteRow,
+        }
+      : null;
+
+    if (localState && !remoteState) {
+      if (!localState.deleted) {
+        items.push(localState.item);
+        updatedAt[id] = localState.ts;
+        toUpsert.push(opts.toRemote(localState.item, localState.ts));
+      } else {
+        deleted[id] = localState.ts;
+      }
+      continue;
+    }
+
+    if (!localState && remoteState) {
+      if (!remoteState.deleted) {
+        items.push(opts.fromRemote(remoteState.row));
+        updatedAt[id] = remoteState.ts;
+      } else {
+        deleted[id] = remoteState.ts;
+      }
+      continue;
+    }
+
+    if (localState && remoteState) {
+      const localMs = toMs(localState.ts);
+      const remoteMs = toMs(remoteState.ts);
+
+      if (localMs > remoteMs) {
+        if (!localState.deleted) {
+          items.push(localState.item);
+          updatedAt[id] = localState.ts;
+          toUpsert.push(opts.toRemote(localState.item, localState.ts));
+        } else {
+          deleted[id] = localState.ts;
+          if (!remoteState.deleted || toMs(remoteState.row.deleted_at) < localMs) {
+            toSoftDelete.push({ id, deletedAt: localState.ts });
+          }
+        }
+      } else {
+        if (!remoteState.deleted) {
+          items.push(opts.fromRemote(remoteState.row));
+          updatedAt[id] = remoteState.ts;
+        } else {
+          deleted[id] = remoteState.ts;
+        }
+      }
+    }
+  }
+
+  return { items, updatedAt, deleted, toUpsert, toSoftDelete };
+}
+
+export function mergeAppDataWithRemote(
+  localData: AppData,
+  localMeta: SyncMeta,
+  remote: RemoteDataset,
+  userId: string,
+  now: string = new Date().toISOString()
+): MergeResult {
+  const localTopicIndex = new Map(localData.topics.map((t, index) => [t.id, index]));
+  const remoteTopicOrder = new Map(remote.topics.map((r) => [r.id, r.sort_order]));
+
+  const topicMerge = mergeEntityCollection<Topic, RemoteTopicRow>({
+    localItems: localData.topics,
+    localUpdatedAt: localMeta.topicUpdatedAt,
+    localDeleted: localMeta.deletedTopics,
+    remoteRows: remote.topics,
+    toRemote: (topic, updatedAt) => ({
+      user_id: userId,
+      id: topic.id,
+      name: topic.name,
+      color: topic.color,
+      category: topic.category,
+      sort_order: localTopicIndex.get(topic.id) ?? 0,
+      updated_at: updatedAt,
+      deleted_at: null,
+    }),
+    fromRemote: sanitizeTopicFromRemote,
+  });
+
+  topicMerge.items.sort((a, b) => {
+    const orderA =
+      localTopicIndex.get(a.id) ?? remoteTopicOrder.get(a.id) ?? Number.MAX_SAFE_INTEGER;
+    const orderB =
+      localTopicIndex.get(b.id) ?? remoteTopicOrder.get(b.id) ?? Number.MAX_SAFE_INTEGER;
+    if (orderA !== orderB) return orderA - orderB;
+    return a.name.localeCompare(b.name, 'fi');
+  });
+
+  const techniqueMerge = mergeEntityCollection<Technique, RemoteTechniqueRow>({
+    localItems: localData.techniques,
+    localUpdatedAt: localMeta.techniqueUpdatedAt,
+    localDeleted: localMeta.deletedTechniques,
+    remoteRows: remote.techniques,
+    toRemote: (tech, updatedAt) => ({
+      user_id: userId,
+      id: tech.id,
+      name: tech.name,
+      topic_id: tech.topicId,
+      proficiency: tech.proficiency,
+      notes: tech.notes,
+      created_at: tech.createdAt,
+      updated_at: updatedAt,
+      deleted_at: null,
+    }),
+    fromRemote: sanitizeTechniqueFromRemote,
+  });
+
+  techniqueMerge.items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  const sessionMerge = mergeEntityCollection<TrainingSession, RemoteSessionRow>({
+    localItems: localData.sessions,
+    localUpdatedAt: localMeta.sessionUpdatedAt,
+    localDeleted: localMeta.deletedSessions,
+    remoteRows: remote.sessions,
+    toRemote: (session, updatedAt) => ({
+      user_id: userId,
+      id: session.id,
+      date: session.date,
+      duration_minutes: session.durationMinutes,
+      rpe: session.rpe,
+      session_types: session.sessionTypes,
+      topic_ids: session.topicIds,
+      technique_ids: session.techniqueIds,
+      notes: session.notes,
+      created_at: session.createdAt,
+      updated_at: updatedAt,
+      deleted_at: null,
+    }),
+    fromRemote: sanitizeSessionFromRemote,
+  });
+
+  sessionMerge.items.sort((a, b) =>
+    b.date !== a.date
+      ? b.date.localeCompare(a.date)
+      : b.createdAt.localeCompare(a.createdAt)
+  );
+
+  return {
+    data: {
+      version: 1,
+      topics: topicMerge.items,
+      techniques: techniqueMerge.items,
+      sessions: sessionMerge.items,
+    },
+    meta: {
+      topicUpdatedAt: topicMerge.updatedAt,
+      techniqueUpdatedAt: techniqueMerge.updatedAt,
+      sessionUpdatedAt: sessionMerge.updatedAt,
+      deletedTopics: topicMerge.deleted,
+      deletedTechniques: techniqueMerge.deleted,
+      deletedSessions: sessionMerge.deleted,
+      hasPendingChanges: false,
+      lastSyncedAt: now,
+      lastSyncedUserId: userId,
+    },
+    pushPlan: {
+      topicsToUpsert: topicMerge.toUpsert,
+      techniquesToUpsert: techniqueMerge.toUpsert,
+      sessionsToUpsert: sessionMerge.toUpsert,
+      topicsToSoftDelete: topicMerge.toSoftDelete,
+      techniquesToSoftDelete: techniqueMerge.toSoftDelete,
+      sessionsToSoftDelete: sessionMerge.toSoftDelete,
+    },
+  };
+}
+
+export async function pullRemoteDataset(
+  client: SupabaseClient,
+  userId: string
+): Promise<RemoteDataset> {
+  const [topicsRes, techniquesRes, sessionsRes] = await Promise.all([
+    client.from('topics').select('*').eq('user_id', userId),
+    client.from('techniques').select('*').eq('user_id', userId),
+    client.from('training_sessions').select('*').eq('user_id', userId),
+  ]);
+
+  if (topicsRes.error) {
+    throw new Error(`Aihealueiden haku epäonnistui: ${topicsRes.error.message}`);
+  }
+  if (techniquesRes.error) {
+    throw new Error(`Tekniikoiden haku epäonnistui: ${techniquesRes.error.message}`);
+  }
+  if (sessionsRes.error) {
+    throw new Error(`Treenien haku epäonnistui: ${sessionsRes.error.message}`);
+  }
+
+  return {
+    topics: (topicsRes.data ?? []) as RemoteTopicRow[],
+    techniques: (techniquesRes.data ?? []) as RemoteTechniqueRow[],
+    sessions: (sessionsRes.data ?? []) as RemoteSessionRow[],
+  };
+}
+
+async function applySoftDeletes(
+  client: SupabaseClient,
+  table: 'topics' | 'techniques' | 'training_sessions',
+  userId: string,
+  ops: SoftDeleteOp[]
+): Promise<void> {
+  if (ops.length === 0) return;
+
+  await Promise.all(
+    ops.map(async (op) => {
+      const { error } = await client
+        .from(table)
+        .update({ deleted_at: op.deletedAt, updated_at: op.deletedAt })
+        .eq('user_id', userId)
+        .eq('id', op.id);
+      if (error) {
+        throw new Error(`Poiston synkronointi epäonnistui (${table}): ${error.message}`);
+      }
+    })
+  );
+}
+
+export async function pushSyncPlan(
+  client: SupabaseClient,
+  userId: string,
+  plan: SyncPushPlan
+): Promise<void> {
+  if (plan.topicsToUpsert.length > 0) {
+    const { error } = await client
+      .from('topics')
+      .upsert(plan.topicsToUpsert, { onConflict: 'user_id,id' });
+    if (error) {
+      throw new Error(`Aihealueiden tallennus epäonnistui: ${error.message}`);
+    }
+  }
+
+  if (plan.techniquesToUpsert.length > 0) {
+    const { error } = await client
+      .from('techniques')
+      .upsert(plan.techniquesToUpsert, { onConflict: 'user_id,id' });
+    if (error) {
+      throw new Error(`Tekniikoiden tallennus epäonnistui: ${error.message}`);
+    }
+  }
+
+  if (plan.sessionsToUpsert.length > 0) {
+    const { error } = await client
+      .from('training_sessions')
+      .upsert(plan.sessionsToUpsert, { onConflict: 'user_id,id' });
+    if (error) {
+      throw new Error(`Treenien tallennus epäonnistui: ${error.message}`);
+    }
+  }
+
+  await Promise.all([
+    applySoftDeletes(client, 'topics', userId, plan.topicsToSoftDelete),
+    applySoftDeletes(client, 'techniques', userId, plan.techniquesToSoftDelete),
+    applySoftDeletes(client, 'training_sessions', userId, plan.sessionsToSoftDelete),
+  ]);
+}
+
+export async function syncWithSupabase(
+  client: SupabaseClient,
+  userId: string,
+  localData: AppData,
+  localMeta: SyncMeta
+): Promise<{ data: AppData; meta: SyncMeta }> {
+  const remote = await pullRemoteDataset(client, userId);
+  const now = new Date().toISOString();
+  const merged = mergeAppDataWithRemote(localData, localMeta, remote, userId, now);
+  await pushSyncPlan(client, userId, merged.pushPlan);
+  return { data: merged.data, meta: merged.meta };
+}

@@ -30,6 +30,9 @@ jobs:
       - name: Run tests
         run: npm test
       - name: Build for GitHub Pages
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY || vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
         run: npm run build:gh-pages
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

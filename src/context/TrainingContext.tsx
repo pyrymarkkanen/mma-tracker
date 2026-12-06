@@ -1,14 +1,32 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { createDemoAppData, createInitialAppData } from '../data/defaultSeed';
+import { supabase } from '../lib/supabase';
 import {
   AppData,
   ProficiencyLevel,
+  Technique,
   Topic,
   TopicCategory,
-  Technique,
   TrainingSession,
 } from '../types/training';
 import { importAppDataJson, loadAppData, saveAppData } from '../utils/storage';
+import {
+  buildMetaAfterFullReplace,
+  createEmptySyncMeta,
+  loadSyncMeta,
+  saveSyncMeta,
+  SyncMeta,
+  SyncStatus,
+  syncWithSupabase,
+} from '../utils/sync';
+import { useAuth } from './AuthContext';
 
 export interface ToastMessage {
   id: string;
@@ -49,6 +67,11 @@ interface TrainingContextValue {
   loadDemoData: () => void;
   importData: (jsonString: string) => void;
   resetData: () => void;
+  syncStatus: SyncStatus;
+  lastSyncedAt: string | null;
+  syncError: string | null;
+  hasPendingChanges: boolean;
+  syncNow: () => Promise<void>;
 }
 
 const TrainingContext = createContext<TrainingContextValue | null>(null);
@@ -60,13 +83,40 @@ function generateId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function isOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
 export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user } = useAuth();
+
   const [data, setData] = useState<AppData>(() => loadAppData());
+  const [syncMeta, setSyncMeta] = useState<SyncMeta>(() => loadSyncMeta());
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>(() => {
+    if (!user) return 'local';
+    return isOffline() ? 'offline' : 'syncing';
+  });
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [mutationTick, setMutationTick] = useState(0);
+
+  const dataRef = useRef<AppData>(data);
+  const metaRef = useRef<SyncMeta>(syncMeta);
+  const userRef = useRef(user);
+  userRef.current = user;
+
+  const mutationVersionRef = useRef(0);
+  const syncInFlightRef = useRef(false);
+  const resyncQueuedRef = useRef(false);
+  const lastSyncCompletedAtRef = useRef(0);
 
   useEffect(() => {
     saveAppData(data);
   }, [data]);
+
+  useEffect(() => {
+    saveSyncMeta(syncMeta);
+  }, [syncMeta]);
 
   useEffect(() => {
     if (!toast) return;
@@ -81,6 +131,164 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     []
   );
 
+  const commitLocalUpdate = useCallback(
+    (
+      updater: (
+        prevData: AppData,
+        prevMeta: SyncMeta,
+        now: string
+      ) => { data: AppData; meta: SyncMeta }
+    ) => {
+      const now = new Date().toISOString();
+      const { data: nextData, meta: nextMeta } = updater(dataRef.current, metaRef.current, now);
+      dataRef.current = nextData;
+      metaRef.current = nextMeta;
+      mutationVersionRef.current += 1;
+      setData(nextData);
+      setSyncMeta(nextMeta);
+      setMutationTick((tick) => tick + 1);
+    },
+    []
+  );
+
+  const syncNow = useCallback(async () => {
+    const activeUser = userRef.current;
+    if (!supabase || !activeUser) {
+      setSyncStatus('local');
+      setSyncError(null);
+      return;
+    }
+
+    if (isOffline()) {
+      setSyncStatus('offline');
+      return;
+    }
+
+    if (syncInFlightRef.current) {
+      resyncQueuedRef.current = true;
+      return;
+    }
+
+    syncInFlightRef.current = true;
+    setSyncStatus('syncing');
+    setSyncError(null);
+
+    const activeUserId = activeUser.id;
+    const startedVersion = mutationVersionRef.current;
+
+    try {
+      const result = await syncWithSupabase(
+        supabase,
+        activeUserId,
+        dataRef.current,
+        metaRef.current
+      );
+
+      if (userRef.current?.id !== activeUserId) {
+        return;
+      }
+
+      if (mutationVersionRef.current !== startedVersion) {
+        resyncQueuedRef.current = true;
+      } else {
+        dataRef.current = result.data;
+        metaRef.current = result.meta;
+        setData(result.data);
+        setSyncMeta(result.meta);
+        setSyncStatus('synced');
+        lastSyncCompletedAtRef.current = Date.now();
+      }
+    } catch (err) {
+      if (userRef.current?.id !== activeUserId) {
+        return;
+      }
+      if (isOffline()) {
+        setSyncStatus('offline');
+      } else {
+        setSyncStatus('error');
+        setSyncError(err instanceof Error ? err.message : 'Synkronointi epäonnistui.');
+      }
+    } finally {
+      syncInFlightRef.current = false;
+      if (resyncQueuedRef.current && userRef.current?.id === activeUserId) {
+        resyncQueuedRef.current = false;
+        void syncNow();
+      }
+    }
+  }, []);
+
+  // Trigger sync on sign-in and reset local cache if switching to a different account
+  useEffect(() => {
+    if (!user) {
+      resyncQueuedRef.current = false;
+      setSyncStatus('local');
+      setSyncError(null);
+      return;
+    }
+
+    if (metaRef.current.lastSyncedUserId && metaRef.current.lastSyncedUserId !== user.id) {
+      const freshData = createInitialAppData();
+      const freshMeta = createEmptySyncMeta();
+      dataRef.current = freshData;
+      metaRef.current = freshMeta;
+      mutationVersionRef.current += 1;
+      setData(freshData);
+      setSyncMeta(freshMeta);
+    }
+
+    void syncNow();
+  }, [user, syncNow]);
+
+  // Debounced sync after local mutations when signed in
+  useEffect(() => {
+    if (!user || mutationTick === 0) return;
+    if (isOffline()) {
+      setSyncStatus('offline');
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      void syncNow();
+    }, 600);
+
+    return () => window.clearTimeout(timer);
+  }, [user, mutationTick, syncNow]);
+
+  // Sync on network reconnect and tab focus
+  useEffect(() => {
+    const handleOnline = () => {
+      if (userRef.current) {
+        void syncNow();
+      }
+    };
+
+    const handleOffline = () => {
+      if (userRef.current) {
+        setSyncStatus('offline');
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        userRef.current &&
+        Date.now() - lastSyncCompletedAtRef.current >= 15_000
+      ) {
+        void syncNow();
+      }
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [syncNow]);
+
   const addSession = useCallback(
     (input: NewSessionInput): TrainingSession => {
       const created: TrainingSession = {
@@ -88,36 +296,72 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ...input,
         createdAt: new Date().toISOString(),
       };
-      setData((prev) => ({
-        ...prev,
-        sessions: [created, ...prev.sessions],
-      }));
+      commitLocalUpdate((prevData, prevMeta, now) => {
+        const nextDeletedSessions = { ...prevMeta.deletedSessions };
+        delete nextDeletedSessions[created.id];
+        return {
+          data: {
+            ...prevData,
+            sessions: [created, ...prevData.sessions],
+          },
+          meta: {
+            ...prevMeta,
+            sessionUpdatedAt: { ...prevMeta.sessionUpdatedAt, [created.id]: now },
+            deletedSessions: nextDeletedSessions,
+            hasPendingChanges: true,
+          },
+        };
+      });
       showToast('Treeni tallennettu!');
       return created;
     },
-    [showToast]
+    [commitLocalUpdate, showToast]
   );
 
   const updateSession = useCallback(
     (id: string, input: NewSessionInput) => {
-      setData((prev) => ({
-        ...prev,
-        sessions: prev.sessions.map((s) => (s.id === id ? { ...s, ...input } : s)),
-      }));
+      commitLocalUpdate((prevData, prevMeta, now) => {
+        const nextDeletedSessions = { ...prevMeta.deletedSessions };
+        delete nextDeletedSessions[id];
+        return {
+          data: {
+            ...prevData,
+            sessions: prevData.sessions.map((s) => (s.id === id ? { ...s, ...input } : s)),
+          },
+          meta: {
+            ...prevMeta,
+            sessionUpdatedAt: { ...prevMeta.sessionUpdatedAt, [id]: now },
+            deletedSessions: nextDeletedSessions,
+            hasPendingChanges: true,
+          },
+        };
+      });
       showToast('Treenimerkintä päivitetty.');
     },
-    [showToast]
+    [commitLocalUpdate, showToast]
   );
 
   const deleteSession = useCallback(
     (id: string) => {
-      setData((prev) => ({
-        ...prev,
-        sessions: prev.sessions.filter((s) => s.id !== id),
-      }));
+      commitLocalUpdate((prevData, prevMeta, now) => {
+        const nextSessionUpdatedAt = { ...prevMeta.sessionUpdatedAt };
+        delete nextSessionUpdatedAt[id];
+        return {
+          data: {
+            ...prevData,
+            sessions: prevData.sessions.filter((s) => s.id !== id),
+          },
+          meta: {
+            ...prevMeta,
+            sessionUpdatedAt: nextSessionUpdatedAt,
+            deletedSessions: { ...prevMeta.deletedSessions, [id]: now },
+            hasPendingChanges: true,
+          },
+        };
+      });
       showToast('Treenimerkintä poistettu.', 'info');
     },
-    [showToast]
+    [commitLocalUpdate, showToast]
   );
 
   const addTopic = useCallback(
@@ -128,30 +372,74 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         color,
         category,
       };
-      setData((prev) => ({
-        ...prev,
-        topics: [...prev.topics, topic],
-      }));
+      commitLocalUpdate((prevData, prevMeta, now) => {
+        const nextDeletedTopics = { ...prevMeta.deletedTopics };
+        delete nextDeletedTopics[topic.id];
+        return {
+          data: {
+            ...prevData,
+            topics: [...prevData.topics, topic],
+          },
+          meta: {
+            ...prevMeta,
+            topicUpdatedAt: { ...prevMeta.topicUpdatedAt, [topic.id]: now },
+            deletedTopics: nextDeletedTopics,
+            hasPendingChanges: true,
+          },
+        };
+      });
       showToast(`Aihealue "${topic.name}" lisätty.`);
       return topic;
     },
-    [showToast]
+    [commitLocalUpdate, showToast]
   );
 
   const deleteTopic = useCallback(
     (id: string) => {
-      setData((prev) => ({
-        ...prev,
-        topics: prev.topics.filter((t) => t.id !== id),
-        techniques: prev.techniques.filter((tech) => tech.topicId !== id),
-        sessions: prev.sessions.map((s) => ({
-          ...s,
-          topicIds: s.topicIds.filter((tid) => tid !== id),
-        })),
-      }));
+      commitLocalUpdate((prevData, prevMeta, now) => {
+        const nextTopicUpdatedAt = { ...prevMeta.topicUpdatedAt };
+        delete nextTopicUpdatedAt[id];
+
+        const nextTechUpdatedAt = { ...prevMeta.techniqueUpdatedAt };
+        const nextDeletedTechs = { ...prevMeta.deletedTechniques };
+        for (const tech of prevData.techniques) {
+          if (tech.topicId === id) {
+            delete nextTechUpdatedAt[tech.id];
+            nextDeletedTechs[tech.id] = now;
+          }
+        }
+
+        const nextSessionUpdatedAt = { ...prevMeta.sessionUpdatedAt };
+        for (const session of prevData.sessions) {
+          if (session.topicIds.includes(id)) {
+            nextSessionUpdatedAt[session.id] = now;
+          }
+        }
+
+        return {
+          data: {
+            ...prevData,
+            topics: prevData.topics.filter((t) => t.id !== id),
+            techniques: prevData.techniques.filter((tech) => tech.topicId !== id),
+            sessions: prevData.sessions.map((s) => ({
+              ...s,
+              topicIds: s.topicIds.filter((tid) => tid !== id),
+            })),
+          },
+          meta: {
+            ...prevMeta,
+            topicUpdatedAt: nextTopicUpdatedAt,
+            techniqueUpdatedAt: nextTechUpdatedAt,
+            sessionUpdatedAt: nextSessionUpdatedAt,
+            deletedTopics: { ...prevMeta.deletedTopics, [id]: now },
+            deletedTechniques: nextDeletedTechs,
+            hasPendingChanges: true,
+          },
+        };
+      });
       showToast('Aihealue poistettu.', 'info');
     },
-    [showToast]
+    [commitLocalUpdate, showToast]
   );
 
   const addTechnique = useCallback(
@@ -169,14 +457,26 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         notes: notes.trim(),
         createdAt: new Date().toISOString(),
       };
-      setData((prev) => ({
-        ...prev,
-        techniques: [tech, ...prev.techniques],
-      }));
+      commitLocalUpdate((prevData, prevMeta, now) => {
+        const nextDeletedTechs = { ...prevMeta.deletedTechniques };
+        delete nextDeletedTechs[tech.id];
+        return {
+          data: {
+            ...prevData,
+            techniques: [tech, ...prevData.techniques],
+          },
+          meta: {
+            ...prevMeta,
+            techniqueUpdatedAt: { ...prevMeta.techniqueUpdatedAt, [tech.id]: now },
+            deletedTechniques: nextDeletedTechs,
+            hasPendingChanges: true,
+          },
+        };
+      });
       showToast(`Tekniikka "${tech.name}" lisätty.`);
       return tech;
     },
-    [showToast]
+    [commitLocalUpdate, showToast]
   );
 
   const updateTechnique = useCallback(
@@ -184,47 +484,91 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       id: string,
       patch: Partial<Pick<Technique, 'name' | 'topicId' | 'proficiency' | 'notes'>>
     ) => {
-      setData((prev) => ({
-        ...prev,
-        techniques: prev.techniques.map((t) => (t.id === id ? { ...t, ...patch } : t)),
-      }));
+      commitLocalUpdate((prevData, prevMeta, now) => {
+        const nextDeletedTechs = { ...prevMeta.deletedTechniques };
+        delete nextDeletedTechs[id];
+        return {
+          data: {
+            ...prevData,
+            techniques: prevData.techniques.map((t) => (t.id === id ? { ...t, ...patch } : t)),
+          },
+          meta: {
+            ...prevMeta,
+            techniqueUpdatedAt: { ...prevMeta.techniqueUpdatedAt, [id]: now },
+            deletedTechniques: nextDeletedTechs,
+            hasPendingChanges: true,
+          },
+        };
+      });
     },
-    []
+    [commitLocalUpdate]
   );
 
   const deleteTechnique = useCallback(
     (id: string) => {
-      setData((prev) => ({
-        ...prev,
-        techniques: prev.techniques.filter((t) => t.id !== id),
-        sessions: prev.sessions.map((s) => ({
-          ...s,
-          techniqueIds: s.techniqueIds.filter((tid) => tid !== id),
-        })),
-      }));
+      commitLocalUpdate((prevData, prevMeta, now) => {
+        const nextTechUpdatedAt = { ...prevMeta.techniqueUpdatedAt };
+        delete nextTechUpdatedAt[id];
+
+        const nextSessionUpdatedAt = { ...prevMeta.sessionUpdatedAt };
+        for (const session of prevData.sessions) {
+          if (session.techniqueIds.includes(id)) {
+            nextSessionUpdatedAt[session.id] = now;
+          }
+        }
+
+        return {
+          data: {
+            ...prevData,
+            techniques: prevData.techniques.filter((t) => t.id !== id),
+            sessions: prevData.sessions.map((s) => ({
+              ...s,
+              techniqueIds: s.techniqueIds.filter((tid) => tid !== id),
+            })),
+          },
+          meta: {
+            ...prevMeta,
+            techniqueUpdatedAt: nextTechUpdatedAt,
+            sessionUpdatedAt: nextSessionUpdatedAt,
+            deletedTechniques: { ...prevMeta.deletedTechniques, [id]: now },
+            hasPendingChanges: true,
+          },
+        };
+      });
       showToast('Tekniikka poistettu.', 'info');
     },
-    [showToast]
+    [commitLocalUpdate, showToast]
   );
 
   const loadDemoData = useCallback(() => {
-    setData(createDemoAppData(new Date()));
+    const nextData = createDemoAppData(new Date());
+    commitLocalUpdate((prevData, prevMeta, now) => ({
+      data: nextData,
+      meta: buildMetaAfterFullReplace(prevData, prevMeta, nextData, now),
+    }));
     showToast('Esimerkkitreenit ladattu (26 harjoitusta).');
-  }, [showToast]);
+  }, [commitLocalUpdate, showToast]);
 
   const importData = useCallback(
     (jsonString: string) => {
       const validated = importAppDataJson(jsonString);
-      setData(validated);
+      commitLocalUpdate((prevData, prevMeta, now) => ({
+        data: validated,
+        meta: buildMetaAfterFullReplace(prevData, prevMeta, validated, now),
+      }));
       showToast(`Varmuuskopio tuotu (${validated.sessions.length} treeniä).`);
     },
-    [showToast]
+    [commitLocalUpdate, showToast]
   );
 
   const resetData = useCallback(() => {
-    setData(createInitialAppData());
+    const nextData = createInitialAppData();
+    commitLocalUpdate((prevData, prevMeta, now) => ({
+      data: nextData,
+      meta: buildMetaAfterFullReplace(prevData, prevMeta, nextData, now),
+    }));
     showToast('Treenihistoria nollattu oletuspohjaan.', 'info');
-  }, [showToast]);
+  }, [commitLocalUpdate, showToast]);
 
   return (
     <TrainingContext.Provider
@@ -243,6 +587,11 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         loadDemoData,
         importData,
         resetData,
+        syncStatus,
+        lastSyncedAt: syncMeta.lastSyncedAt,
+        syncError,
+        hasPendingChanges: syncMeta.hasPendingChanges,
+        syncNow,
       }}
     >
       {children}

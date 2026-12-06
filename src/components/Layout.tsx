@@ -5,10 +5,16 @@ import {
   BookOpen,
   CalendarDays,
   CheckCircle2,
+  Cloud,
+  CloudOff,
+  HardDrive,
   Info,
+  LogIn,
   LucideIcon,
   PlusCircle,
+  RefreshCw,
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { useTraining } from '../context/TrainingContext';
 
 export type NavTab = 'dashboard' | 'log' | 'techniques' | 'history';
@@ -16,6 +22,7 @@ export type NavTab = 'dashboard' | 'log' | 'techniques' | 'history';
 interface LayoutProps {
   activeTab: NavTab;
   onTabChange: (tab: NavTab) => void;
+  onOpenAuth: () => void;
   children: React.ReactNode;
 }
 
@@ -26,8 +33,58 @@ const NAV_ITEMS: { id: NavTab; label: string; icon: LucideIcon }[] = [
   { id: 'history', label: 'Historia', icon: CalendarDays },
 ];
 
-export const Layout: React.FC<LayoutProps> = ({ activeTab, onTabChange, children }) => {
-  const { data, toast } = useTraining();
+export const Layout: React.FC<LayoutProps> = ({
+  activeTab,
+  onTabChange,
+  onOpenAuth,
+  children,
+}) => {
+  const { user, isConfigured } = useAuth();
+  const { data, toast, syncStatus, syncNow } = useTraining();
+
+  const renderSyncBadge = () => {
+    if (!user) {
+      return {
+        label: 'Paikallinen tallennus',
+        color: 'var(--text-primary)',
+        icon: <HardDrive size={14} color="var(--text-secondary)" />,
+      };
+    }
+    switch (syncStatus) {
+      case 'syncing':
+        return {
+          label: 'Synkronoidaan…',
+          color: '#38bdf8',
+          icon: <RefreshCw size={14} color="#38bdf8" className="spin" />,
+        };
+      case 'synced':
+        return {
+          label: 'Synkronoitu',
+          color: '#10b981',
+          icon: <Cloud size={14} color="#10b981" />,
+        };
+      case 'offline':
+        return {
+          label: 'Offline (jonossa)',
+          color: '#f59e0b',
+          icon: <CloudOff size={14} color="#f59e0b" />,
+        };
+      case 'error':
+        return {
+          label: 'Synkronointivirhe',
+          color: '#f43f5e',
+          icon: <AlertCircle size={14} color="#f43f5e" />,
+        };
+      default:
+        return {
+          label: 'Paikallinen tallennus',
+          color: 'var(--text-primary)',
+          icon: <HardDrive size={14} color="var(--text-secondary)" />,
+        };
+    }
+  };
+
+  const syncBadge = renderSyncBadge();
 
   return (
     <div className="app-shell">
@@ -59,13 +116,75 @@ export const Layout: React.FC<LayoutProps> = ({ activeTab, onTabChange, children
           </nav>
         </div>
 
-        <div className="sidebar-footer">
-          <div style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: 4 }}>
-            Paikallinen tallennus
+        <div className="sidebar-footer sync-card-footer">
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              marginBottom: 4,
+            }}
+          >
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                fontWeight: 600,
+                color: syncBadge.color,
+              }}
+            >
+              {syncBadge.icon}
+              {syncBadge.label}
+            </span>
+
+            {user && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                style={{ padding: '4px 6px' }}
+                onClick={() => void syncNow()}
+                disabled={syncStatus === 'syncing'}
+                title="Synkronoi nyt"
+                aria-label="Synkronoi nyt"
+              >
+                <RefreshCw size={13} className={syncStatus === 'syncing' ? 'spin' : ''} />
+              </button>
+            )}
           </div>
-          <div>
+
+          {user?.email && (
+            <div
+              style={{
+                fontSize: 11,
+                color: 'var(--text-muted)',
+                marginBottom: 6,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+              title={user.email}
+            >
+              {user.email}
+            </div>
+          )}
+
+          <div style={{ marginBottom: !user && isConfigured ? 10 : 0 }}>
             {data.sessions.length} treeniä &bull; {data.techniques.length} tekniikkaa
           </div>
+
+          {!user && isConfigured && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              style={{ width: '100%' }}
+              onClick={onOpenAuth}
+            >
+              <LogIn size={14} />
+              Kirjaudu &amp; synkronoi
+            </button>
+          )}
         </div>
       </aside>
 
@@ -77,14 +196,39 @@ export const Layout: React.FC<LayoutProps> = ({ activeTab, onTabChange, children
             <span className="brand-subtitle">MMA &amp; Urheiluseuranta</span>
           </div>
         </div>
-        <button
-          type="button"
-          className="btn btn-primary btn-sm"
-          onClick={() => onTabChange('log')}
-        >
-          <PlusCircle size={15} />
-          Kirjaa
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {user ? (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => onTabChange('history')}
+              title={syncBadge.label}
+              aria-label={`Pilvisynkronointi: ${syncBadge.label}`}
+            >
+              {syncBadge.icon}
+            </button>
+          ) : (
+            isConfigured && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={onOpenAuth}
+                title="Kirjaudu ja synkronoi"
+                aria-label="Kirjaudu ja synkronoi"
+              >
+                <LogIn size={15} />
+              </button>
+            )
+          )}
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => onTabChange('log')}
+          >
+            <PlusCircle size={15} />
+            Kirjaa
+          </button>
+        </div>
       </header>
 
       <main className="main-content">{children}</main>
@@ -113,8 +257,8 @@ export const Layout: React.FC<LayoutProps> = ({ activeTab, onTabChange, children
             toast.variant === 'error'
               ? 'toast-error'
               : toast.variant === 'success'
-              ? 'toast-success'
-              : ''
+                ? 'toast-success'
+                : ''
           }`}
         >
           {toast.variant === 'success' && <CheckCircle2 size={16} color="#10b981" />}
