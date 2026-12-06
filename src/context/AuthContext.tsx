@@ -14,6 +14,7 @@ interface AuthContextValue {
   isConfigured: boolean;
   signIn: (email: string, password: string) => Promise<AuthResult>;
   signUp: (email: string, password: string) => Promise<AuthResult>;
+  resetPassword: (email: string) => Promise<AuthResult>;
   signOut: () => Promise<void>;
 }
 
@@ -118,6 +119,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { error: null, needsEmailConfirmation };
   }, []);
 
+  const resetPassword = useCallback(async (email: string): Promise<AuthResult> => {
+    if (!supabase) {
+      return { error: 'Supabase-yhteyttä ei ole määritetty.' };
+    }
+    const base = import.meta.env.BASE_URL || '/';
+    const redirectTo = new URL(base, window.location.origin).toString();
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo,
+    });
+    if (error) {
+      return { error: translateAuthError(error.message) };
+    }
+    return { error: null };
+  }, []);
+
   const signOut = useCallback(async (): Promise<void> => {
     if (!supabase) return;
     await supabase.auth.signOut();
@@ -132,6 +148,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isConfigured: isSupabaseConfigured,
         signIn,
         signUp,
+        resetPassword,
         signOut,
       }}
     >

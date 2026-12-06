@@ -1,5 +1,13 @@
 import { createInitialAppData } from '../data/defaultSeed';
-import { AppData, ProficiencyLevel, SessionType, Technique, Topic, TrainingSession } from '../types/training';
+import {
+  AppData,
+  ProficiencyLevel,
+  SESSION_TYPE_LABELS,
+  SessionType,
+  Technique,
+  Topic,
+  TrainingSession,
+} from '../types/training';
 
 export const STORAGE_KEY = 'matlog_data_v1';
 
@@ -28,6 +36,33 @@ function isNonEmptyString(value: unknown): value is string {
 
 function isISODateString(value: unknown): value is string {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+export function sanitizeSafeUrl(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function sanitizeSparringRounds(raw: unknown): number | undefined {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return undefined;
+  const rounded = Math.round(raw);
+  return rounded >= 1 && rounded <= 100 ? rounded : undefined;
+}
+
+function sanitizeRoundDuration(raw: unknown): number | undefined {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return undefined;
+  const rounded = Math.round(raw * 10) / 10;
+  return rounded >= 0.5 && rounded <= 60 ? rounded : undefined;
 }
 
 export function validateAppData(raw: unknown): AppData {
@@ -68,6 +103,21 @@ export function validateAppData(raw: unknown): AppData {
       ? (item.proficiency as ProficiencyLevel)
       : 'learning';
 
+    const videoUrl = sanitizeSafeUrl(item.videoUrl);
+    const positionTag =
+      typeof item.positionTag === 'string' && item.positionTag.trim().length > 0
+        ? item.positionTag.trim()
+        : undefined;
+    const relatedTechniqueIds = Array.isArray(item.relatedTechniqueIds)
+      ? Array.from(
+          new Set(
+            item.relatedTechniqueIds.filter(
+              (rid): rid is string => typeof rid === 'string' && rid.trim().length > 0 && rid !== item.id
+            )
+          )
+        )
+      : undefined;
+
     return {
       id: item.id,
       name: item.name.trim(),
@@ -75,6 +125,9 @@ export function validateAppData(raw: unknown): AppData {
       proficiency,
       notes: typeof item.notes === 'string' ? item.notes : '',
       createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString(),
+      ...(videoUrl ? { videoUrl } : {}),
+      ...(positionTag ? { positionTag } : {}),
+      ...(relatedTechniqueIds && relatedTechniqueIds.length > 0 ? { relatedTechniqueIds } : {}),
     };
   });
 
@@ -95,6 +148,9 @@ export function validateAppData(raw: unknown): AppData {
       ? item.sessionTypes.filter((t): t is SessionType => VALID_SESSION_TYPES.has(t as SessionType))
       : [];
 
+    const sparringRounds = sanitizeSparringRounds(item.sparringRounds);
+    const roundDurationMinutes = sanitizeRoundDuration(item.roundDurationMinutes);
+
     return {
       id: item.id,
       date: item.date,
@@ -109,6 +165,8 @@ export function validateAppData(raw: unknown): AppData {
         : [],
       notes: typeof item.notes === 'string' ? item.notes : '',
       createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString(),
+      ...(sparringRounds !== undefined ? { sparringRounds } : {}),
+      ...(roundDurationMinutes !== undefined ? { roundDurationMinutes } : {}),
     };
   });
 
@@ -153,4 +211,52 @@ export function importAppDataJson(jsonString: string): AppData {
     throw new Error('Tiedosto ei ole kelvollista JSON-muotoa.');
   }
   return validateAppData(parsed);
+}
+
+function escapeCsvCell(value: string): string {
+  if (/[;"\r\n]/.test(value)) {
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+  return value;
+}
+
+export function exportSessionsCsv(data: AppData): string {
+  const topicMap = new Map(data.topics.map((t) => [t.id, t.name]));
+  const techMap = new Map(data.techniques.map((t) => [t.id, t.name]));
+
+  const headers = [
+    'Päivämäärä',
+    'Kesto (min)',
+    'RPE',
+    'Kuorma',
+    'Sparrierät',
+    'Erän kesto (min)',
+    'Tyypit',
+    'Aihealueet',
+    'Tekniikat',
+    'Muistiinpanot',
+  ];
+
+  const sorted = [...data.sessions].sort((a, b) =>
+    b.date !== a.date ? b.date.localeCompare(a.date) : b.createdAt.localeCompare(a.createdAt)
+  );
+
+  const lines = [headers.map(escapeCsvCell).join(';')];
+  for (const session of sorted) {
+    const row = [
+      session.date,
+      String(session.durationMinutes),
+      String(session.rpe),
+      String(session.durationMinutes * session.rpe),
+      session.sparringRounds !== undefined ? String(session.sparringRounds) : '',
+      session.roundDurationMinutes !== undefined ? String(session.roundDurationMinutes) : '',
+      session.sessionTypes.map((st) => SESSION_TYPE_LABELS[st] ?? st).join(', '),
+      session.topicIds.map((id) => topicMap.get(id)).filter(Boolean).join(', '),
+      session.techniqueIds.map((id) => techMap.get(id)).filter(Boolean).join(', '),
+      session.notes ?? '',
+    ];
+    lines.push(row.map(escapeCsvCell).join(';'));
+  }
+
+  return `\uFEFF${lines.join('\r\n')}`;
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Plus, Save, Search, X } from 'lucide-react';
+import { BookmarkPlus, Check, Copy, Plus, RotateCcw, Save, Search, X } from 'lucide-react';
 import { useTraining } from '../context/TrainingContext';
 import {
   RPE_LABELS,
@@ -8,17 +8,75 @@ import {
   TOPIC_COLOR_PRESETS,
   TopicCategory,
   TrainingSession,
+  TrainingTemplate,
+  UserPreferences,
 } from '../types/training';
 import { toISODate } from '../utils/analytics';
+import { loadPreferences, savePreferences } from '../utils/preferences';
+import type { QuickLogPreselect } from './DashboardView';
 
 interface QuickLogViewProps {
   editingSession: TrainingSession | null;
-  preselect?: { topicId?: string; techniqueId?: string } | null;
+  preselect?: QuickLogPreselect | null;
   onFinish: () => void;
 }
 
+const DRAFT_STORAGE_KEY = 'matlog_draft_session_v1';
 const DURATION_PRESETS = [30, 45, 60, 75, 90, 120];
 const SESSION_TYPES: SessionType[] = ['technique', 'drill', 'sparring', 'conditioning', 'other'];
+const ROUND_PRESETS = [
+  { rounds: 3, minutes: 3, label: '3×3 min' },
+  { rounds: 5, minutes: 5, label: '5×5 min' },
+  { rounds: 6, minutes: 3, label: '6×3 min' },
+  { rounds: 6, minutes: 5, label: '6×5 min' },
+];
+
+interface DraftSession {
+  date: string;
+  durationInput: string;
+  rpe: number;
+  sessionTypes: SessionType[];
+  topicIds: string[];
+  techniqueIds: string[];
+  notes: string;
+  sparringRoundsInput: string;
+  roundDurationInput: string;
+}
+
+function loadDraftSession(): DraftSession | null {
+  try {
+    const raw = window.sessionStorage.getItem(DRAFT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<DraftSession>;
+    if (!parsed || typeof parsed !== 'object') return null;
+    return {
+      date: typeof parsed.date === 'string' && parsed.date ? parsed.date : toISODate(new Date()),
+      durationInput: typeof parsed.durationInput === 'string' ? parsed.durationInput : '60',
+      rpe: typeof parsed.rpe === 'number' ? parsed.rpe : 7,
+      sessionTypes:
+        Array.isArray(parsed.sessionTypes) && parsed.sessionTypes.length > 0
+          ? parsed.sessionTypes
+          : ['technique', 'drill'],
+      topicIds: Array.isArray(parsed.topicIds) ? parsed.topicIds : [],
+      techniqueIds: Array.isArray(parsed.techniqueIds) ? parsed.techniqueIds : [],
+      notes: typeof parsed.notes === 'string' ? parsed.notes : '',
+      sparringRoundsInput:
+        typeof parsed.sparringRoundsInput === 'string' ? parsed.sparringRoundsInput : '',
+      roundDurationInput:
+        typeof parsed.roundDurationInput === 'string' ? parsed.roundDurationInput : '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+function clearDraftSession(): void {
+  try {
+    window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export const QuickLogView: React.FC<QuickLogViewProps> = ({
   editingSession,
@@ -26,27 +84,58 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
   onFinish,
 }) => {
   const { data, addSession, updateSession, addTopic, addTechnique, showToast } = useTraining();
+  const [prefs, setPrefs] = useState<UserPreferences>(() => loadPreferences());
 
-  const [date, setDate] = useState<string>(() => editingSession?.date ?? toISODate(new Date()));
-  const [durationMinutes, setDurationMinutes] = useState<number>(
-    () => editingSession?.durationMinutes ?? 60
+  const initialDraft = useMemo(() => {
+    if (editingSession || preselect) return null;
+    return loadDraftSession();
+  }, [editingSession, preselect]);
+
+  const [date, setDate] = useState<string>(
+    () => editingSession?.date ?? preselect?.date ?? initialDraft?.date ?? toISODate(new Date())
   );
-  const [rpe, setRpe] = useState<number>(() => editingSession?.rpe ?? 7);
+  const [durationInput, setDurationInput] = useState<string>(() =>
+    String(
+      editingSession?.durationMinutes ??
+        preselect?.durationMinutes ??
+        initialDraft?.durationInput ??
+        60
+    )
+  );
+  const [rpe, setRpe] = useState<number>(() => editingSession?.rpe ?? initialDraft?.rpe ?? 7);
   const [sessionTypes, setSessionTypes] = useState<SessionType[]>(
-    () => editingSession?.sessionTypes ?? ['technique', 'drill']
+    () =>
+      editingSession?.sessionTypes ??
+      preselect?.sessionTypes ??
+      initialDraft?.sessionTypes ?? ['technique', 'drill']
   );
   const [topicIds, setTopicIds] = useState<string[]>(() => {
     if (editingSession) return editingSession.topicIds;
     if (preselect?.topicId) return [preselect.topicId];
-    return [];
+    return initialDraft?.topicIds ?? [];
   });
   const [techniqueIds, setTechniqueIds] = useState<string[]>(() => {
     if (editingSession) return editingSession.techniqueIds;
     if (preselect?.techniqueId) return [preselect.techniqueId];
-    return [];
+    return initialDraft?.techniqueIds ?? [];
   });
-  const [notes, setNotes] = useState<string>(() => editingSession?.notes ?? '');
+  const [notes, setNotes] = useState<string>(() => editingSession?.notes ?? initialDraft?.notes ?? '');
+  const [sparringRoundsInput, setSparringRoundsInput] = useState<string>(() => {
+    const val = editingSession?.sparringRounds ?? preselect?.sparringRounds;
+    if (val !== undefined) return String(val);
+    return initialDraft?.sparringRoundsInput ?? '';
+  });
+  const [roundDurationInput, setRoundDurationInput] = useState<string>(() => {
+    const val = editingSession?.roundDurationMinutes ?? preselect?.roundDurationMinutes;
+    if (val !== undefined) return String(val);
+    return initialDraft?.roundDurationInput ?? '';
+  });
+
   const [techSearch, setTechSearch] = useState('');
+
+  // Save template inline
+  const [showSaveTemplate, setShowSaveTemplate] = useState(false);
+  const [templateName, setTemplateName] = useState('');
 
   // Inline new topic form
   const [showNewTopic, setShowNewTopic] = useState(false);
@@ -64,23 +153,83 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
   useEffect(() => {
     if (editingSession) {
       setDate(editingSession.date);
-      setDurationMinutes(editingSession.durationMinutes);
+      setDurationInput(String(editingSession.durationMinutes));
       setRpe(editingSession.rpe);
       setSessionTypes(editingSession.sessionTypes);
       setTopicIds(editingSession.topicIds);
       setTechniqueIds(editingSession.techniqueIds);
       setNotes(editingSession.notes);
+      setSparringRoundsInput(
+        editingSession.sparringRounds !== undefined ? String(editingSession.sparringRounds) : ''
+      );
+      setRoundDurationInput(
+        editingSession.roundDurationMinutes !== undefined
+          ? String(editingSession.roundDurationMinutes)
+          : ''
+      );
     } else if (preselect) {
+      if (preselect.date) setDate(preselect.date);
+      if (preselect.durationMinutes) setDurationInput(String(preselect.durationMinutes));
+      if (preselect.sessionTypes) setSessionTypes(preselect.sessionTypes);
       if (preselect.topicId) setTopicIds([preselect.topicId]);
       if (preselect.techniqueId) setTechniqueIds([preselect.techniqueId]);
+      if (preselect.sparringRounds !== undefined) {
+        setSparringRoundsInput(String(preselect.sparringRounds));
+      }
+      if (preselect.roundDurationMinutes !== undefined) {
+        setRoundDurationInput(String(preselect.roundDurationMinutes));
+      }
     }
   }, [editingSession, preselect]);
+
+  // Persist draft for new sessions
+  useEffect(() => {
+    if (editingSession) return;
+    try {
+      const draft: DraftSession = {
+        date,
+        durationInput,
+        rpe,
+        sessionTypes,
+        topicIds,
+        techniqueIds,
+        notes,
+        sparringRoundsInput,
+        roundDurationInput,
+      };
+      window.sessionStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [
+    editingSession,
+    date,
+    durationInput,
+    rpe,
+    sessionTypes,
+    topicIds,
+    techniqueIds,
+    notes,
+    sparringRoundsInput,
+    roundDurationInput,
+  ]);
 
   useEffect(() => {
     if (topicIds.length > 0 && !topicIds.includes(newTechTopicId)) {
       setNewTechTopicId(topicIds[0]);
     }
   }, [topicIds, newTechTopicId]);
+
+  const parsedDuration = useMemo(() => {
+    const num = Number(durationInput);
+    if (!Number.isFinite(num) || num <= 0) return 60;
+    return Math.min(480, Math.max(5, Math.round(num)));
+  }, [durationInput]);
+
+  const showRoundsSection =
+    sessionTypes.includes('sparring') ||
+    sessionTypes.includes('drill') ||
+    sparringRoundsInput.trim() !== '';
 
   const toggleSessionType = (type: SessionType) => {
     setSessionTypes((prev) =>
@@ -104,7 +253,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
 
   const visibleTechniques = useMemo(() => {
     const query = techSearch.trim().toLowerCase();
-    const list = data.techniques.filter((tech) => {
+    return data.techniques.filter((tech) => {
       if (query) {
         return tech.name.toLowerCase().includes(query);
       }
@@ -113,10 +262,98 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
       }
       return true;
     });
-    return list;
   }, [data.techniques, topicIds, techniqueIds, techSearch]);
 
   const topicMap = useMemo(() => new Map(data.topics.map((t) => [t.id, t])), [data.topics]);
+
+  const applyTemplate = (tpl: TrainingTemplate) => {
+    const validTopicIds = tpl.topicIds.filter((id) => topicMap.has(id));
+    setDurationInput(String(tpl.durationMinutes));
+    setRpe(tpl.rpe);
+    setSessionTypes(tpl.sessionTypes.length > 0 ? tpl.sessionTypes : ['technique']);
+    setTopicIds(validTopicIds);
+    setSparringRoundsInput(tpl.sparringRounds !== undefined ? String(tpl.sparringRounds) : '');
+    setRoundDurationInput(
+      tpl.roundDurationMinutes !== undefined ? String(tpl.roundDurationMinutes) : ''
+    );
+    showToast(`Pohja "${tpl.name}" ladattu.`, 'info');
+  };
+
+  const handleCopyPrevious = () => {
+    const latest = [...data.sessions].sort((a, b) =>
+      b.date !== a.date ? b.date.localeCompare(a.date) : b.createdAt.localeCompare(a.createdAt)
+    )[0];
+    if (!latest) return;
+    setDurationInput(String(latest.durationMinutes));
+    setRpe(latest.rpe);
+    setSessionTypes(latest.sessionTypes);
+    setTopicIds(latest.topicIds.filter((id) => topicMap.has(id)));
+    setTechniqueIds(
+      latest.techniqueIds.filter((id) => data.techniques.some((t) => t.id === id))
+    );
+    setSparringRoundsInput(
+      latest.sparringRounds !== undefined ? String(latest.sparringRounds) : ''
+    );
+    setRoundDurationInput(
+      latest.roundDurationMinutes !== undefined ? String(latest.roundDurationMinutes) : ''
+    );
+    showToast('Edellisen treenin tiedot kopioitu.', 'info');
+  };
+
+  const handleSaveTemplate = () => {
+    const trimmed = templateName.trim();
+    if (!trimmed) return;
+    const roundsNum = Number(sparringRoundsInput);
+    const roundDurNum = Number(roundDurationInput);
+
+    const created: TrainingTemplate = {
+      id: `tpl-${Date.now()}`,
+      name: trimmed,
+      durationMinutes: parsedDuration,
+      rpe,
+      sessionTypes: [...sessionTypes],
+      topicIds: [...topicIds],
+      ...(Number.isFinite(roundsNum) && roundsNum >= 1
+        ? { sparringRounds: Math.min(100, Math.round(roundsNum)) }
+        : {}),
+      ...(Number.isFinite(roundDurNum) && roundDurNum >= 0.5
+        ? { roundDurationMinutes: Math.min(60, Math.round(roundDurNum * 10) / 10) }
+        : {}),
+    };
+
+    const nextPrefs: UserPreferences = {
+      ...prefs,
+      templates: [created, ...prefs.templates],
+    };
+    savePreferences(nextPrefs);
+    setPrefs(nextPrefs);
+    setTemplateName('');
+    setShowSaveTemplate(false);
+    showToast(`Treenipohja "${created.name}" tallennettu.`);
+  };
+
+  const handleDeleteTemplate = (tplId: string) => {
+    const nextPrefs: UserPreferences = {
+      ...prefs,
+      templates: prefs.templates.filter((t) => t.id !== tplId),
+    };
+    savePreferences(nextPrefs);
+    setPrefs(nextPrefs);
+  };
+
+  const handleResetForm = () => {
+    clearDraftSession();
+    setDate(toISODate(new Date()));
+    setDurationInput('60');
+    setRpe(7);
+    setSessionTypes(['technique', 'drill']);
+    setTopicIds([]);
+    setTechniqueIds([]);
+    setNotes('');
+    setSparringRoundsInput('');
+    setRoundDurationInput('');
+    showToast('Lomake tyhjennetty.', 'info');
+  };
 
   const handleCreateTopic = () => {
     if (!newTopicName.trim()) return;
@@ -144,20 +381,38 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
       return;
     }
 
+    const rawRounds = Number(sparringRoundsInput);
+    const sparringRounds =
+      sparringRoundsInput.trim() !== '' && Number.isFinite(rawRounds) && rawRounds >= 1
+        ? Math.min(100, Math.round(rawRounds))
+        : undefined;
+
+    const rawRoundDur = Number(roundDurationInput);
+    const roundDurationMinutes =
+      sparringRounds !== undefined &&
+      roundDurationInput.trim() !== '' &&
+      Number.isFinite(rawRoundDur) &&
+      rawRoundDur >= 0.5
+        ? Math.min(60, Math.round(rawRoundDur * 10) / 10)
+        : undefined;
+
     const payload = {
       date,
-      durationMinutes: Math.max(5, Number(durationMinutes) || 60),
+      durationMinutes: parsedDuration,
       rpe,
       sessionTypes,
       topicIds,
       techniqueIds,
       notes: notes.trim(),
+      sparringRounds,
+      roundDurationMinutes,
     };
 
     if (editingSession) {
       updateSession(editingSession.id, payload);
     } else {
       addSession(payload);
+      clearDraftSession();
     }
     onFinish();
   };
@@ -175,13 +430,99 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
             Valitse tyypit, aihealueet ja harjoitellut tekniikat nopeasti
           </p>
         </div>
-        {editingSession && (
+        {editingSession ? (
           <button type="button" className="btn btn-secondary btn-sm" onClick={onFinish}>
             <X size={16} />
             Peruuta
           </button>
+        ) : (
+          <button type="button" className="btn btn-ghost btn-sm" onClick={handleResetForm}>
+            <RotateCcw size={14} />
+            Tyhjennä lomake
+          </button>
         )}
       </div>
+
+      {!editingSession && (
+        <div className="card" style={{ marginBottom: 16, padding: 14 }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 8,
+              marginBottom: 10,
+            }}
+          >
+            <span className="field-label" style={{ marginBottom: 0 }}>
+              Pikavalinta &amp; treenipohjat
+            </span>
+            <div className="inline-row">
+              {data.sessions.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={handleCopyPrevious}
+                >
+                  <Copy size={13} />
+                  Kopioi edellinen
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setShowSaveTemplate((v) => !v)}
+              >
+                <BookmarkPlus size={14} />
+                Tallenna pohjaksi
+              </button>
+            </div>
+          </div>
+
+          {showSaveTemplate && (
+            <div className="inline-row" style={{ marginBottom: 10 }}>
+              <input
+                type="text"
+                className="input"
+                style={{ flex: 1, minWidth: 180 }}
+                placeholder="Pohjan nimi, esim. Tiistain sparri..."
+                value={templateName}
+                onChange={(e) => setTemplateName(e.target.value)}
+              />
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={handleSaveTemplate}
+              >
+                Tallenna
+              </button>
+            </div>
+          )}
+
+          <div className="pill-group">
+            {prefs.templates.map((tpl) => (
+              <div key={tpl.id} className="template-pill">
+                <button
+                  type="button"
+                  className="template-pill-apply"
+                  onClick={() => applyTemplate(tpl)}
+                >
+                  {tpl.name}
+                </button>
+                <button
+                  type="button"
+                  className="template-pill-remove"
+                  aria-label={`Poista pohja ${tpl.name}`}
+                  onClick={() => handleDeleteTemplate(tpl.id)}
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} className="card form-stack">
         {/* Date & Duration */}
@@ -210,9 +551,9 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
                   <button
                     key={mins}
                     type="button"
-                    className={`pill-btn ${durationMinutes === mins ? 'active' : ''}`}
+                    className={`pill-btn ${durationInput === String(mins) ? 'active' : ''}`}
                     style={{ padding: '6px 10px' }}
-                    onClick={() => setDurationMinutes(mins)}
+                    onClick={() => setDurationInput(String(mins))}
                   >
                     {mins} min
                   </button>
@@ -225,8 +566,9 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
                 max={480}
                 className="input"
                 style={{ width: 88 }}
-                value={durationMinutes}
-                onChange={(e) => setDurationMinutes(Number(e.target.value))}
+                value={durationInput}
+                onChange={(e) => setDurationInput(e.target.value)}
+                onBlur={() => setDurationInput(String(parsedDuration))}
               />
             </div>
           </div>
@@ -249,6 +591,81 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
             ))}
           </div>
         </div>
+
+        {/* Sparring Rounds (optional) */}
+        {showRoundsSection && (
+          <div className="rounds-box">
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 8,
+                marginBottom: 8,
+              }}
+            >
+              <span className="field-label" style={{ marginBottom: 0 }}>
+                Sparri- / drillierät (valinnainen)
+              </span>
+              <div className="pill-group">
+                {ROUND_PRESETS.map((p) => (
+                  <button
+                    key={p.label}
+                    type="button"
+                    className={`pill-btn ${
+                      sparringRoundsInput === String(p.rounds) &&
+                      roundDurationInput === String(p.minutes)
+                        ? 'active'
+                        : ''
+                    }`}
+                    style={{ padding: '4px 10px', fontSize: 12 }}
+                    onClick={() => {
+                      setSparringRoundsInput(String(p.rounds));
+                      setRoundDurationInput(String(p.minutes));
+                    }}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="inline-row">
+              <div style={{ flex: 1, minWidth: 130 }}>
+                <label className="field-label" htmlFor="sparring-rounds" style={{ fontSize: 12 }}>
+                  Erien määrä
+                </label>
+                <input
+                  id="sparring-rounds"
+                  type="number"
+                  min={1}
+                  max={100}
+                  className="input"
+                  placeholder="Esim. 5"
+                  value={sparringRoundsInput}
+                  onChange={(e) => setSparringRoundsInput(e.target.value)}
+                />
+              </div>
+              <div style={{ flex: 1, minWidth: 130 }}>
+                <label className="field-label" htmlFor="round-duration" style={{ fontSize: 12 }}>
+                  Erän pituus (min)
+                </label>
+                <input
+                  id="round-duration"
+                  type="number"
+                  min={0.5}
+                  max={60}
+                  step={0.5}
+                  className="input"
+                  placeholder="Esim. 5"
+                  value={roundDurationInput}
+                  onChange={(e) => setRoundDurationInput(e.target.value)}
+                />
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* RPE Slider */}
         <div>
@@ -530,3 +947,4 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
     </div>
   );
 };
+export default QuickLogView;

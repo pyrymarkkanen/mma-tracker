@@ -20,6 +20,9 @@ export interface Technique {
   proficiency: ProficiencyLevel;
   notes: string;
   createdAt: string;
+  videoUrl?: string;
+  positionTag?: string;
+  relatedTechniqueIds?: string[];
 }
 
 export interface TrainingSession {
@@ -32,6 +35,28 @@ export interface TrainingSession {
   techniqueIds: string[];
   notes: string;
   createdAt: string;
+  sparringRounds?: number;
+  roundDurationMinutes?: number;
+}
+
+export interface TrainingTemplate {
+  id: string;
+  name: string;
+  durationMinutes: number;
+  rpe: number;
+  sessionTypes: SessionType[];
+  topicIds: string[];
+  sparringRounds?: number;
+  roundDurationMinutes?: number;
+}
+
+export type WeeklyGoalMode = 'sessions' | 'minutes';
+
+export interface UserPreferences {
+  weeklyGoalMode: WeeklyGoalMode;
+  weeklyGoalSessions: number;
+  weeklyGoalMinutes: number;
+  templates: TrainingTemplate[];
 }
 
 export interface AppData {

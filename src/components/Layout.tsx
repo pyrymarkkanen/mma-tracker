@@ -13,11 +13,12 @@ import {
   LucideIcon,
   PlusCircle,
   RefreshCw,
+  Timer,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTraining } from '../context/TrainingContext';
 
-export type NavTab = 'dashboard' | 'log' | 'techniques' | 'history';
+export type NavTab = 'dashboard' | 'log' | 'techniques' | 'timer' | 'history';
 
 interface LayoutProps {
   activeTab: NavTab;
@@ -30,6 +31,7 @@ const NAV_ITEMS: { id: NavTab; label: string; icon: LucideIcon }[] = [
   { id: 'dashboard', label: 'Statistiikat', icon: BarChart3 },
   { id: 'log', label: 'Kirjaa', icon: PlusCircle },
   { id: 'techniques', label: 'Tekniikat', icon: BookOpen },
+  { id: 'timer', label: 'Ajastin', icon: Timer },
   { id: 'history', label: 'Historia', icon: CalendarDays },
 ];
 
@@ -220,14 +222,6 @@ export const Layout: React.FC<LayoutProps> = ({
               </button>
             )
           )}
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={() => onTabChange('log')}
-          >
-            <PlusCircle size={15} />
-            Kirjaa
-          </button>
         </div>
       </header>
 
@@ -236,12 +230,15 @@ export const Layout: React.FC<LayoutProps> = ({
       <nav className="bottom-nav" aria-label="Mobiilinavigaatio">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
+          const isPrimaryLog = item.id === 'log';
           return (
             <button
               key={item.id}
               type="button"
               onClick={() => onTabChange(item.id)}
-              className={`bottom-nav-btn ${activeTab === item.id ? 'active' : ''}`}
+              className={`bottom-nav-btn ${activeTab === item.id ? 'active' : ''} ${
+                isPrimaryLog ? 'bottom-nav-btn-primary' : ''
+              }`}
             >
               <Icon size={20} />
               <span>{item.label}</span>
@@ -265,6 +262,16 @@ export const Layout: React.FC<LayoutProps> = ({
           {toast.variant === 'error' && <AlertCircle size={16} color="#f43f5e" />}
           {toast.variant === 'info' && <Info size={16} color="#38bdf8" />}
           <span>{toast.text}</span>
+          {toast.actionLabel && toast.onAction && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              style={{ padding: '4px 10px', fontSize: 12, marginLeft: 4 }}
+              onClick={toast.onAction}
+            >
+              {toast.actionLabel}
+            </button>
+          )}
         </div>
       )}
     </div>

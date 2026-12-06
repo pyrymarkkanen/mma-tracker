@@ -2,14 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { createDemoAppData, DEFAULT_TECHNIQUES, DEFAULT_TOPICS } from '../data/defaultSeed';
 import { TrainingSession } from '../types/training';
 import {
+  calculateAcwr,
   calculateKpis,
   calculateWeekStreak,
   filterSessionsByRange,
+  getCurrentWeekProgress,
   getHeatmapData,
   getSessionTypeBreakdown,
+  getSparringStats,
   getTechniqueStats,
   getTopicDistribution,
   getWeeklyLoadTrend,
+  groupSessionsByWeek,
   toISODate,
 } from './analytics';
 
@@ -24,6 +28,7 @@ function makeSession(overrides: Partial<TrainingSession>): TrainingSession {
     techniqueIds: overrides.techniqueIds ?? ['tech-jab'],
     notes: overrides.notes ?? '',
     createdAt: overrides.createdAt ?? '2026-12-06T18:00:00.000Z',
+    ...overrides,
   };
 }
 
@@ -113,5 +118,88 @@ describe('analytics', () => {
     const heatmap = getHeatmapData(demo.sessions, 16, now);
     expect(heatmap).toHaveLength(16);
     expect(heatmap[0].cells).toHaveLength(7);
+  });
+
+  it('computes ACWR across insufficient, low, optimal, elevated, and high load states', () => {
+    expect(calculateAcwr([], now).status).toBe('insufficient');
+
+    // Only 5 days of history -> insufficient (< 13 days span)
+    const shortHistory = [
+      makeSession({ id: 's1', date: '2026-12-06', durationMinutes: 60, rpe: 8 }),
+      makeSession({ id: 's2', date: '2026-12-02', durationMinutes: 60, rpe: 8 }),
+    ];
+    expect(calculateAcwr(shortHistory, now).status).toBe('insufficient');
+
+    // Baseline 28d history (3 weeks earlier each 400 load -> chronic sum = 1200 + acute)
+    const baseline = [
+      makeSession({ id: 'w2', date: '2026-11-26', durationMinutes: 50, rpe: 8 }), // 400 (10d ago)
+      makeSession({ id: 'w3', date: '2026-11-19', durationMinutes: 50, rpe: 8 }), // 400 (17d ago)
+      makeSession({ id: 'w4', date: '2026-11-12', durationMinutes: 50, rpe: 8 }), // 400 (24d ago)
+    ];
+
+    // Low: acute = 200, chronicTotal = 1400 -> chronicWeekly = 350 -> ratio = 0.57
+    expect(
+      calculateAcwr([...baseline, makeSession({ id: 'w1', date: '2026-12-05', durationMinutes: 40, rpe: 5 })], now)
+        .status
+    ).toBe('low');
+
+    // Optimal: acute = 400, chronicTotal = 1600 -> chronicWeekly = 400 -> ratio = 1.0
+    const optimal = calculateAcwr(
+      [...baseline, makeSession({ id: 'w1', date: '2026-12-05', durationMinutes: 50, rpe: 8 })],
+      now
+    );
+    expect(optimal.status).toBe('optimal');
+    expect(optimal.ratio).toBe(1);
+
+    // Elevated: acute = 700, chronicTotal = 1900 -> chronicWeekly = 475 -> ratio = 1.47
+    expect(
+      calculateAcwr([...baseline, makeSession({ id: 'w1', date: '2026-12-05', durationMinutes: 100, rpe: 7 })], now)
+        .status
+    ).toBe('elevated');
+
+    // High: acute = 1000, chronicTotal = 2200 -> chronicWeekly = 550 -> ratio = 1.82
+    expect(
+      calculateAcwr([...baseline, makeSession({ id: 'w1', date: '2026-12-05', durationMinutes: 100, rpe: 10 })], now)
+        .status
+    ).toBe('high');
+  });
+
+  it('computes current week progress, sparring stats, and weekly session groups', () => {
+    const sessions = [
+      makeSession({
+        id: 's1',
+        date: '2026-12-06',
+        durationMinutes: 90,
+        rpe: 8,
+        sparringRounds: 5,
+        roundDurationMinutes: 5,
+      }),
+      makeSession({ id: 's2', date: '2026-12-03', durationMinutes: 60, rpe: 6 }),
+      makeSession({
+        id: 's3',
+        date: '2026-11-26',
+        durationMinutes: 75,
+        rpe: 7,
+        sparringRounds: 6,
+        roundDurationMinutes: 3,
+      }),
+    ];
+
+    const weekProg = getCurrentWeekProgress(sessions, now);
+    expect(weekProg.weekStart).toBe('2026-11-30');
+    expect(weekProg.sessions).toBe(2);
+    expect(weekProg.minutes).toBe(150);
+    expect(weekProg.load).toBe(90 * 8 + 60 * 6);
+
+    const sparring = getSparringStats(sessions);
+    expect(sparring.totalRounds).toBe(11);
+    expect(sparring.sparringSessions).toBe(2);
+
+    const groups = groupSessionsByWeek(sessions);
+    expect(groups).toHaveLength(2);
+    expect(groups[0].weekStart).toBe('2026-11-30');
+    expect(groups[0].sessions).toHaveLength(2);
+    expect(groups[1].weekStart).toBe('2026-11-23');
+    expect(groups[1].totalMinutes).toBe(75);
   });
 });

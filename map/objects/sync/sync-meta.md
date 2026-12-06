@@ -1,0 +1,52 @@
+---
+type: object
+cluster: sync
+universe: live
+status: verified
+verified_at: 2026-12-06
+verified_ref: main@0512a55
+description: Paikallinen synkronointimetadata (SyncMeta), aikaleimat ja tombstone-poistot
+entity: src/utils/sync.ts
+---
+
+# SyncMeta (Synkronointimetadata & tombstonet)
+
+Paikallisesti `localStorage`-avaimella `matlog_sync_meta_v1` säilytettävä kirjanpito jokaisen kohteen viimeisimmästä muokkausajasta, poistetuista kohteista (tombstones) ja edellisestä synkronoidusta käyttäjästä.
+
+## Why this shape
+
+`AppData` pidetään puhtaana JSON-varmuuskopioskeemana ilman synkronointimetadataa. Erillinen `SyncMeta` mahdollistaa Last-Write-Wins (LWW) -yhdistämisen, offline-poistojen välittämisen pilveen (`deleted*`-tombstonet) sekä tilin vaihtumisen tunnistamisen (`lastSyncedUserId`), jolloin toisen käyttäjän välimuisti ei vuoda uudelle tilille.
+
+## Shape
+
+- `SYNC_META_KEY = 'matlog_sync_meta_v1'`, `SEED_EPOCH = '1970-01-01T00:00:00.000Z'`
+- `topicUpdatedAt`, `techniqueUpdatedAt`, `sessionUpdatedAt`: `Record<string, string>`
+- `deletedTopics`, `deletedTechniques`, `deletedSessions`: `Record<string, string>`
+- `hasPendingChanges: boolean`, `lastSyncedAt: string | null`, `lastSyncedUserId: string | null`
+- `SyncStatus`: `'local' | 'syncing' | 'synced' | 'offline' | 'error'`
+
+Citations: `src/utils/sync.ts:12-27`, `src/utils/sync.ts:108-167`, `src/utils/sync.ts:169-227`
+
+## Connected to
+
+- **owns:** ei omista domaintietoja; kuvaa metatietoa [app-data](../domain/app-data.md):n kohteista
+- **owned-by:** `TrainingProvider` (`src/context/TrainingContext.tsx:94`, `src/context/TrainingContext.tsx:117-119`, `src/context/TrainingContext.tsx:134-152`)
+- **joins:** [supabase-tables](supabase-tables.md), [auth-session](auth-session.md) (`lastSyncedUserId` vertailu `user.id`:hen rivillä `src/context/TrainingContext.tsx:229`)
+- **looks-like-but-is-not:** `AppData` (`matlog_data_v1`) — `SyncMeta` ei kuulu JSON-varmuuskopioon, vaan lasketaan uudelleen `buildMetaAfterFullReplace`-funktiolla tuonnin/nollauksen yhteydessä.
+
+## If you change this
+
+- **Hits:** `src/utils/sync.ts`, `src/utils/sync.test.ts`, `src/context/TrainingContext.tsx` (jokainen `commitLocalUpdate`-kutsu)
+- **Does not hit:** `src/utils/storage.ts`, `src/utils/analytics.ts`, `supabase/migrations/`
+
+## Surfaces
+
+| Surface | Role |
+| :--- | :--- |
+| `TrainingContext` | reads / writes (joka mutaatio ja synkronointikierros) |
+| `Layout`, `HistoryView` | reads (`syncStatus`, `lastSyncedAt`, `hasPendingChanges`, `syncError`) |
+
+## See
+
+- Source: [sync.ts](../../../src/utils/sync.ts)
+- Process: [sync-cloud](../../processes/sync-cloud.md), [backup-restore](../../processes/backup-restore.md)

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Cloud, Lock, Mail, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTraining } from '../context/TrainingContext';
@@ -8,10 +8,13 @@ interface AuthModalProps {
   onClose: () => void;
 }
 
-type AuthMode = 'signin' | 'signup';
+type AuthMode = 'signin' | 'signup' | 'reset';
+
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
-  const { signIn, signUp } = useAuth();
+  const { signIn, signUp, resetPassword } = useAuth();
   const { showToast } = useTraining();
 
   const [mode, setMode] = useState<AuthMode>('signin');
@@ -21,18 +24,44 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
   const [error, setError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const emailInputRef = useRef<HTMLInputElement>(null);
+
   useEffect(() => {
     if (!open) return;
     setError(null);
     setInfoMessage(null);
 
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    emailInputRef.current?.focus();
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onClose();
+        return;
+      }
+      if (e.key === 'Tab' && dialogRef.current) {
+        const focusables = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
+
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      previouslyFocused?.focus?.();
+    };
   }, [open, onClose]);
 
   if (!open) return null;
@@ -67,7 +96,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
         }
         showToast('Kirjauduttu sisään — treenit synkronoidaan.');
         onClose();
-      } else {
+      } else if (mode === 'signup') {
         const res = await signUp(email, password);
         if (res.error) {
           setError(res.error);
@@ -81,6 +110,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
           showToast('Tili luotu ja kirjattu sisään — treenit synkronoidaan.');
           onClose();
         }
+      } else {
+        const res = await resetPassword(email);
+        if (res.error) {
+          setError(res.error);
+          return;
+        }
+        setInfoMessage(
+          'Salasanan palautuslinkki on lähetetty sähköpostiisi, jos osoitteella löytyy tili.'
+        );
       }
     } finally {
       setSubmitting(false);
@@ -97,6 +135,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
       }}
     >
       <div
+        ref={dialogRef}
         className="modal-card"
         role="dialog"
         aria-modal="true"
@@ -151,6 +190,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
               Sähköposti
             </label>
             <input
+              ref={emailInputRef}
               id="auth-email"
               type="email"
               className="input"
@@ -163,23 +203,43 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
             />
           </div>
 
-          <div>
-            <label htmlFor="auth-password" className="field-label">
-              <Lock size={13} style={{ verticalAlign: '-2px', marginRight: 5 }} />
-              Salasana
-            </label>
-            <input
-              id="auth-password"
-              type="password"
-              className="input"
-              placeholder={mode === 'signup' ? 'Vähintään 6 merkkiä' : 'Salasanasi'}
-              autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              disabled={submitting}
-              required
-            />
-          </div>
+          {mode !== 'reset' && (
+            <div>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  marginBottom: 8,
+                }}
+              >
+                <label htmlFor="auth-password" className="field-label" style={{ marginBottom: 0 }}>
+                  <Lock size={13} style={{ verticalAlign: '-2px', marginRight: 5 }} />
+                  Salasana
+                </label>
+                {mode === 'signin' && (
+                  <button
+                    type="button"
+                    className="link-btn"
+                    onClick={() => handleModeChange('reset')}
+                  >
+                    Unohtuiko salasana?
+                  </button>
+                )}
+              </div>
+              <input
+                id="auth-password"
+                type="password"
+                className="input"
+                placeholder={mode === 'signup' ? 'Vähintään 6 merkkiä' : 'Salasanasi'}
+                autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                disabled={submitting}
+                required
+              />
+            </div>
+          )}
 
           {error && <div className="auth-alert auth-alert-error">{error}</div>}
           {infoMessage && <div className="auth-alert auth-alert-success">{infoMessage}</div>}
@@ -189,8 +249,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
               ? 'Odota…'
               : mode === 'signin'
                 ? 'Kirjaudu sisään'
-                : 'Luo tili ja synkronoi'}
+                : mode === 'signup'
+                  ? 'Luo tili ja synkronoi'
+                  : 'Lähetä palautuslinkki'}
           </button>
+
+          {mode === 'reset' && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => handleModeChange('signin')}
+            >
+              Takaisin kirjautumiseen
+            </button>
+          )}
         </form>
       </div>
     </div>

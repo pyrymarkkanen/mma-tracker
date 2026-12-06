@@ -8,6 +8,7 @@ import {
   TopicCategory,
   TrainingSession,
 } from '../types/training';
+import { sanitizeSafeUrl } from './storage';
 
 export const SYNC_META_KEY = 'matlog_sync_meta_v1';
 export const SEED_EPOCH = '1970-01-01T00:00:00.000Z';
@@ -44,6 +45,9 @@ export interface RemoteTechniqueRow {
   topic_id: string;
   proficiency: string;
   notes: string;
+  video_url?: string;
+  position_tag?: string;
+  related_technique_ids?: string[];
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
@@ -59,6 +63,8 @@ export interface RemoteSessionRow {
   topic_ids: string[];
   technique_ids: string[];
   notes: string;
+  sparring_rounds?: number | null;
+  round_duration_minutes?: number | null;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
@@ -260,6 +266,21 @@ function sanitizeTopicFromRemote(row: RemoteTopicRow): Topic {
 }
 
 function sanitizeTechniqueFromRemote(row: RemoteTechniqueRow): Technique {
+  const videoUrl = sanitizeSafeUrl(row.video_url);
+  const positionTag =
+    typeof row.position_tag === 'string' && row.position_tag.trim().length > 0
+      ? row.position_tag.trim()
+      : undefined;
+  const relatedTechniqueIds = Array.isArray(row.related_technique_ids)
+    ? Array.from(
+        new Set(
+          row.related_technique_ids.filter(
+            (id): id is string => typeof id === 'string' && id.trim().length > 0 && id !== row.id
+          )
+        )
+      )
+    : undefined;
+
   return {
     id: row.id,
     name: row.name,
@@ -267,6 +288,9 @@ function sanitizeTechniqueFromRemote(row: RemoteTechniqueRow): Technique {
     proficiency: sanitizeProficiency(row.proficiency),
     notes: row.notes ?? '',
     createdAt: row.created_at,
+    ...(videoUrl ? { videoUrl } : {}),
+    ...(positionTag ? { positionTag } : {}),
+    ...(relatedTechniqueIds && relatedTechniqueIds.length > 0 ? { relatedTechniqueIds } : {}),
   };
 }
 
@@ -277,6 +301,18 @@ function sanitizeSessionFromRemote(row: RemoteSessionRow): TrainingSession {
       : 60;
   const rpe =
     typeof row.rpe === 'number' && row.rpe >= 1 && row.rpe <= 10 ? Math.round(row.rpe) : 5;
+  const sparringRounds =
+    typeof row.sparring_rounds === 'number' &&
+    row.sparring_rounds >= 1 &&
+    row.sparring_rounds <= 100
+      ? Math.round(row.sparring_rounds)
+      : undefined;
+  const roundDurationMinutes =
+    typeof row.round_duration_minutes === 'number' &&
+    row.round_duration_minutes >= 0.5 &&
+    row.round_duration_minutes <= 60
+      ? Math.round(row.round_duration_minutes * 10) / 10
+      : undefined;
 
   return {
     id: row.id,
@@ -292,6 +328,8 @@ function sanitizeSessionFromRemote(row: RemoteSessionRow): TrainingSession {
       : [],
     notes: row.notes ?? '',
     createdAt: row.created_at,
+    ...(sparringRounds !== undefined ? { sparringRounds } : {}),
+    ...(roundDurationMinutes !== undefined ? { roundDurationMinutes } : {}),
   };
 }
 
@@ -453,6 +491,9 @@ export function mergeAppDataWithRemote(
       topic_id: tech.topicId,
       proficiency: tech.proficiency,
       notes: tech.notes,
+      video_url: tech.videoUrl ?? '',
+      position_tag: tech.positionTag ?? '',
+      related_technique_ids: tech.relatedTechniqueIds ?? [],
       created_at: tech.createdAt,
       updated_at: updatedAt,
       deleted_at: null,
@@ -477,6 +518,8 @@ export function mergeAppDataWithRemote(
       topic_ids: session.topicIds,
       technique_ids: session.techniqueIds,
       notes: session.notes,
+      sparring_rounds: session.sparringRounds ?? null,
+      round_duration_minutes: session.roundDurationMinutes ?? null,
       created_at: session.createdAt,
       updated_at: updatedAt,
       deleted_at: null,
@@ -519,34 +562,69 @@ export function mergeAppDataWithRemote(
   };
 }
 
+const PAGE_SIZE = 1000;
+const SOFT_DELETE_CHUNK_SIZE = 200;
+
+async function fetchAllUserRows<T>(
+  client: SupabaseClient,
+  table: 'topics' | 'techniques' | 'training_sessions',
+  userId: string,
+  errorPrefix: string
+): Promise<T[]> {
+  const rows: T[] = [];
+  let from = 0;
+
+  while (true) {
+    const query = client
+      .from(table)
+      .select('*')
+      .eq('user_id', userId)
+      .order('id', { ascending: true });
+
+    const { data, error } =
+      typeof query.range === 'function'
+        ? await query.range(from, from + PAGE_SIZE - 1)
+        : await (query as unknown as Promise<{ data: T[] | null; error: { message: string } | null }>);
+
+    if (error) {
+      throw new Error(`${errorPrefix}: ${error.message}`);
+    }
+
+    const page = (data ?? []) as T[];
+    rows.push(...page);
+    if (page.length < PAGE_SIZE) {
+      break;
+    }
+    from += PAGE_SIZE;
+  }
+
+  return rows;
+}
+
 export async function pullRemoteDataset(
   client: SupabaseClient,
   userId: string
 ): Promise<RemoteDataset> {
-  const [topicsRes, techniquesRes, sessionsRes] = await Promise.all([
-    client.from('topics').select('*').eq('user_id', userId),
-    client.from('techniques').select('*').eq('user_id', userId),
-    client.from('training_sessions').select('*').eq('user_id', userId),
+  const [topics, techniques, sessions] = await Promise.all([
+    fetchAllUserRows<RemoteTopicRow>(client, 'topics', userId, 'Aihealueiden haku epäonnistui'),
+    fetchAllUserRows<RemoteTechniqueRow>(
+      client,
+      'techniques',
+      userId,
+      'Tekniikoiden haku epäonnistui'
+    ),
+    fetchAllUserRows<RemoteSessionRow>(
+      client,
+      'training_sessions',
+      userId,
+      'Treenien haku epäonnistui'
+    ),
   ]);
 
-  if (topicsRes.error) {
-    throw new Error(`Aihealueiden haku epäonnistui: ${topicsRes.error.message}`);
-  }
-  if (techniquesRes.error) {
-    throw new Error(`Tekniikoiden haku epäonnistui: ${techniquesRes.error.message}`);
-  }
-  if (sessionsRes.error) {
-    throw new Error(`Treenien haku epäonnistui: ${sessionsRes.error.message}`);
-  }
-
-  return {
-    topics: (topicsRes.data ?? []) as RemoteTopicRow[],
-    techniques: (techniquesRes.data ?? []) as RemoteTechniqueRow[],
-    sessions: (sessionsRes.data ?? []) as RemoteSessionRow[],
-  };
+  return { topics, techniques, sessions };
 }
 
-async function applySoftDeletes(
+export async function applySoftDeletes(
   client: SupabaseClient,
   table: 'topics' | 'techniques' | 'training_sessions',
   userId: string,
@@ -554,17 +632,33 @@ async function applySoftDeletes(
 ): Promise<void> {
   if (ops.length === 0) return;
 
-  await Promise.all(
-    ops.map(async (op) => {
+  const byTimestamp = new Map<string, string[]>();
+  for (const op of ops) {
+    const list = byTimestamp.get(op.deletedAt);
+    if (list) list.push(op.id);
+    else byTimestamp.set(op.deletedAt, [op.id]);
+  }
+
+  for (const [deletedAt, ids] of byTimestamp.entries()) {
+    for (let i = 0; i < ids.length; i += SOFT_DELETE_CHUNK_SIZE) {
+      const chunk = ids.slice(i, i + SOFT_DELETE_CHUNK_SIZE);
       const { error } = await client
         .from(table)
-        .update({ deleted_at: op.deletedAt, updated_at: op.deletedAt })
+        .update({ deleted_at: deletedAt, updated_at: deletedAt })
         .eq('user_id', userId)
-        .eq('id', op.id);
+        .in('id', chunk);
       if (error) {
         throw new Error(`Poiston synkronointi epäonnistui (${table}): ${error.message}`);
       }
-    })
+    }
+  }
+}
+
+function isMissingColumnError(error: { code?: string; message?: string }): boolean {
+  return (
+    error.code === 'PGRST204' ||
+    error.code === '42703' ||
+    /column/i.test(error.message ?? '')
   );
 }
 
@@ -587,7 +681,19 @@ export async function pushSyncPlan(
       .from('techniques')
       .upsert(plan.techniquesToUpsert, { onConflict: 'user_id,id' });
     if (error) {
-      throw new Error(`Tekniikoiden tallennus epäonnistui: ${error.message}`);
+      if (isMissingColumnError(error)) {
+        const legacyRows = plan.techniquesToUpsert.map(
+          ({ video_url: _v, position_tag: _p, related_technique_ids: _r, ...rest }) => rest
+        );
+        const retry = await client
+          .from('techniques')
+          .upsert(legacyRows, { onConflict: 'user_id,id' });
+        if (retry.error) {
+          throw new Error(`Tekniikoiden tallennus epäonnistui: ${retry.error.message}`);
+        }
+      } else {
+        throw new Error(`Tekniikoiden tallennus epäonnistui: ${error.message}`);
+      }
     }
   }
 
@@ -596,7 +702,19 @@ export async function pushSyncPlan(
       .from('training_sessions')
       .upsert(plan.sessionsToUpsert, { onConflict: 'user_id,id' });
     if (error) {
-      throw new Error(`Treenien tallennus epäonnistui: ${error.message}`);
+      if (isMissingColumnError(error)) {
+        const legacyRows = plan.sessionsToUpsert.map(
+          ({ sparring_rounds: _sr, round_duration_minutes: _rd, ...rest }) => rest
+        );
+        const retry = await client
+          .from('training_sessions')
+          .upsert(legacyRows, { onConflict: 'user_id,id' });
+        if (retry.error) {
+          throw new Error(`Treenien tallennus epäonnistui: ${retry.error.message}`);
+        }
+      } else {
+        throw new Error(`Treenien tallennus epäonnistui: ${error.message}`);
+      }
     }
   }
 

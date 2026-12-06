@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDemoAppData } from '../data/defaultSeed';
-import { exportAppDataJson, importAppDataJson } from './storage';
+import { exportAppDataJson, exportSessionsCsv, importAppDataJson, sanitizeSafeUrl } from './storage';
 
 describe('storage JSON export/import', () => {
   it('round-trips valid AppData cleanly', () => {
@@ -30,5 +30,57 @@ describe('storage JSON export/import', () => {
         })
       )
     ).toThrow(/Virheellinen treenimerkintä/);
+  });
+
+  it('validates extended technique/session fields and blocks unsafe URLs', () => {
+    expect(sanitizeSafeUrl('javascript:alert(1)')).toBeUndefined();
+    expect(sanitizeSafeUrl('https://youtube.com/watch?v=123')).toBe(
+      'https://youtube.com/watch?v=123'
+    );
+
+    const payload = {
+      version: 1,
+      topics: [{ id: 't1', name: 'Nyrkkeily', color: '#ef4444', category: 'mma' }],
+      techniques: [
+        {
+          id: 'tech-1',
+          name: 'Jab',
+          topicId: 't1',
+          proficiency: 'go_to',
+          notes: 'Nopea etukäsi',
+          createdAt: '2026-12-01T10:00:00.000Z',
+          videoUrl: 'javascript:alert(1)',
+          positionTag: 'Pysty',
+          relatedTechniqueIds: ['tech-2', 'tech-1'],
+        },
+      ],
+      sessions: [
+        {
+          id: 's1',
+          date: '2026-12-06',
+          durationMinutes: 90,
+          rpe: 8,
+          sessionTypes: ['sparring'],
+          topicIds: ['t1'],
+          techniqueIds: ['tech-1'],
+          notes: 'Hyvä; "kova" erä',
+          createdAt: '2026-12-06T18:00:00.000Z',
+          sparringRounds: 5,
+          roundDurationMinutes: 5,
+        },
+      ],
+    };
+
+    const imported = importAppDataJson(JSON.stringify(payload));
+    expect(imported.techniques[0].videoUrl).toBeUndefined();
+    expect(imported.techniques[0].positionTag).toBe('Pysty');
+    expect(imported.techniques[0].relatedTechniqueIds).toEqual(['tech-2']);
+    expect(imported.sessions[0].sparringRounds).toBe(5);
+    expect(imported.sessions[0].roundDurationMinutes).toBe(5);
+
+    const csv = exportSessionsCsv(imported);
+    expect(csv.startsWith('\uFEFF')).toBe(true);
+    expect(csv).toContain('Päivämäärä;Kesto (min);RPE;Kuorma;Sparrierät');
+    expect(csv).toContain('"Hyvä; ""kova"" erä"');
   });
 });

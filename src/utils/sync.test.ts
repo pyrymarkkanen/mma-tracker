@@ -1,10 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { describe, expect, it, vi } from 'vitest';
 import { createInitialAppData } from '../data/defaultSeed';
 import { AppData, TrainingSession } from '../types/training';
 import {
+  applySoftDeletes,
   buildMetaAfterFullReplace,
   createEmptySyncMeta,
   mergeAppDataWithRemote,
+  pullRemoteDataset,
   RemoteDataset,
   SEED_EPOCH,
 } from './sync';
@@ -283,5 +286,133 @@ describe('sync merge engine', () => {
     expect(nextMeta.hasPendingChanges).toBe(true);
     expect(nextMeta.lastSyncedUserId).toBe(USER_ID);
     expect(SEED_EPOCH).toBe('1970-01-01T00:00:00.000Z');
+  });
+
+  it('syncs extended technique and session fields in both directions', () => {
+    const localData: AppData = {
+      version: 1,
+      topics: [{ id: 't1', name: 'Matto', color: '#06b6d4', category: 'mma' }],
+      techniques: [
+        {
+          id: 'tech-local',
+          name: 'Armbar',
+          topicId: 't1',
+          proficiency: 'drilling',
+          notes: 'Polvet yhteen',
+          createdAt: '2026-12-06T10:00:00.000Z',
+          videoUrl: 'https://youtube.com/watch?v=abc',
+          positionTag: 'Closed Guard',
+          relatedTechniqueIds: ['tech-remote'],
+        },
+      ],
+      sessions: [
+        {
+          ...makeSession('s-local', '2026-12-06', 'Sparrit'),
+          sparringRounds: 5,
+          roundDurationMinutes: 5,
+        },
+      ],
+    };
+
+    const localMeta = createEmptySyncMeta();
+    localMeta.topicUpdatedAt['t1'] = '2026-12-06T11:00:00.000Z';
+    localMeta.techniqueUpdatedAt['tech-local'] = '2026-12-06T11:00:00.000Z';
+    localMeta.sessionUpdatedAt['s-local'] = '2026-12-06T11:00:00.000Z';
+
+    const remote: RemoteDataset = {
+      topics: [],
+      techniques: [
+        {
+          user_id: USER_ID,
+          id: 'tech-remote',
+          name: 'Triangle',
+          topic_id: 't1',
+          proficiency: 'learning',
+          notes: 'Leikkaa kulma',
+          video_url: 'javascript:alert(1)',
+          position_tag: 'Guard',
+          related_technique_ids: ['tech-local'],
+          created_at: '2026-12-05T10:00:00.000Z',
+          updated_at: '2026-12-05T10:00:00.000Z',
+          deleted_at: null,
+        },
+      ],
+      sessions: [],
+    };
+
+    const result = mergeAppDataWithRemote(localData, localMeta, remote, USER_ID);
+    const remoteTech = result.data.techniques.find((t) => t.id === 'tech-remote');
+    expect(remoteTech?.positionTag).toBe('Guard');
+    expect(remoteTech?.relatedTechniqueIds).toEqual(['tech-local']);
+    expect(remoteTech?.videoUrl).toBeUndefined();
+
+    expect(result.pushPlan.techniquesToUpsert[0].video_url).toBe('https://youtube.com/watch?v=abc');
+    expect(result.pushPlan.techniquesToUpsert[0].position_tag).toBe('Closed Guard');
+    expect(result.pushPlan.sessionsToUpsert[0].sparring_rounds).toBe(5);
+    expect(result.pushPlan.sessionsToUpsert[0].round_duration_minutes).toBe(5);
+  });
+
+  it('paginates pullRemoteDataset past 1000 rows and batches applySoftDeletes', async () => {
+    const firstPage = Array.from({ length: 1000 }, (_, i) => ({
+      user_id: USER_ID,
+      id: `s-${i}`,
+      date: '2026-12-01',
+      duration_minutes: 60,
+      rpe: 7,
+      session_types: ['technique'],
+      topic_ids: [],
+      technique_ids: [],
+      notes: '',
+      created_at: '2026-12-01T10:00:00.000Z',
+      updated_at: '2026-12-01T10:00:00.000Z',
+      deleted_at: null,
+    }));
+    const secondPage = [
+      {
+        ...firstPage[0],
+        id: 's-1000',
+      },
+    ];
+
+    const rangeSpy = vi.fn((from: number) => {
+      if (from === 0) return Promise.resolve({ data: firstPage, error: null });
+      return Promise.resolve({ data: secondPage, error: null });
+    });
+
+    const mockClient = {
+      from: (table: string) => ({
+        select: () => ({
+          eq: () => ({
+            order: () => ({
+              range: (from: number, _to: number) =>
+                table === 'training_sessions'
+                  ? rangeSpy(from)
+                  : Promise.resolve({ data: [], error: null }),
+            }),
+          }),
+        }),
+      }),
+    } as unknown as SupabaseClient;
+
+    const dataset = await pullRemoteDataset(mockClient, USER_ID);
+    expect(dataset.sessions).toHaveLength(1001);
+    expect(rangeSpy).toHaveBeenCalledTimes(2);
+
+    const inSpy = vi.fn(() => Promise.resolve({ error: null }));
+    const deleteClient = {
+      from: () => ({
+        update: () => ({
+          eq: () => ({
+            in: inSpy,
+          }),
+        }),
+      }),
+    } as unknown as SupabaseClient;
+
+    await applySoftDeletes(deleteClient, 'training_sessions', USER_ID, [
+      { id: 's-1', deletedAt: '2026-12-06T12:00:00.000Z' },
+      { id: 's-2', deletedAt: '2026-12-06T12:00:00.000Z' },
+    ]);
+    expect(inSpy).toHaveBeenCalledWith('id', ['s-1', 's-2']);
   });
 });

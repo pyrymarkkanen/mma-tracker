@@ -1,0 +1,45 @@
+---
+type: process
+status: verified
+verified_at: 2026-12-06
+verified_ref: main@0512a55
+description: JSON-varmuuskopion vienti/tuonti, esimerkkidatan lataus ja datan nollaus
+consumes: [../objects/domain/app-data.md, ../objects/domain/default-seed.md, ../objects/sync/sync-meta.md]
+produces: [../objects/domain/app-data.md, ../objects/sync/sync-meta.md]
+---
+
+# backup-restore
+
+Vie koko `AppData`-tilan JSON-tiedostoksi tai korvaa koko paikallisen tietojoukon (JSON-tuonti, esimerkkidata tai nollaus) niin, että myös pilvisynkronointi ymmärtää kadonneet ja uudet kohteet.
+
+## Input → Movement → Output
+
+Syötteenä on joko nykyinen `AppData` (vienti) tai uusi kokonainen `AppData` JSON-tiedostosta / `defaultSeed.ts`:stä (tuonti, demodata, nollaus). Täydessä korvauksessa `validateAppData` tarkistaa skeeman ja `buildMetaAfterFullReplace` luo tombstonet kaikille poistuneille ID:ille sekä tuoreet aikaleimat kaikille uusille/säilyneille ID:ille. Lopputuloksena uusi data tallentuu `localStorage`:en ja synkronoituu pilveen ilman, että vanhat pilvirivit palaavat takaisin.
+
+## Why this shape
+
+Jos JSON-tuonti tai datan nollaus vain korvaisi `AppData`:n päivittämättä `SyncMeta`-tombstoneja, seuraava `sync-cloud`-kierros hakisi vanhat poistetut treenit takaisin pilvestä. `buildMetaAfterFullReplace` tekee täydestä korvauksesta synkronointiturvallisen.
+
+## Steps
+
+1. **Vienti:** `HistoryView.handleExport` kutsuu `exportAppDataJson(data)` ja lataa `matlog-varmuuskopio-YYYY-MM-DD.json` (`src/views/HistoryView.tsx:98-108`).
+2. **Tuonti:** `HistoryView.handleImportFile` lukee tiedoston ja kutsuu `TrainingContext.importData(text)` (`src/views/HistoryView.tsx:110-122`), joka ajaa `importAppDataJson` → `validateAppData` (`src/utils/storage.ts:33-156`).
+3. **Esimerkkidata / Nollaus:** `loadDemoData()` kutsuu `createDemoAppData(new Date())` ja `resetData()` kutsuu `createInitialAppData()` (`src/context/TrainingContext.tsx:543-571`).
+4. Jokainen täysi korvaus kutsuu `commitLocalUpdate` + `buildMetaAfterFullReplace(prevData, prevMeta, nextData, now)` (`src/utils/sync.ts:169-227`).
+
+## If you change this
+
+- **Hits:** `src/utils/storage.ts`, `src/utils/storage.test.ts`, `src/utils/sync.ts` (`buildMetaAfterFullReplace`), `src/context/TrainingContext.tsx`, `src/views/HistoryView.tsx`
+- **Does not hit:** `src/utils/analytics.ts`, `src/context/AuthContext.tsx`
+
+## Surfaces
+
+| Surface | Role |
+| :--- | :--- |
+| `HistoryView` | Vie JSON, Tuo JSON, Lataa esimerkkidata, Nollaa data (2-vaiheinen vahvistus) |
+| `DashboardView` | onboarding-bannerin "Lataa esimerkkidata" -painike |
+
+## See
+
+- Objects: [app-data](../objects/domain/app-data.md), [default-seed](../objects/domain/default-seed.md), [sync-meta](../objects/sync/sync-meta.md)
+- Source: [storage.ts](../../src/utils/storage.ts), [sync.ts](../../src/utils/sync.ts), [HistoryView.tsx](../../src/views/HistoryView.tsx)

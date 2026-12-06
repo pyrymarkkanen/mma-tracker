@@ -130,7 +130,7 @@ button {
   right: 0;
   z-index: 40;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   background: rgba(17, 22, 34, 0.94);
   backdrop-filter: blur(14px);
   border-top: 1px solid var(--border-subtle);
@@ -155,6 +155,15 @@ button {
 
 .bottom-nav-btn.active {
   color: var(--accent);
+}
+
+.bottom-nav-btn-primary {
+  color: #fda4af;
+}
+
+.bottom-nav-btn-primary.active {
+  background: var(--accent-soft);
+  color: #fff;
 }
 
 @media (min-width: 768px) {
@@ -812,4 +821,204 @@ button {
 
 .spin {
   animation: spin 1s linear infinite;
+}
+
+/* Interactive Heatmap Extensions */
+.heatmap-months {
+  display: inline-flex;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.heatmap-weekdays-spacer {
+  width: 18px;
+  margin-right: 4px;
+  flex-shrink: 0;
+}
+
+.heatmap-month-label {
+  width: 14px;
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: visible;
+}
+
+.heatmap-cell-selected {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+
+.heatmap-day-preview {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+}
+
+.heatmap-day-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.heatmap-day-session {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+/* Dashboard Callouts & History Grouping */
+.tech-callout-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.week-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(23, 30, 46, 0.7);
+  border: 1px solid var(--border-subtle);
+  font-size: 12px;
+}
+
+.import-mode-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+}
+
+.modal-card-wide {
+  max-width: 620px;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+/* QuickLog Templates & Rounds */
+.template-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  overflow: hidden;
+}
+
+.template-pill-apply {
+  border: none;
+  background: transparent;
+  padding: 6px 10px 6px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.template-pill-apply:hover {
+  background: var(--bg-hover);
+}
+
+.template-pill-remove {
+  border: none;
+  background: transparent;
+  padding: 6px 8px 6px 4px;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+}
+
+.template-pill-remove:hover {
+  color: #fda4af;
+}
+
+.rounds-box {
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+/* Round Timer */
+.timer-display-card {
+  text-align: center;
+  padding: 28px 20px;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.timer-phase-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: var(--radius-full);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 10px;
+}
+
+.timer-clock {
+  font-family: var(--font-display);
+  font-size: clamp(54px, 14vw, 92px);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  margin-bottom: 16px;
+}
+
+.timer-phase-work {
+  border-color: rgba(244, 63, 94, 0.55);
+  background: radial-gradient(circle at center, rgba(244, 63, 94, 0.12), var(--bg-surface) 70%);
+}
+
+.timer-phase-rest {
+  border-color: rgba(56, 189, 248, 0.5);
+  background: radial-gradient(circle at center, rgba(56, 189, 248, 0.1), var(--bg-surface) 70%);
+}
+
+.timer-phase-prep {
+  border-color: rgba(245, 158, 11, 0.5);
+  background: radial-gradient(circle at center, rgba(245, 158, 11, 0.1), var(--bg-surface) 70%);
+}
+
+.timer-phase-finished {
+  border-color: rgba(16, 185, 129, 0.55);
+  background: radial-gradient(circle at center, rgba(16, 185, 129, 0.12), var(--bg-surface) 70%);
+}
+
+.link-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--info);
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: underline;
+}
+
+.link-btn:hover {
+  color: #7dd3fc;
 }

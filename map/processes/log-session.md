@@ -1,0 +1,47 @@
+---
+type: process
+status: verified
+verified_at: 2026-12-06
+verified_ref: main@0512a55
+description: Treenin kirjaaminen, muokkaus tai poisto UI:sta paikalliseen tilaan ja synkronointijonoon
+consumes: [../objects/domain/topic.md, ../objects/domain/technique.md, ../objects/ui/views.md]
+produces: [../objects/domain/training-session.md, ../objects/domain/app-data.md, ../objects/sync/sync-meta.md]
+---
+
+# log-session
+
+Käyttäjä kirjaa uuden treenin, muokkaa olemassa olevaa tai poistaa treenin; muutos päivittää sekä `AppData`:n että `SyncMeta`:n ja käynnistää debounced-pilvisynkronoinnin jos käyttäjä on kirjautunut.
+
+## Input → Movement → Output
+
+Syötteenä on käyttäjän valitsema päivämäärä (`YYYY-MM-DD`), kesto, RPE (1–10), treenityypit, aiheet, tekniikat ja muistiinpanot `QuickLogView`-lomakkeelta (tai poisto `HistoryView`:sta). `TrainingContext.commitLocalUpdate` generoi ID:n, päivittää `AppData`-tilan sekä `SyncMeta`-aikaleimat/tombstonet ja kasvattaa `mutationVersionRef`-laskuria. Lopputuloksena uusi tila tallentuu heti `localStorage`:en, käyttäjä näkee toast-ilmoituksen ja 600 ms kuluttua ajetaan `syncNow()` kirjautuneena.
+
+## Why this shape
+
+Jos näkymä kirjoittaisi suoraan `localStorage`:en tai ohittaisi `commitLocalUpdate`-funktion, `SyncMeta.sessionUpdatedAt` ja `deletedSessions` jäisivät päivittämättä, jolloin pilvisynkronointi ylikirjoittaisi uudet muutokset tai palauttaisi poistetut treenit.
+
+## Steps
+
+1. Käyttäjä täyttää lomakkeen `src/views/QuickLogView.tsx:140-163` (vaatii vähintään yhden aiheen tai tekniikan; tekniikan valinta lisää sen aiheen automaattisesti `topicIds`-listaan riveillä `95-103`).
+2. `QuickLogView` kutsuu `addSession(payload)` tai `updateSession(id, payload)` (`src/context/TrainingContext.tsx:292-342`); poisto kulkee `HistoryView` → `deleteSession(id)` (`src/context/TrainingContext.tsx:344-365`).
+3. `commitLocalUpdate` päivittää `dataRef`, `metaRef`, `mutationVersionRef`, `data`- ja `syncMeta`-tilat sekä `mutationTick`-laskurin (`src/context/TrainingContext.tsx:134-152`).
+4. `useEffect`-hookit tallentavat `AppData`:n (`matlog_data_v1`) ja `SyncMeta`:n (`matlog_sync_meta_v1`) `localStorage`:en (`src/context/TrainingContext.tsx:113-119`).
+5. Kirjautuneena 600 ms debounce-ajastin kutsuu `syncNow()` (`src/context/TrainingContext.tsx:243-255`), ja `QuickLogView` palaa `dashboard`-välilehdelle (`src/App.tsx:50-54`).
+
+## If you change this
+
+- **Hits:** `src/views/QuickLogView.tsx`, `src/context/TrainingContext.tsx`, `src/types/training.ts`, `src/utils/storage.ts`, `src/utils/sync.ts`
+- **Does not hit:** `src/context/AuthContext.tsx`, `src/components/AuthModal.tsx`
+
+## Surfaces
+
+| Surface | Role |
+| :--- | :--- |
+| `QuickLogView` | luo ja muokkaa treenejä (+ inline-aihe/tekniikka) |
+| `HistoryView` | avaa muokkauksen (`onEditSession`) tai poistaa treenin |
+| `TrainingContext` | päivittää tilan, `localStorage`:n, toastin ja synkronointijonon |
+
+## See
+
+- Objects: [training-session](../objects/domain/training-session.md), [app-data](../objects/domain/app-data.md), [sync-meta](../objects/sync/sync-meta.md)
+- Source: [QuickLogView.tsx](../../src/views/QuickLogView.tsx), [TrainingContext.tsx](../../src/context/TrainingContext.tsx)

@@ -385,3 +385,163 @@ export function getHeatmapData(
 
   return result;
 }
+
+export type AcwrStatus = 'insufficient' | 'low' | 'optimal' | 'elevated' | 'high';
+
+export interface AcwrResult {
+  ratio: number | null;
+  acuteLoad: number;
+  chronicWeeklyLoad: number;
+  status: AcwrStatus;
+}
+
+export function calculateAcwr(
+  sessions: TrainingSession[],
+  now: Date = new Date()
+): AcwrResult {
+  let acuteLoad = 0;
+  let chronicTotal = 0;
+  let maxDiffDays = -1;
+
+  for (const s of sessions) {
+    const daysAgo = diffDays(s.date, now);
+    if (daysAgo < 0) continue;
+    if (daysAgo > maxDiffDays) {
+      maxDiffDays = daysAgo;
+    }
+    const load = s.durationMinutes * s.rpe;
+    if (daysAgo <= 6) {
+      acuteLoad += load;
+    }
+    if (daysAgo <= 27) {
+      chronicTotal += load;
+    }
+  }
+
+  const chronicWeeklyLoad = chronicTotal / 4;
+  if (maxDiffDays < 13 || chronicWeeklyLoad <= 0) {
+    return {
+      ratio: null,
+      acuteLoad,
+      chronicWeeklyLoad: Math.round(chronicWeeklyLoad),
+      status: 'insufficient',
+    };
+  }
+
+  const ratio = Math.round((acuteLoad / chronicWeeklyLoad) * 100) / 100;
+  let status: AcwrStatus;
+  if (ratio < 0.8) status = 'low';
+  else if (ratio <= 1.3) status = 'optimal';
+  else if (ratio <= 1.5) status = 'elevated';
+  else status = 'high';
+
+  return {
+    ratio,
+    acuteLoad,
+    chronicWeeklyLoad: Math.round(chronicWeeklyLoad),
+    status,
+  };
+}
+
+export interface WeekProgress {
+  weekStart: string;
+  sessions: number;
+  minutes: number;
+  load: number;
+}
+
+export function getCurrentWeekProgress(
+  sessions: TrainingSession[],
+  now: Date = new Date()
+): WeekProgress {
+  const currentMondayKey = toISODate(getWeekStartMonday(now));
+  let count = 0;
+  let minutes = 0;
+  let load = 0;
+
+  for (const s of sessions) {
+    const mondayKey = toISODate(getWeekStartMonday(parseISODate(s.date)));
+    if (mondayKey === currentMondayKey) {
+      count += 1;
+      minutes += s.durationMinutes;
+      load += s.durationMinutes * s.rpe;
+    }
+  }
+
+  return {
+    weekStart: currentMondayKey,
+    sessions: count,
+    minutes,
+    load,
+  };
+}
+
+export interface SparringStats {
+  totalRounds: number;
+  sparringSessions: number;
+}
+
+export function getSparringStats(sessions: TrainingSession[]): SparringStats {
+  let totalRounds = 0;
+  let sparringSessions = 0;
+
+  for (const s of sessions) {
+    if (typeof s.sparringRounds === 'number' && s.sparringRounds > 0) {
+      totalRounds += s.sparringRounds;
+      sparringSessions += 1;
+    }
+  }
+
+  return { totalRounds, sparringSessions };
+}
+
+export function getISOWeekNumber(date: Date): number {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  return Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+}
+
+export interface WeeklySessionGroup {
+  weekStart: string;
+  weekNumber: number;
+  rangeLabel: string;
+  sessions: TrainingSession[];
+  totalMinutes: number;
+  totalLoad: number;
+}
+
+export function groupSessionsByWeek(sessions: TrainingSession[]): WeeklySessionGroup[] {
+  const sorted = [...sessions].sort((a, b) =>
+    b.date !== a.date ? b.date.localeCompare(a.date) : b.createdAt.localeCompare(a.createdAt)
+  );
+
+  const groups = new Map<string, WeeklySessionGroup>();
+
+  for (const s of sorted) {
+    const monday = getWeekStartMonday(parseISODate(s.date));
+    const weekStart = toISODate(monday);
+    let group = groups.get(weekStart);
+
+    if (!group) {
+      const sunday = addDays(monday, 6);
+      const rangeLabel = `${monday.getDate()}.${monday.getMonth() + 1}.–${sunday.getDate()}.${sunday.getMonth() + 1}.`;
+      group = {
+        weekStart,
+        weekNumber: getISOWeekNumber(monday),
+        rangeLabel,
+        sessions: [],
+        totalMinutes: 0,
+        totalLoad: 0,
+      };
+      groups.set(weekStart, group);
+    }
+
+    group.sessions.push(s);
+    group.totalMinutes += s.durationMinutes;
+    group.totalLoad += s.durationMinutes * s.rpe;
+  }
+
+  return Array.from(groups.values());
+}

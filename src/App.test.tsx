@@ -1,0 +1,125 @@
+import '@testing-library/jest-dom/vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { App } from './App';
+
+class MockResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+function createMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.get(key) ?? null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, String(value));
+    },
+  };
+}
+
+describe('MatLog App integration', () => {
+  beforeEach(() => {
+    const ls = createMemoryStorage();
+    const ss = createMemoryStorage();
+    Object.defineProperty(window, 'localStorage', { value: ls, configurable: true });
+    Object.defineProperty(window, 'sessionStorage', { value: ss, configurable: true });
+    Object.defineProperty(globalThis, 'localStorage', { value: ls, configurable: true });
+    Object.defineProperty(globalThis, 'sessionStorage', { value: ss, configurable: true });
+    window.location.hash = '';
+    (globalThis as unknown as { ResizeObserver: typeof MockResizeObserver }).ResizeObserver =
+      MockResizeObserver;
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it(
+    'logs a session, preserves draft across tab switches, and supports delete + Undo',
+    async () => {
+    render(<App />);
+
+    // Wait for lazy DashboardView (Recharts transforms on first import in Vitest)
+    expect(
+      await screen.findByText('Treenistatistiikat', {}, { timeout: 10000 })
+    ).toBeInTheDocument();
+
+    // Navigate to Kirjaa tab (sidebar button)
+    const logButtons = screen.getAllByRole('button', { name: /Kirjaa/i });
+    fireEvent.click(logButtons[0]);
+
+    expect(
+      await screen.findByText('Pikavalinta & treenipohjat', {}, { timeout: 5000 })
+    ).toBeInTheDocument();
+
+    // Select a topic and enter notes
+    const boxingBtn = screen.getByRole('button', { name: 'Nyrkkeily' });
+    fireEvent.click(boxingBtn);
+
+    const notesInput = screen.getByLabelText(/Muistiinpanot & huomiot/i);
+    fireEvent.change(notesInput, { target: { value: 'Hyvä jab-harjoitus' } });
+
+    // Switch to Ajastin tab via hash navigation and verify TimerView loads
+    const timerButtons = screen.getAllByRole('button', { name: /Ajastin/i });
+    fireEvent.click(timerButtons[0]);
+    expect(
+      await screen.findByRole('heading', { name: 'Eräajastin' }, { timeout: 5000 })
+    ).toBeInTheDocument();
+    expect(window.location.hash).toBe('#timer');
+
+    // Return to Kirjaa and verify draft persisted
+    fireEvent.click(screen.getAllByRole('button', { name: /Kirjaa/i })[0]);
+    expect(
+      await screen.findByDisplayValue('Hyvä jab-harjoitus', {}, { timeout: 5000 })
+    ).toBeInTheDocument();
+
+    // Submit session
+    fireEvent.click(screen.getByRole('button', { name: /Tallenna treeni/i }));
+
+    // Redirects back to dashboard and shows session count 1
+    await waitFor(
+      () => {
+        expect(screen.getByText('Treenistatistiikat')).toBeInTheDocument();
+      },
+      { timeout: 5000 }
+    );
+
+    // Navigate to Historia and delete the session, then Undo
+    fireEvent.click(screen.getAllByRole('button', { name: /Historia/i })[0]);
+    expect(
+      await screen.findByText('Hyvä jab-harjoitus', {}, { timeout: 5000 })
+    ).toBeInTheDocument();
+
+    const deleteBtn = screen.getByRole('button', { name: 'Poista treeni' });
+    fireEvent.click(deleteBtn);
+
+    await waitFor(() => {
+      expect(screen.queryByText('Hyvä jab-harjoitus')).not.toBeInTheDocument();
+    });
+
+    const undoBtn = screen.getByRole('button', { name: 'Kumoa' });
+    fireEvent.click(undoBtn);
+
+    expect(
+      await screen.findByText('Hyvä jab-harjoitus', {}, { timeout: 5000 })
+    ).toBeInTheDocument();
+  },
+    15000
+  );
+});

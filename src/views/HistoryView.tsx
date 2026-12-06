@@ -1,9 +1,10 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Cloud,
   CloudOff,
   Download,
   Edit3,
+  FileSpreadsheet,
   LogIn,
   LogOut,
   RefreshCw,
@@ -13,20 +14,24 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useAuth } from '../context/AuthContext';
 import { useTraining } from '../context/TrainingContext';
 import {
+  AppData,
   SESSION_TYPE_LABELS,
   SessionType,
   TrainingSession,
 } from '../types/training';
-import { parseISODate } from '../utils/analytics';
-import { exportAppDataJson } from '../utils/storage';
+import { groupSessionsByWeek, parseISODate, toISODate } from '../utils/analytics';
+import { exportAppDataJson, exportSessionsCsv, importAppDataJson } from '../utils/storage';
 
 interface HistoryViewProps {
   onEditSession: (session: TrainingSession) => void;
   onOpenAuth: () => void;
 }
+
+const PAGE_SIZE = 25;
 
 function formatSessionDate(dateStr: string): string {
   return parseISODate(dateStr).toLocaleDateString('fi-FI', {
@@ -47,6 +52,13 @@ function formatSyncTimestamp(iso: string): string {
   });
 }
 
+function formatDurationShort(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h === 0) return `${m} min`;
+  return m === 0 ? `${h} h` : `${h} h ${m} min`;
+}
+
 export const HistoryView: React.FC<HistoryViewProps> = ({ onEditSession, onOpenAuth }) => {
   const { user, isConfigured, signOut } = useAuth();
   const {
@@ -62,12 +74,24 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onEditSession, onOpenA
     hasPendingChanges,
     syncNow,
   } = useTraining();
+
   const [search, setSearch] = useState('');
   const [topicFilter, setTopicFilter] = useState<string>('all');
   const [typeFilter, setTypeFilter] = useState<SessionType | 'all'>('all');
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmDemoOpen, setConfirmDemoOpen] = useState(false);
+  const [pendingImport, setPendingImport] = useState<{
+    jsonText: string;
+    preview: AppData;
+  } | null>(null);
+  const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
+  const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setVisibleLimit(PAGE_SIZE);
+  }, [search, topicFilter, typeFilter]);
 
   const topicMap = useMemo(() => new Map(data.topics.map((t) => [t.id, t])), [data.topics]);
   const techMap = useMemo(() => new Map(data.techniques.map((t) => [t.id, t])), [data.techniques]);
@@ -92,19 +116,42 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onEditSession, onOpenA
         }
         return true;
       })
-      .sort((a, b) => (b.date !== a.date ? b.date.localeCompare(a.date) : b.createdAt.localeCompare(a.createdAt)));
+      .sort((a, b) =>
+        b.date !== a.date ? b.date.localeCompare(a.date) : b.createdAt.localeCompare(a.createdAt)
+      );
   }, [data.sessions, search, topicFilter, typeFilter, topicMap, techMap]);
 
-  const handleExport = () => {
+  const visibleSessions = useMemo(
+    () => filteredSessions.slice(0, visibleLimit),
+    [filteredSessions, visibleLimit]
+  );
+
+  const weeklyGroups = useMemo(() => groupSessionsByWeek(visibleSessions), [visibleSessions]);
+
+  const remainingCount = Math.max(0, filteredSessions.length - visibleSessions.length);
+
+  const handleExportJson = () => {
     const json = exportAppDataJson(data);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `matlog-varmuuskopio-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `matlog-varmuuskopio-${toISODate(new Date())}.json`;
     a.click();
     URL.revokeObjectURL(url);
     showToast('Varmuuskopio ladattu JSON-tiedostona.');
+  };
+
+  const handleExportCsv = () => {
+    const csv = exportSessionsCsv(data);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `matlog-treenit-${toISODate(new Date())}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Treenihistoria viety CSV-tiedostona.');
   };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -112,12 +159,26 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onEditSession, onOpenA
     if (!file) return;
     try {
       const text = await file.text();
-      importData(text);
+      const preview = importAppDataJson(text);
+      if (data.sessions.length === 0) {
+        importData(text, 'replace');
+      } else {
+        setImportMode('merge');
+        setPendingImport({ jsonText: text, preview });
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Tuonti epäonnistui.';
       showToast(message, 'error');
     } finally {
       e.target.value = '';
+    }
+  };
+
+  const handleRequestDemoData = () => {
+    if (data.sessions.length > 0) {
+      setConfirmDemoOpen(true);
+    } else {
+      loadDemoData();
     }
   };
 
@@ -236,15 +297,20 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onEditSession, onOpenA
           <div>
             <h2 className="card-title">Varmuuskopiointi ja datan hallinta</h2>
             <p className="card-subtitle">
-              Data tallentuu automaattisesti selaimeesi. Vie JSON siirtääksesi datan toiselle laitteelle.
+              Data tallentuu automaattisesti selaimeesi. Vie JSON varmuuskopioksi tai CSV taulukkolaskentaan.
             </p>
           </div>
         </div>
 
         <div className="inline-row">
-          <button type="button" className="btn btn-secondary btn-sm" onClick={handleExport}>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={handleExportJson}>
             <Download size={15} />
             Vie JSON
+          </button>
+
+          <button type="button" className="btn btn-secondary btn-sm" onClick={handleExportCsv}>
+            <FileSpreadsheet size={15} />
+            Vie CSV
           </button>
 
           <button
@@ -263,7 +329,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onEditSession, onOpenA
             onChange={handleImportFile}
           />
 
-          <button type="button" className="btn btn-secondary btn-sm" onClick={loadDemoData}>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={handleRequestDemoData}>
             <Sparkles size={15} />
             Lataa esimerkkidata
           </button>
@@ -357,77 +423,111 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onEditSession, onOpenA
         </div>
       </div>
 
-      {/* Session List */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {filteredSessions.map((session) => (
-          <article key={session.id} className="session-item">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
-              <div>
-                <div style={{ fontWeight: 700, fontSize: 15, fontFamily: 'var(--font-display)' }}>
-                  {formatSessionDate(session.date)}
-                </div>
-                <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 2 }}>
-                  {session.durationMinutes} min &bull; RPE {session.rpe}/10 &bull; Kuorma{' '}
-                  {session.durationMinutes * session.rpe}
-                </div>
-              </div>
-
-              <div className="inline-row">
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  aria-label="Muokkaa treeniä"
-                  onClick={() => onEditSession(session)}
-                >
-                  <Edit3 size={15} />
-                  Muokkaa
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  aria-label="Poista treeni"
-                  onClick={() => deleteSession(session.id)}
-                >
-                  <Trash2 size={15} />
-                </button>
-              </div>
+      {/* Grouped Session List */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        {weeklyGroups.map((group) => (
+          <section key={group.weekStart} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div className="week-group-header">
+              <span>
+                <strong>Viikko {group.weekNumber}</strong> ({group.rangeLabel})
+              </span>
+              <span style={{ color: 'var(--text-secondary)' }}>
+                {group.sessions.length} treeniä &bull; {formatDurationShort(group.totalMinutes)}{' '}
+                &bull; Kuorma {group.totalLoad}
+              </span>
             </div>
 
-            <div className="inline-row">
-              {session.sessionTypes.map((st) => (
-                <span key={st} className="badge badge-accent">
-                  {SESSION_TYPE_LABELS[st]}
-                </span>
-              ))}
-              {session.topicIds.map((tid) => {
-                const topic = topicMap.get(tid);
-                if (!topic) return null;
-                return (
-                  <span key={tid} className="badge">
-                    <span className="color-dot" style={{ backgroundColor: topic.color }} />
-                    {topic.name}
-                  </span>
-                );
-              })}
-            </div>
+            {group.sessions.map((session) => (
+              <article key={session.id} className="session-item">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: 15, fontFamily: 'var(--font-display)' }}>
+                      {formatSessionDate(session.date)}
+                    </div>
+                    <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 2 }}>
+                      {session.durationMinutes} min &bull; RPE {session.rpe}/10 &bull; Kuorma{' '}
+                      {session.durationMinutes * session.rpe}
+                    </div>
+                  </div>
 
-            {session.techniqueIds.length > 0 && (
-              <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-                <strong>Tekniikat:</strong>{' '}
-                {session.techniqueIds
-                  .map((id) => techMap.get(id)?.name)
-                  .filter(Boolean)
-                  .join(', ')}
-              </div>
-            )}
+                  <div className="inline-row">
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      aria-label="Muokkaa treeniä"
+                      onClick={() => onEditSession(session)}
+                    >
+                      <Edit3 size={15} />
+                      Muokkaa
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      aria-label="Poista treeni"
+                      onClick={() => deleteSession(session.id)}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                </div>
 
-            {session.notes && (
-              <p style={{ margin: 0, fontSize: 13, color: 'var(--text-primary)', lineHeight: 1.45 }}>
-                {session.notes}
-              </p>
-            )}
-          </article>
+                <div className="inline-row">
+                  {session.sparringRounds && (
+                    <span className="badge badge-warn">
+                      {session.sparringRounds}
+                      {session.roundDurationMinutes
+                        ? ` × ${session.roundDurationMinutes} min`
+                        : ' sparrierää'}
+                    </span>
+                  )}
+                  {session.sessionTypes.map((st) => (
+                    <span key={st} className="badge badge-accent">
+                      {SESSION_TYPE_LABELS[st]}
+                    </span>
+                  ))}
+                  {session.topicIds.map((tid) => {
+                    const topic = topicMap.get(tid);
+                    if (!topic) return null;
+                    return (
+                      <span key={tid} className="badge">
+                        <span className="color-dot" style={{ backgroundColor: topic.color }} />
+                        {topic.name}
+                      </span>
+                    );
+                  })}
+                </div>
+
+                {session.techniqueIds.length > 0 && (
+                  <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                    <strong>Tekniikat:</strong>{' '}
+                    {session.techniqueIds
+                      .map((id) => techMap.get(id)?.name)
+                      .filter(Boolean)
+                      .join(', ')}
+                  </div>
+                )}
+
+                {session.notes && (
+                  <p style={{ margin: 0, fontSize: 13, color: 'var(--text-primary)', lineHeight: 1.45 }}>
+                    {session.notes}
+                  </p>
+                )}
+              </article>
+            ))}
+          </section>
         ))}
+
+        {remainingCount > 0 && (
+          <div style={{ display: 'flex', justifyContent: 'center' }}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setVisibleLimit((prev) => prev + PAGE_SIZE)}
+            >
+              Näytä lisää treenejä ({remainingCount} jäljellä)
+            </button>
+          </div>
+        )}
 
         {filteredSessions.length === 0 && (
           <div className="card empty-state">
@@ -437,6 +537,72 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ onEditSession, onOpenA
           </div>
         )}
       </div>
+
+      {/* Confirm Demo Data Overwrite */}
+      <ConfirmDialog
+        open={confirmDemoOpen}
+        title="Korvataanko nykyiset treenit esimerkkidatalla?"
+        description={`Sinulla on tällä hetkellä ${data.sessions.length} kirjattua treeniä. Esimerkkidatan lataaminen korvaa kaikki nykyiset treenit, tekniikat ja aiheet (myös pilvisynkronoinnissa).`}
+        confirmLabel="Lataa esimerkkidata"
+        confirmVariant="danger"
+        onConfirm={() => {
+          loadDemoData();
+          setConfirmDemoOpen(false);
+        }}
+        onCancel={() => setConfirmDemoOpen(false)}
+      />
+
+      {/* Confirm JSON Import Mode */}
+      <ConfirmDialog
+        open={Boolean(pendingImport)}
+        title="Tuo varmuuskopio"
+        description={
+          pendingImport
+            ? `Tiedosto sisältää ${pendingImport.preview.sessions.length} treeniä, ${pendingImport.preview.techniques.length} tekniikkaa ja ${pendingImport.preview.topics.length} aihealuetta. Valitse miten tiedot tuodaan:`
+            : ''
+        }
+        confirmLabel={importMode === 'merge' ? 'Yhdistä nykyisiin' : 'Korvaa kaikki'}
+        confirmVariant={importMode === 'merge' ? 'primary' : 'danger'}
+        onConfirm={() => {
+          if (pendingImport) {
+            importData(pendingImport.jsonText, importMode);
+            setPendingImport(null);
+          }
+        }}
+        onCancel={() => setPendingImport(null)}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <label className="import-mode-option">
+            <input
+              type="radio"
+              name="import-mode"
+              checked={importMode === 'merge'}
+              onChange={() => setImportMode('merge')}
+            />
+            <div>
+              <div style={{ fontWeight: 600, fontSize: 13 }}>Yhdistä nykyisiin (suositeltu)</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                Lisää uudet merkinnät ja päivittää samalla ID:llä olevat; olemassa olevat treenit säilyvät.
+              </div>
+            </div>
+          </label>
+          <label className="import-mode-option">
+            <input
+              type="radio"
+              name="import-mode"
+              checked={importMode === 'replace'}
+              onChange={() => setImportMode('replace')}
+            />
+            <div>
+              <div style={{ fontWeight: 600, fontSize: 13, color: '#fda4af' }}>Korvaa kaikki</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                Poistaa kaikki nykyiset treenit ja korvaa ne tiedoston sisällöllä.
+              </div>
+            </div>
+          </label>
+        </div>
+      </ConfirmDialog>
     </div>
   );
 };
+export default HistoryView;
