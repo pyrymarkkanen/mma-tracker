@@ -74,12 +74,84 @@ export function playBellSound(): void {
   }
 }
 
+let sharedNoiseBuffer: AudioBuffer | null = null;
+
+function getNoiseBuffer(ctx: AudioContext): AudioBuffer {
+  if (sharedNoiseBuffer && sharedNoiseBuffer.sampleRate === ctx.sampleRate) {
+    return sharedNoiseBuffer;
+  }
+  const length = Math.max(1, Math.floor(ctx.sampleRate * 0.08));
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const channel = buffer.getChannelData(0);
+  for (let i = 0; i < length; i += 1) {
+    channel[i] = Math.random() * 2 - 1;
+  }
+  sharedNoiseBuffer = buffer;
+  return buffer;
+}
+
+function playWoodClack(
+  ctx: AudioContext,
+  startOffsetSec: number,
+  bodyFreqHz: number = 940,
+  volume: number = 1
+): void {
+  const now = ctx.currentTime + startOffsetSec;
+
+  // Layer 1: Crisp hardwood slap (bandpass-filtered noise burst)
+  const noise = ctx.createBufferSource();
+  noise.buffer = getNoiseBuffer(ctx);
+
+  const bandpass = ctx.createBiquadFilter();
+  bandpass.type = 'bandpass';
+  bandpass.frequency.setValueAtTime(1750, now);
+  bandpass.Q.setValueAtTime(2.2, now);
+
+  const highpass = ctx.createBiquadFilter();
+  highpass.type = 'highpass';
+  highpass.frequency.setValueAtTime(650, now);
+
+  const noiseGain = ctx.createGain();
+  noiseGain.gain.setValueAtTime(0.001, now);
+  noiseGain.gain.exponentialRampToValueAtTime(0.65 * volume, now + 0.002);
+  noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.058);
+
+  noise.connect(bandpass);
+  bandpass.connect(highpass);
+  highpass.connect(noiseGain);
+  noiseGain.connect(ctx.destination);
+
+  noise.start(now);
+  noise.stop(now + 0.07);
+
+  // Layer 2: Hollow wood knock body resonance
+  const osc = ctx.createOscillator();
+  const bodyGain = ctx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(bodyFreqHz, now);
+  osc.frequency.exponentialRampToValueAtTime(bodyFreqHz * 0.72, now + 0.035);
+
+  bodyGain.gain.setValueAtTime(0.001, now);
+  bodyGain.gain.exponentialRampToValueAtTime(0.32 * volume, now + 0.002);
+  bodyGain.gain.exponentialRampToValueAtTime(0.001, now + 0.048);
+
+  osc.connect(bodyGain);
+  bodyGain.connect(ctx.destination);
+
+  osc.start(now);
+  osc.stop(now + 0.06);
+}
+
+/**
+ * Ringside 10-second wooden clapper (three sharp clacks: clack-clack-clack).
+ */
 export function playWarningClap(): void {
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
-    playTone(ctx, 660, 0, 0.1, 'sine', 0.18);
-    playTone(ctx, 660, 0.14, 0.1, 'sine', 0.18);
+    playWoodClack(ctx, 0, 960, 0.95);
+    playWoodClack(ctx, 0.13, 920, 1.0);
+    playWoodClack(ctx, 0.26, 980, 1.05);
   } catch {
     // Ignore audio errors
   }

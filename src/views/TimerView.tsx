@@ -484,7 +484,9 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
       : phase === 'prep'
         ? 'Valmistaudu'
         : phase === 'work'
-          ? `Erä ${currentRound} / ${rounds}`
+          ? workSeconds > 15 && remainingSeconds <= 10 && remainingSeconds > 0
+            ? `Erä ${currentRound} / ${rounds} • 10 s!`
+            : `Erä ${currentRound} / ${rounds}`
           : phase === 'rest'
             ? `Tauko (seuraavaksi erä ${currentRound + 1})`
             : 'Harjoitus valmis!';
@@ -522,6 +524,17 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
           >
             <Bell size={15} />
             Testaa kello
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => {
+              unlockAudio();
+              playWarningClap();
+            }}
+            title="Testaa 10 sekunnin puuklapperi (ten second clapper)"
+          >
+            10 s clapper
           </button>
           <button
             type="button"
