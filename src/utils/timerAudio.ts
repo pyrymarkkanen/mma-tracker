@@ -45,6 +45,23 @@ function playTone(
   osc.stop(now + durationSec + 0.02);
 }
 
+export function unlockAudio(): void {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      void ctx.resume();
+    }
+    const buffer = ctx.createBuffer(1, 1, 22050);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(ctx.destination);
+    source.start(0);
+  } catch {
+    // Ignore audio errors in restricted environments
+  }
+}
+
 export function playBellSound(): void {
   try {
     const ctx = getAudioContext();

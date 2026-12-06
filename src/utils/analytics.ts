@@ -63,6 +63,19 @@ export interface KpiStats {
   currentWeekStreak: number;
 }
 
+export function filterSessionsByPreviousRange(
+  sessions: TrainingSession[],
+  range: TimeRange,
+  now: Date = new Date()
+): TrainingSession[] | null {
+  if (range === 'all') return null;
+  const days = range === '7d' ? 7 : range === '30d' ? 30 : 90;
+  return sessions.filter((s) => {
+    const diff = diffDays(s.date, now);
+    return diff >= days && diff < days * 2;
+  });
+}
+
 export function calculateWeekStreak(
   allSessions: TrainingSession[],
   now: Date = new Date()
@@ -362,7 +375,7 @@ export function getHeatmapData(
       const entry = dayMap.get(dateStr) ?? { count: 0, minutes: 0, load: 0 };
       let level: 0 | 1 | 2 | 3 | 4 = 0;
       if (entry.count > 0) {
-        if (entry.load >= 900 || entry.count >= 2) level = 4;
+        if (entry.load >= 900) level = 4;
         else if (entry.load >= 550) level = 3;
         else if (entry.load >= 300) level = 2;
         else level = 1;
@@ -402,6 +415,7 @@ export function calculateAcwr(
   let acuteLoad = 0;
   let chronicTotal = 0;
   let maxDiffDays = -1;
+  let sessionsIn28d = 0;
 
   for (const s of sessions) {
     const daysAgo = diffDays(s.date, now);
@@ -415,11 +429,12 @@ export function calculateAcwr(
     }
     if (daysAgo <= 27) {
       chronicTotal += load;
+      sessionsIn28d += 1;
     }
   }
 
   const chronicWeeklyLoad = chronicTotal / 4;
-  if (maxDiffDays < 13 || chronicWeeklyLoad <= 0) {
+  if (maxDiffDays < 13 || sessionsIn28d < 4 || chronicWeeklyLoad <= 0) {
     return {
       ratio: null,
       acuteLoad,

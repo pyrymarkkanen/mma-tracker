@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Cloud, Lock, Mail, X } from 'lucide-react';
+import { Cloud, Eye, EyeOff, Lock, Mail, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTraining } from '../context/TrainingContext';
 
@@ -20,24 +20,30 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
   const [mode, setMode] = useState<AuthMode>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
 
   const dialogRef = useRef<HTMLDivElement>(null);
   const emailInputRef = useRef<HTMLInputElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
     setError(null);
     setInfoMessage(null);
+    setShowPassword(false);
 
     const previouslyFocused = document.activeElement as HTMLElement | null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     emailInputRef.current?.focus();
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key === 'Tab' && dialogRef.current) {
@@ -60,9 +66,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = prevOverflow;
       previouslyFocused?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -164,24 +171,30 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
           </button>
         </div>
 
-        <div className="segmented-control" style={{ width: '100%', marginBottom: 16 }}>
-          <button
-            type="button"
-            className={`segmented-btn ${mode === 'signin' ? 'active' : ''}`}
-            style={{ flex: 1 }}
-            onClick={() => handleModeChange('signin')}
-          >
-            Kirjaudu sisään
-          </button>
-          <button
-            type="button"
-            className={`segmented-btn ${mode === 'signup' ? 'active' : ''}`}
-            style={{ flex: 1 }}
-            onClick={() => handleModeChange('signup')}
-          >
-            Luo tili
-          </button>
-        </div>
+        {mode !== 'reset' ? (
+          <div className="segmented-control" style={{ width: '100%', marginBottom: 16 }}>
+            <button
+              type="button"
+              className={`segmented-btn ${mode === 'signin' ? 'active' : ''}`}
+              style={{ flex: 1 }}
+              onClick={() => handleModeChange('signin')}
+            >
+              Kirjaudu sisään
+            </button>
+            <button
+              type="button"
+              className={`segmented-btn ${mode === 'signup' ? 'active' : ''}`}
+              style={{ flex: 1 }}
+              onClick={() => handleModeChange('signup')}
+            >
+              Luo tili
+            </button>
+          </div>
+        ) : (
+          <p className="card-subtitle" style={{ margin: '0 0 14px' }}>
+            Syötä sähköpostiosoitteesi saadaksesi salasanan palautuslinkin.
+          </p>
+        )}
 
         <form onSubmit={handleSubmit} className="form-stack" style={{ gap: 14 }}>
           <div>
@@ -227,22 +240,49 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
                   </button>
                 )}
               </div>
-              <input
-                id="auth-password"
-                type="password"
-                className="input"
-                placeholder={mode === 'signup' ? 'Vähintään 6 merkkiä' : 'Salasanasi'}
-                autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                disabled={submitting}
-                required
-              />
+              <div className="password-field-wrap">
+                <input
+                  id="auth-password"
+                  type={showPassword ? 'text' : 'password'}
+                  className="input password-field-input"
+                  placeholder={mode === 'signup' ? 'Vähintään 6 merkkiä' : 'Salasanasi'}
+                  autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  disabled={submitting}
+                  required
+                />
+                <button
+                  type="button"
+                  className="password-toggle-btn"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Piilota salasana' : 'Näytä salasana'}
+                  aria-pressed={showPassword}
+                  disabled={submitting}
+                >
+                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </div>
             </div>
           )}
 
-          {error && <div className="auth-alert auth-alert-error">{error}</div>}
-          {infoMessage && <div className="auth-alert auth-alert-success">{infoMessage}</div>}
+          {error && (
+            <div className="auth-alert auth-alert-error" role="alert">
+              {error}
+            </div>
+          )}
+          {infoMessage && (
+            <div className="auth-alert auth-alert-success" role="status">
+              {infoMessage}
+            </div>
+          )}
+
+          {mode !== 'reset' && (
+            <p className="card-subtitle" style={{ margin: 0 }}>
+              Tämän laitteen paikalliset treenit yhdistetään tilillesi kirjautuessa. Jos vaihdat
+              toiseen tiliin, paikallinen näkymä päivittyy kyseisen tilin tietoihin.
+            </p>
+          )}
 
           <button type="submit" className="btn btn-primary" disabled={submitting}>
             {submitting

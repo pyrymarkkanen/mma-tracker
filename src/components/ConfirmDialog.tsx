@@ -28,15 +28,22 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   children,
 }) => {
   const titleId = useId();
+  const descId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
+  const cancelBtnRef = useRef<HTMLButtonElement>(null);
+  const onCancelRef = useRef(onCancel);
+  onCancelRef.current = onCancel;
 
   useEffect(() => {
     if (!open) return;
     const previouslyFocused = document.activeElement as HTMLElement | null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
 
-    const dialogEl = dialogRef.current;
-    if (dialogEl) {
-      const focusables = dialogEl.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
+    if (cancelBtnRef.current) {
+      cancelBtnRef.current.focus();
+    } else if (dialogRef.current) {
+      const focusables = dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
       if (focusables.length > 0) {
         focusables[0].focus();
       }
@@ -45,7 +52,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onCancel();
+        onCancelRef.current();
         return;
       }
       if (e.key === 'Tab' && dialogRef.current) {
@@ -68,9 +75,10 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = prevOverflow;
       previouslyFocused?.focus?.();
     };
-  }, [open, onCancel]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -89,6 +97,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        aria-describedby={descId}
       >
         <div className="modal-header" style={{ marginBottom: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -123,14 +132,22 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
           </button>
         </div>
 
-        <p style={{ margin: '0 0 14px', fontSize: 14, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+        <p
+          id={descId}
+          style={{ margin: '0 0 14px', fontSize: 14, color: 'var(--text-secondary)', lineHeight: 1.5 }}
+        >
           {description}
         </p>
 
         {children && <div style={{ marginBottom: 16 }}>{children}</div>}
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onCancel}>
+        <div className="confirm-dialog-actions">
+          <button
+            ref={cancelBtnRef}
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={onCancel}
+          >
             {cancelLabel}
           </button>
           <button

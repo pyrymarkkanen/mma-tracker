@@ -34,6 +34,7 @@ export interface ToastMessage {
   variant: 'success' | 'info' | 'error';
   actionLabel?: string;
   onAction?: () => void;
+  durationMs: number;
 }
 
 interface NewSessionInput {
@@ -56,6 +57,8 @@ interface TrainingContextValue {
     variant?: ToastMessage['variant'],
     action?: { label: string; onAction: () => void }
   ) => void;
+  dismissToast: () => void;
+  setToastPaused: (paused: boolean) => void;
   addSession: (input: NewSessionInput) => TrainingSession;
   updateSession: (id: string, input: NewSessionInput) => void;
   deleteSession: (id: string) => void;
@@ -84,9 +87,10 @@ interface TrainingContextValue {
   resetData: () => void;
   syncStatus: SyncStatus;
   lastSyncedAt: string | null;
+  lastSyncedUserId: string | null;
   syncError: string | null;
   hasPendingChanges: boolean;
-  syncNow: () => Promise<void>;
+  syncNow: () => Promise<boolean>;
 }
 
 const TrainingContext = createContext<TrainingContextValue | null>(null);
@@ -108,6 +112,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [data, setData] = useState<AppData>(() => loadAppData());
   const [syncMeta, setSyncMeta] = useState<SyncMeta>(() => loadSyncMeta());
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [toastPaused, setToastPaused] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(() => {
     if (!user) return 'local';
     return isOffline() ? 'offline' : 'syncing';
@@ -134,11 +139,15 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, [syncMeta]);
 
   useEffect(() => {
-    if (!toast) return;
-    const duration = toast.onAction ? 5500 : 3200;
-    const timer = window.setTimeout(() => setToast(null), duration);
+    if (!toast || toastPaused) return;
+    const timer = window.setTimeout(() => setToast(null), toast.durationMs);
     return () => window.clearTimeout(timer);
-  }, [toast]);
+  }, [toast, toastPaused]);
+
+  const dismissToast = useCallback(() => {
+    setToastPaused(false);
+    setToast(null);
+  }, []);
 
   const showToast = useCallback(
     (
@@ -146,12 +155,20 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       variant: ToastMessage['variant'] = 'success',
       action?: { label: string; onAction: () => void }
     ) => {
-      setToast({
-        id: generateId('toast'),
-        text,
-        variant,
-        actionLabel: action?.label,
-        onAction: action?.onAction,
+      const durationMs = action ? 7000 : variant === 'error' ? 5000 : 3400;
+      setToastPaused(false);
+      setToast((prev) => {
+        if (prev?.actionLabel && !action && variant !== 'error') {
+          return prev;
+        }
+        return {
+          id: generateId('toast'),
+          text,
+          variant,
+          actionLabel: action?.label,
+          onAction: action?.onAction,
+          durationMs,
+        };
       });
     },
     []
@@ -177,22 +194,22 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     []
   );
 
-  const syncNow = useCallback(async () => {
+  const syncNow = useCallback(async (): Promise<boolean> => {
     const activeUser = userRef.current;
     if (!supabase || !activeUser) {
       setSyncStatus('local');
       setSyncError(null);
-      return;
+      return true;
     }
 
     if (isOffline()) {
       setSyncStatus('offline');
-      return;
+      return false;
     }
 
     if (syncInFlightRef.current) {
       resyncQueuedRef.current = true;
-      return;
+      return false;
     }
 
     syncInFlightRef.current = true;
@@ -201,6 +218,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     const activeUserId = activeUser.id;
     const startedVersion = mutationVersionRef.current;
+    let succeeded = false;
 
     try {
       const result = await syncWithSupabase(
@@ -211,7 +229,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       );
 
       if (userRef.current?.id !== activeUserId) {
-        return;
+        return false;
       }
 
       if (mutationVersionRef.current !== startedVersion) {
@@ -223,10 +241,11 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setSyncMeta(result.meta);
         setSyncStatus('synced');
         lastSyncCompletedAtRef.current = Date.now();
+        succeeded = true;
       }
     } catch (err) {
       if (userRef.current?.id !== activeUserId) {
-        return;
+        return false;
       }
       if (isOffline()) {
         setSyncStatus('offline');
@@ -241,6 +260,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         void syncNow();
       }
     }
+    return succeeded;
   }, []);
 
   // Trigger sync on sign-in and reset local cache if switching to a different account
@@ -756,7 +776,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       data: nextData,
       meta: buildMetaAfterFullReplace(prevData, prevMeta, nextData, now),
     }));
-    showToast('Esimerkkitreenit ladattu (26 harjoitusta).');
+    showToast(`Esimerkkitreenit ladattu (${nextData.sessions.length} harjoitusta).`);
   }, [commitLocalUpdate, showToast]);
 
   const importData = useCallback(
@@ -842,6 +862,8 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         data,
         toast,
         showToast,
+        dismissToast,
+        setToastPaused,
         addSession,
         updateSession,
         deleteSession,
@@ -856,6 +878,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         resetData,
         syncStatus,
         lastSyncedAt: syncMeta.lastSyncedAt,
+        lastSyncedUserId: syncMeta.lastSyncedUserId,
         syncError,
         hasPendingChanges: syncMeta.hasPendingChanges,
         syncNow,

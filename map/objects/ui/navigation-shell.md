@@ -11,7 +11,7 @@ entity: src/App.tsx
 
 # NavigationShell (Sovelluskuori, navigaatio & tyylit)
 
-Sovelluksen pääkehys: provider-hierarkia (`App.tsx`), lazy-ladatut näkymät (`React.lazy` + `Suspense`), URL-hash-reititys (`#dashboard`..`#history`), responsiivinen desktop-sivupalkki + mobiiliylä-/alapalkki (`Layout.tsx`), kirjautumismodaali (`AuthModal.tsx`), vahvistusdialogi (`ConfirmDialog.tsx`) sekä keskitetyt CSS-tyylit (`index.css`).
+Sovelluksen pääkehys: provider-hierarkia (`App.tsx`), suomenkielinen `ViewErrorBoundary`, lazy-ladatut näkymät (`React.lazy` + `Suspense`), URL-hash-reititys (`#dashboard`..`#history`), responsiivinen desktop-sivupalkki (+ korostettu `Kirjaa treeni` -CTA) + keskitetty mobiilin alapalkki (`[Tilastot] [Tekniikat] [+ Kirjaa] [Ajastin] [Historia]`) ja mobiilin synkronointitilapilleri (`Layout.tsx`), kirjautumismodaali (`AuthModal.tsx`), vahvistusdialogi (`ConfirmDialog.tsx`) sekä keskitetyt WCAG AA -kontrastit ja `:focus-visible`-säännöt (`index.css`).
 
 ## Why this shape
 
@@ -21,8 +21,8 @@ Sovellus käyttää kevyttä URL-hash-synkronoitua välilehtireititystä (`activ
 
 - `NavTab = 'dashboard' | 'log' | 'techniques' | 'timer' | 'history'`
 - Provider-järjestys: `AuthProvider` → `TrainingProvider` → `AppContent`
-- `AppContent`-tila: `activeTab`, `returnTab`, `editingSession`, `preselect`, `authModalOpen`
-- Toast-ilmoitukset renderöidään `Layout.tsx` (`TrainingContext.toast`, 3,2 s tai 5,5 s jos `actionLabel` / Kumoa-painike)
+- `AppContent`-tila: `activeTab`, `returnTab`, `editingSession`, `preselect`, `authModalOpen`, `historySubTab`
+- Toast-ilmoitukset renderöidään `Layout.tsx`:ssä `z-index: 90` -tasolla (mobiilissa yläreunassa headerin alla, hover/focus-tauotus, `X`-sulkunappi ja aikapalkki 7 s Kumoa-toasteille; `role="alert"` virheille)
 
 Citations: `src/App.tsx:12-74`, `src/components/Layout.tsx:20-34`, `src/components/Layout.tsx:45-87`, `src/components/AuthModal.tsx:13-38`, `src/index.css:1-28`
 

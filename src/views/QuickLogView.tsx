@@ -1,5 +1,17 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { BookmarkPlus, Check, Copy, Plus, RotateCcw, Save, Search, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  BookmarkPlus,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Plus,
+  RotateCcw,
+  Save,
+  Search,
+  X,
+} from 'lucide-react';
 import { useTraining } from '../context/TrainingContext';
 import {
   RPE_LABELS,
@@ -11,7 +23,7 @@ import {
   TrainingTemplate,
   UserPreferences,
 } from '../types/training';
-import { toISODate } from '../utils/analytics';
+import { addDays, toISODate } from '../utils/analytics';
 import { loadPreferences, savePreferences } from '../utils/preferences';
 import type { QuickLogPreselect } from './DashboardView';
 
@@ -19,6 +31,7 @@ interface QuickLogViewProps {
   editingSession: TrainingSession | null;
   preselect?: QuickLogPreselect | null;
   onFinish: () => void;
+  onCancel?: () => void;
 }
 
 const DRAFT_STORAGE_KEY = 'matlog_draft_session_v1';
@@ -29,7 +42,10 @@ const ROUND_PRESETS = [
   { rounds: 5, minutes: 5, label: '5×5 min' },
   { rounds: 6, minutes: 3, label: '6×3 min' },
   { rounds: 6, minutes: 5, label: '6×5 min' },
+  { rounds: 6, minutes: 6, label: '6×6 min' },
 ];
+const RPE_VALUES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+const INITIAL_TECH_LIMIT = 14;
 
 interface DraftSession {
   date: string;
@@ -41,6 +57,18 @@ interface DraftSession {
   notes: string;
   sparringRoundsInput: string;
   roundDurationInput: string;
+}
+
+function isMeaningfulDraft(draft: DraftSession | null): boolean {
+  if (!draft) return false;
+  return (
+    draft.topicIds.length > 0 ||
+    draft.techniqueIds.length > 0 ||
+    draft.notes.trim() !== '' ||
+    draft.sparringRoundsInput.trim() !== '' ||
+    draft.durationInput !== '60' ||
+    draft.rpe !== 7
+  );
 }
 
 function loadDraftSession(): DraftSession | null {
@@ -82,17 +110,25 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
   editingSession,
   preselect,
   onFinish,
+  onCancel,
 }) => {
   const { data, addSession, updateSession, addTopic, addTechnique, showToast } = useTraining();
   const [prefs, setPrefs] = useState<UserPreferences>(() => loadPreferences());
+
+  const todayStr = useMemo(() => toISODate(new Date()), []);
+  const yesterdayStr = useMemo(() => toISODate(addDays(new Date(), -1)), []);
 
   const initialDraft = useMemo(() => {
     if (editingSession || preselect) return null;
     return loadDraftSession();
   }, [editingSession, preselect]);
 
+  const [showDraftBanner, setShowDraftBanner] = useState<boolean>(() =>
+    isMeaningfulDraft(initialDraft)
+  );
+
   const [date, setDate] = useState<string>(
-    () => editingSession?.date ?? preselect?.date ?? initialDraft?.date ?? toISODate(new Date())
+    () => editingSession?.date ?? preselect?.date ?? initialDraft?.date ?? todayStr
   );
   const [durationInput, setDurationInput] = useState<string>(() =>
     String(
@@ -102,7 +138,9 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
         60
     )
   );
-  const [rpe, setRpe] = useState<number>(() => editingSession?.rpe ?? initialDraft?.rpe ?? 7);
+  const [rpe, setRpe] = useState<number>(
+    () => editingSession?.rpe ?? preselect?.rpe ?? initialDraft?.rpe ?? 7
+  );
   const [sessionTypes, setSessionTypes] = useState<SessionType[]>(
     () =>
       editingSession?.sessionTypes ??
@@ -111,15 +149,19 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
   );
   const [topicIds, setTopicIds] = useState<string[]>(() => {
     if (editingSession) return editingSession.topicIds;
+    if (preselect?.topicIds && preselect.topicIds.length > 0) return preselect.topicIds;
     if (preselect?.topicId) return [preselect.topicId];
     return initialDraft?.topicIds ?? [];
   });
   const [techniqueIds, setTechniqueIds] = useState<string[]>(() => {
     if (editingSession) return editingSession.techniqueIds;
+    if (preselect?.techniqueIds && preselect.techniqueIds.length > 0) return preselect.techniqueIds;
     if (preselect?.techniqueId) return [preselect.techniqueId];
     return initialDraft?.techniqueIds ?? [];
   });
-  const [notes, setNotes] = useState<string>(() => editingSession?.notes ?? initialDraft?.notes ?? '');
+  const [notes, setNotes] = useState<string>(
+    () => editingSession?.notes ?? preselect?.notes ?? initialDraft?.notes ?? ''
+  );
   const [sparringRoundsInput, setSparringRoundsInput] = useState<string>(() => {
     const val = editingSession?.sparringRounds ?? preselect?.sparringRounds;
     if (val !== undefined) return String(val);
@@ -132,6 +174,8 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
   });
 
   const [techSearch, setTechSearch] = useState('');
+  const [showAllTechs, setShowAllTechs] = useState(false);
+  const [topicError, setTopicError] = useState(false);
 
   // Save template inline
   const [showSaveTemplate, setShowSaveTemplate] = useState(false);
@@ -150,8 +194,11 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
     () => topicIds[0] ?? data.topics[0]?.id ?? ''
   );
 
+  const topicsSectionRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     if (editingSession) {
+      setShowDraftBanner(false);
       setDate(editingSession.date);
       setDurationInput(String(editingSession.durationMinutes));
       setRpe(editingSession.rpe);
@@ -168,11 +215,22 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
           : ''
       );
     } else if (preselect) {
+      setShowDraftBanner(false);
       if (preselect.date) setDate(preselect.date);
       if (preselect.durationMinutes) setDurationInput(String(preselect.durationMinutes));
+      if (preselect.rpe) setRpe(preselect.rpe);
+      if (preselect.notes !== undefined) setNotes(preselect.notes);
       if (preselect.sessionTypes) setSessionTypes(preselect.sessionTypes);
-      if (preselect.topicId) setTopicIds([preselect.topicId]);
-      if (preselect.techniqueId) setTechniqueIds([preselect.techniqueId]);
+      if (preselect.topicIds && preselect.topicIds.length > 0) {
+        setTopicIds(preselect.topicIds);
+      } else if (preselect.topicId) {
+        setTopicIds([preselect.topicId]);
+      }
+      if (preselect.techniqueIds && preselect.techniqueIds.length > 0) {
+        setTechniqueIds(preselect.techniqueIds);
+      } else if (preselect.techniqueId) {
+        setTechniqueIds([preselect.techniqueId]);
+      }
       if (preselect.sparringRounds !== undefined) {
         setSparringRoundsInput(String(preselect.sparringRounds));
       }
@@ -182,9 +240,9 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
     }
   }, [editingSession, preselect]);
 
-  // Persist draft for new sessions
+  // Persist draft for new sessions (do not overwrite existing draft when opened via preselect)
   useEffect(() => {
-    if (editingSession) return;
+    if (editingSession || preselect) return;
     try {
       const draft: DraftSession = {
         date,
@@ -203,6 +261,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
     }
   }, [
     editingSession,
+    preselect,
     date,
     durationInput,
     rpe,
@@ -220,11 +279,24 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
     }
   }, [topicIds, newTechTopicId]);
 
+  useEffect(() => {
+    if (topicIds.length > 0 || techniqueIds.length > 0) {
+      setTopicError(false);
+    }
+  }, [topicIds.length, techniqueIds.length]);
+
   const parsedDuration = useMemo(() => {
     const num = Number(durationInput);
     if (!Number.isFinite(num) || num <= 0) return 60;
     return Math.min(480, Math.max(5, Math.round(num)));
   }, [durationInput]);
+
+  const estimatedRoundMinutes = useMemo(() => {
+    const r = Number(sparringRoundsInput);
+    const d = Number(roundDurationInput);
+    if (!Number.isFinite(r) || r < 1 || !Number.isFinite(d) || d < 0.5) return null;
+    return Math.round(r * d * 10) / 10;
+  }, [sparringRoundsInput, roundDurationInput]);
 
   const showRoundsSection =
     sessionTypes.includes('sparring') ||
@@ -242,29 +314,36 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
   };
 
   const toggleTechnique = (techId: string, techTopicId: string) => {
-    setTechniqueIds((prev) => {
-      const adding = !prev.includes(techId);
-      if (adding && !topicIds.includes(techTopicId)) {
-        setTopicIds((tPrev) => [...tPrev, techTopicId]);
-      }
-      return adding ? [...prev, techId] : prev.filter((id) => id !== techId);
-    });
+    const adding = !techniqueIds.includes(techId);
+    setTechniqueIds((prev) =>
+      adding ? (prev.includes(techId) ? prev : [...prev, techId]) : prev.filter((id) => id !== techId)
+    );
+    if (adding && !topicIds.includes(techTopicId)) {
+      setTopicIds((tPrev) => (tPrev.includes(techTopicId) ? tPrev : [...tPrev, techTopicId]));
+    }
   };
+
+  const topicMap = useMemo(() => new Map(data.topics.map((t) => [t.id, t])), [data.topics]);
+  const techMap = useMemo(() => new Map(data.techniques.map((t) => [t.id, t])), [data.techniques]);
 
   const visibleTechniques = useMemo(() => {
     const query = techSearch.trim().toLowerCase();
     return data.techniques.filter((tech) => {
       if (query) {
-        return tech.name.toLowerCase().includes(query);
+        const hay = `${tech.name} ${tech.positionTag ?? ''} ${topicMap.get(tech.topicId)?.name ?? ''}`.toLowerCase();
+        return hay.includes(query);
       }
       if (topicIds.length > 0) {
         return topicIds.includes(tech.topicId) || techniqueIds.includes(tech.id);
       }
       return true;
     });
-  }, [data.techniques, topicIds, techniqueIds, techSearch]);
+  }, [data.techniques, topicIds, techniqueIds, techSearch, topicMap]);
 
-  const topicMap = useMemo(() => new Map(data.topics.map((t) => [t.id, t])), [data.topics]);
+  const displayedTechniques = useMemo(() => {
+    if (techSearch.trim() !== '' || showAllTechs) return visibleTechniques;
+    return visibleTechniques.slice(0, INITIAL_TECH_LIMIT);
+  }, [visibleTechniques, techSearch, showAllTechs]);
 
   const applyTemplate = (tpl: TrainingTemplate) => {
     const validTopicIds = tpl.topicIds.filter((id) => topicMap.has(id));
@@ -272,6 +351,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
     setRpe(tpl.rpe);
     setSessionTypes(tpl.sessionTypes.length > 0 ? tpl.sessionTypes : ['technique']);
     setTopicIds(validTopicIds);
+    setTechniqueIds([]);
     setSparringRoundsInput(tpl.sparringRounds !== undefined ? String(tpl.sparringRounds) : '');
     setRoundDurationInput(
       tpl.roundDurationMinutes !== undefined ? String(tpl.roundDurationMinutes) : ''
@@ -333,17 +413,31 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
   };
 
   const handleDeleteTemplate = (tplId: string) => {
+    const removed = prefs.templates.find((t) => t.id === tplId);
+    const prevTemplates = prefs.templates;
     const nextPrefs: UserPreferences = {
       ...prefs,
-      templates: prefs.templates.filter((t) => t.id !== tplId),
+      templates: prevTemplates.filter((t) => t.id !== tplId),
     };
     savePreferences(nextPrefs);
     setPrefs(nextPrefs);
+    if (removed) {
+      showToast(`Pohja "${removed.name}" poistettu.`, 'info', {
+        label: 'Kumoa',
+        onAction: () => {
+          const restored: UserPreferences = { ...nextPrefs, templates: prevTemplates };
+          savePreferences(restored);
+          setPrefs(restored);
+        },
+      });
+    }
   };
 
   const handleResetForm = () => {
     clearDraftSession();
-    setDate(toISODate(new Date()));
+    setShowDraftBanner(false);
+    setTopicError(false);
+    setDate(todayStr);
     setDurationInput('60');
     setRpe(7);
     setSessionTypes(['technique', 'drill']);
@@ -356,16 +450,44 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
   };
 
   const handleCreateTopic = () => {
-    if (!newTopicName.trim()) return;
-    const created = addTopic(newTopicName, newTopicColor, newTopicCategory);
+    const trimmed = newTopicName.trim();
+    if (!trimmed) return;
+    const existing = data.topics.find((t) => t.name.trim().toLowerCase() === trimmed.toLowerCase());
+    if (existing) {
+      if (!topicIds.includes(existing.id)) {
+        setTopicIds((prev) => [...prev, existing.id]);
+      }
+      setNewTopicName('');
+      setShowNewTopic(false);
+      showToast(`Aihealue "${existing.name}" oli jo olemassa ja valittiin.`, 'info');
+      return;
+    }
+    const created = addTopic(trimmed, newTopicColor, newTopicCategory);
     setTopicIds((prev) => [...prev, created.id]);
     setNewTopicName('');
     setShowNewTopic(false);
   };
 
   const handleCreateTechnique = () => {
-    if (!newTechName.trim() || !newTechTopicId) return;
-    const created = addTechnique(newTechName, newTechTopicId, 'learning', '');
+    const trimmed = newTechName.trim();
+    if (!trimmed || !newTechTopicId) return;
+    const existing = data.techniques.find(
+      (t) =>
+        t.topicId === newTechTopicId && t.name.trim().toLowerCase() === trimmed.toLowerCase()
+    );
+    if (existing) {
+      if (!techniqueIds.includes(existing.id)) {
+        setTechniqueIds((prev) => [...prev, existing.id]);
+      }
+      if (!topicIds.includes(existing.topicId)) {
+        setTopicIds((prev) => [...prev, existing.topicId]);
+      }
+      setNewTechName('');
+      setShowNewTech(false);
+      showToast(`Tekniikka "${existing.name}" oli jo olemassa ja valittiin.`, 'info');
+      return;
+    }
+    const created = addTechnique(trimmed, newTechTopicId, 'learning', '');
     setTechniqueIds((prev) => [...prev, created.id]);
     if (!topicIds.includes(newTechTopicId)) {
       setTopicIds((prev) => [...prev, newTechTopicId]);
@@ -377,7 +499,15 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (topicIds.length === 0 && techniqueIds.length === 0) {
+      setTopicError(true);
       showToast('Valitse vähintään yksi aihealue tai tekniikka.', 'error');
+      if (
+        topicsSectionRef.current &&
+        typeof topicsSectionRef.current.scrollIntoView === 'function' &&
+        !/jsdom/i.test(navigator.userAgent ?? '')
+      ) {
+        topicsSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
       return;
     }
 
@@ -412,12 +542,15 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
       updateSession(editingSession.id, payload);
     } else {
       addSession(payload);
-      clearDraftSession();
+      if (!preselect) {
+        clearDraftSession();
+      }
     }
     onFinish();
   };
 
   const rpeInfo = RPE_LABELS[rpe] ?? RPE_LABELS[7];
+  const sessionLoad = parsedDuration * rpe;
 
   return (
     <div style={{ maxWidth: 820, margin: '0 auto' }}>
@@ -431,17 +564,49 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
           </p>
         </div>
         {editingSession ? (
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onFinish}>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={onCancel ?? onFinish}
+          >
             <X size={16} />
             Peruuta
           </button>
         ) : (
-          <button type="button" className="btn btn-ghost btn-sm" onClick={handleResetForm}>
-            <RotateCcw size={14} />
-            Tyhjennä lomake
-          </button>
+          <div className="inline-row">
+            {onCancel && (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={onCancel}>
+                <ArrowLeft size={15} />
+                Takaisin
+              </button>
+            )}
+            <button type="button" className="btn btn-ghost btn-sm" onClick={handleResetForm}>
+              <RotateCcw size={14} />
+              Tyhjennä lomake
+            </button>
+          </div>
         )}
       </div>
+
+      {!editingSession && !preselect && showDraftBanner && (
+        <div className="draft-restored-bar" role="status">
+          <span>Keskeneräinen luonnos palautettu.</span>
+          <div className="inline-row">
+            {date !== todayStr && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setDate(todayStr)}
+              >
+                Vaihda tähän päivään
+              </button>
+            )}
+            <button type="button" className="btn btn-ghost btn-sm" onClick={handleResetForm}>
+              Aloita tyhjästä
+            </button>
+          </div>
+        </div>
+      )}
 
       {!editingSession && (
         <div className="card" style={{ marginBottom: 16, padding: 14 }}>
@@ -489,6 +654,13 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
                 placeholder="Pohjan nimi, esim. Tiistain sparri..."
                 value={templateName}
                 onChange={(e) => setTemplateName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleSaveTemplate();
+                  }
+                }}
               />
               <button
                 type="button"
@@ -528,9 +700,37 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
         {/* Date & Duration */}
         <div className="cards-grid-2">
           <div>
-            <label className="field-label" htmlFor="session-date">
-              Päivämäärä
-            </label>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 8,
+                marginBottom: 8,
+              }}
+            >
+              <label className="field-label" htmlFor="session-date" style={{ marginBottom: 0 }}>
+                Päivämäärä
+              </label>
+              <div className="inline-row" style={{ gap: 6 }}>
+                <button
+                  type="button"
+                  className={`pill-btn ${date === todayStr ? 'active' : ''}`}
+                  style={{ minHeight: 30, padding: '4px 10px', fontSize: 12 }}
+                  onClick={() => setDate(todayStr)}
+                >
+                  Tänään
+                </button>
+                <button
+                  type="button"
+                  className={`pill-btn ${date === yesterdayStr ? 'active' : ''}`}
+                  style={{ minHeight: 30, padding: '4px 10px', fontSize: 12 }}
+                  onClick={() => setDate(yesterdayStr)}
+                >
+                  Eilen
+                </button>
+              </div>
+            </div>
             <input
               id="session-date"
               type="date"
@@ -552,7 +752,6 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
                     key={mins}
                     type="button"
                     className={`pill-btn ${durationInput === String(mins) ? 'active' : ''}`}
-                    style={{ padding: '6px 10px' }}
                     onClick={() => setDurationInput(String(mins))}
                   >
                     {mins} min
@@ -562,9 +761,10 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
               <input
                 id="session-duration"
                 type="number"
+                inputMode="numeric"
                 min={5}
                 max={480}
-                className="input"
+                className="input tabular-nums"
                 style={{ width: 88 }}
                 value={durationInput}
                 onChange={(e) => setDurationInput(e.target.value)}
@@ -582,6 +782,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
               <button
                 key={type}
                 type="button"
+                aria-pressed={sessionTypes.includes(type)}
                 className={`pill-btn ${sessionTypes.includes(type) ? 'active' : ''}`}
                 onClick={() => toggleSessionType(type)}
               >
@@ -592,104 +793,8 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
           </div>
         </div>
 
-        {/* Sparring Rounds (optional) */}
-        {showRoundsSection && (
-          <div className="rounds-box">
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: 8,
-                marginBottom: 8,
-              }}
-            >
-              <span className="field-label" style={{ marginBottom: 0 }}>
-                Sparri- / drillierät (valinnainen)
-              </span>
-              <div className="pill-group">
-                {ROUND_PRESETS.map((p) => (
-                  <button
-                    key={p.label}
-                    type="button"
-                    className={`pill-btn ${
-                      sparringRoundsInput === String(p.rounds) &&
-                      roundDurationInput === String(p.minutes)
-                        ? 'active'
-                        : ''
-                    }`}
-                    style={{ padding: '4px 10px', fontSize: 12 }}
-                    onClick={() => {
-                      setSparringRoundsInput(String(p.rounds));
-                      setRoundDurationInput(String(p.minutes));
-                    }}
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="inline-row">
-              <div style={{ flex: 1, minWidth: 130 }}>
-                <label className="field-label" htmlFor="sparring-rounds" style={{ fontSize: 12 }}>
-                  Erien määrä
-                </label>
-                <input
-                  id="sparring-rounds"
-                  type="number"
-                  min={1}
-                  max={100}
-                  className="input"
-                  placeholder="Esim. 5"
-                  value={sparringRoundsInput}
-                  onChange={(e) => setSparringRoundsInput(e.target.value)}
-                />
-              </div>
-              <div style={{ flex: 1, minWidth: 130 }}>
-                <label className="field-label" htmlFor="round-duration" style={{ fontSize: 12 }}>
-                  Erän pituus (min)
-                </label>
-                <input
-                  id="round-duration"
-                  type="number"
-                  min={0.5}
-                  max={60}
-                  step={0.5}
-                  className="input"
-                  placeholder="Esim. 5"
-                  value={roundDurationInput}
-                  onChange={(e) => setRoundDurationInput(e.target.value)}
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* RPE Slider */}
-        <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-            <label className="field-label" htmlFor="rpe-slider" style={{ marginBottom: 0 }}>
-              Rasitus (RPE 1–10)
-            </label>
-            <span style={{ fontWeight: 700, fontSize: 14, color: rpeInfo.color }}>
-              {rpe}/10 &mdash; {rpeInfo.label}
-            </span>
-          </div>
-          <input
-            id="rpe-slider"
-            type="range"
-            min={1}
-            max={10}
-            value={rpe}
-            onChange={(e) => setRpe(Number(e.target.value))}
-            className="range-slider"
-          />
-        </div>
-
         {/* Topics */}
-        <div>
+        <div ref={topicsSectionRef} className={topicError ? 'field-error-box' : undefined}>
           <div
             style={{
               display: 'flex',
@@ -732,6 +837,13 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
                   placeholder="Esim. Juoksu, Voimaharjoittelu, Paini..."
                   value={newTopicName}
                   onChange={(e) => setNewTopicName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      handleCreateTopic();
+                    }
+                  }}
                 />
                 <select
                   className="select filter-select"
@@ -749,15 +861,13 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
                       key={c}
                       type="button"
                       aria-label={`Valitse väri ${c}`}
+                      aria-pressed={newTopicColor === c}
+                      className={`color-swatch-btn ${newTopicColor === c ? 'active' : ''}`}
                       onClick={() => setNewTopicColor(c)}
-                      style={{
-                        width: 22,
-                        height: 22,
-                        borderRadius: '50%',
-                        backgroundColor: c,
-                        border: newTopicColor === c ? '2px solid #fff' : '2px solid transparent',
-                      }}
-                    />
+                      style={{ backgroundColor: c }}
+                    >
+                      {newTopicColor === c && <Check size={14} />}
+                    </button>
                   ))}
                 </div>
                 <button
@@ -778,6 +888,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
                 <button
                   key={topic.id}
                   type="button"
+                  aria-pressed={selected}
                   className={`pill-btn ${selected ? 'active' : ''}`}
                   style={
                     selected
@@ -795,7 +906,146 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
               );
             })}
           </div>
+          {topicError && (
+            <p className="field-error-text" role="alert">
+              Valitse vähintään yksi aihealue tai tekniikka ennen tallennusta.
+            </p>
+          )}
         </div>
+
+        {/* RPE 1–10 Touch Buttons */}
+        <div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+            <span className="field-label" style={{ marginBottom: 0 }}>
+              Rasitus (RPE 1–10)
+            </span>
+            <span style={{ fontWeight: 700, fontSize: 14, color: rpeInfo.color }} className="tabular-nums">
+              {rpe}/10 &mdash; {rpeInfo.label}
+            </span>
+          </div>
+          <div className="rpe-grid" role="group" aria-label="Rasitus RPE 1–10">
+            {RPE_VALUES.map((val) => {
+              const info = RPE_LABELS[val];
+              const isSelected = rpe === val;
+              return (
+                <button
+                  key={val}
+                  type="button"
+                  aria-pressed={isSelected}
+                  aria-label={`RPE ${val}: ${info.label}`}
+                  className={`rpe-btn ${isSelected ? 'active' : ''}`}
+                  style={
+                    isSelected
+                      ? {
+                          backgroundColor: info.color,
+                          borderColor: info.color,
+                          boxShadow: `0 0 0 2px ${info.color}40`,
+                        }
+                      : undefined
+                  }
+                  onClick={() => setRpe(val)}
+                >
+                  {val}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Sparring Rounds (optional) */}
+        {showRoundsSection && (
+          <div className="rounds-box">
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 8,
+                marginBottom: 8,
+              }}
+            >
+              <span className="field-label" style={{ marginBottom: 0 }}>
+                Sparri- / drillierät (valinnainen)
+                {estimatedRoundMinutes !== null && (
+                  <span style={{ fontWeight: 500, color: 'var(--text-muted)', marginLeft: 8 }}>
+                    ({sparringRoundsInput} × {roundDurationInput} min = {estimatedRoundMinutes} min)
+                  </span>
+                )}
+              </span>
+              {(sparringRoundsInput !== '' || roundDurationInput !== '') && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => {
+                    setSparringRoundsInput('');
+                    setRoundDurationInput('');
+                  }}
+                >
+                  <X size={13} />
+                  Tyhjennä erät
+                </button>
+              )}
+            </div>
+
+            <div className="pill-group" style={{ marginBottom: 10 }}>
+              {ROUND_PRESETS.map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  className={`pill-btn ${
+                    sparringRoundsInput === String(p.rounds) &&
+                    roundDurationInput === String(p.minutes)
+                      ? 'active'
+                      : ''
+                  }`}
+                  onClick={() => {
+                    setSparringRoundsInput(String(p.rounds));
+                    setRoundDurationInput(String(p.minutes));
+                  }}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="inline-row">
+              <div style={{ flex: 1, minWidth: 130 }}>
+                <label className="field-label" htmlFor="sparring-rounds" style={{ fontSize: 12 }}>
+                  Erien määrä
+                </label>
+                <input
+                  id="sparring-rounds"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={100}
+                  className="input tabular-nums"
+                  placeholder="Esim. 5"
+                  value={sparringRoundsInput}
+                  onChange={(e) => setSparringRoundsInput(e.target.value)}
+                />
+              </div>
+              <div style={{ flex: 1, minWidth: 130 }}>
+                <label className="field-label" htmlFor="round-duration" style={{ fontSize: 12 }}>
+                  Erän pituus (min)
+                </label>
+                <input
+                  id="round-duration"
+                  type="number"
+                  inputMode="decimal"
+                  min={0.5}
+                  max={60}
+                  step={0.5}
+                  className="input tabular-nums"
+                  placeholder="Esim. 5"
+                  value={roundDurationInput}
+                  onChange={(e) => setRoundDurationInput(e.target.value)}
+                />
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Techniques */}
         <div>
@@ -822,6 +1072,27 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
             </button>
           </div>
 
+          {techniqueIds.length > 0 && (
+            <div className="selected-tech-chips" aria-label="Valitut tekniikat">
+              {techniqueIds.map((tid) => {
+                const tech = techMap.get(tid);
+                if (!tech) return null;
+                return (
+                  <button
+                    key={tid}
+                    type="button"
+                    className="selected-tech-chip"
+                    onClick={() => toggleTechnique(tech.id, tech.topicId)}
+                    title={`Poista valinta: ${tech.name}`}
+                  >
+                    <span>{tech.name}</span>
+                    <X size={12} />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {showNewTech && (
             <div
               style={{
@@ -842,6 +1113,13 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
                 placeholder="Tekniikan nimi, esim. Calf Kick, D'Arce..."
                 value={newTechName}
                 onChange={(e) => setNewTechName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleCreateTechnique();
+                  }
+                }}
               />
               <select
                 className="select filter-select"
@@ -864,7 +1142,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
             </div>
           )}
 
-          <div style={{ position: 'relative', marginBottom: 10 }}>
+          <div className="input-clear-wrap" style={{ marginBottom: 10 }}>
             <Search
               size={15}
               style={{
@@ -873,30 +1151,42 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
                 top: '50%',
                 transform: 'translateY(-50%)',
                 color: 'var(--text-muted)',
+                pointerEvents: 'none',
               }}
             />
             <input
               type="text"
               className="input"
-              style={{ paddingLeft: 36 }}
+              style={{ paddingLeft: 36, paddingRight: techSearch ? 38 : 12 }}
               placeholder={
                 topicIds.length > 0
-                  ? 'Hae kaikkien tekniikoiden joukosta...'
-                  : 'Suodata tekniikoita tai valitse aihe ylhäältä...'
+                  ? 'Hae tekniikkaa, positiota tai lajia...'
+                  : 'Hae tekniikkaa/positiota tai valitse aihe ylhäältä...'
               }
               value={techSearch}
               onChange={(e) => setTechSearch(e.target.value)}
             />
+            {techSearch && (
+              <button
+                type="button"
+                className="input-clear-btn"
+                aria-label="Tyhjennä tekniikkahaku"
+                onClick={() => setTechSearch('')}
+              >
+                <X size={15} />
+              </button>
+            )}
           </div>
 
-          <div className="pill-group" style={{ maxHeight: 220, overflowY: 'auto', padding: 2 }}>
-            {visibleTechniques.map((tech) => {
+          <div className="pill-group">
+            {displayedTechniques.map((tech) => {
               const selected = techniqueIds.includes(tech.id);
               const topic = topicMap.get(tech.topicId);
               return (
                 <button
                   key={tech.id}
                   type="button"
+                  aria-pressed={selected}
                   className={`pill-btn ${selected ? 'active' : ''}`}
                   onClick={() => toggleTechnique(tech.id, tech.topicId)}
                 >
@@ -905,6 +1195,11 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
                     style={{ backgroundColor: topic?.color ?? '#94a3b8' }}
                   />
                   {tech.name}
+                  {tech.positionTag && (
+                    <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                      ({tech.positionTag})
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -914,6 +1209,28 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
               </span>
             )}
           </div>
+
+          {techSearch.trim() === '' && visibleTechniques.length > INITIAL_TECH_LIMIT && (
+            <div style={{ marginTop: 10 }}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setShowAllTechs((v) => !v)}
+              >
+                {showAllTechs ? (
+                  <>
+                    <ChevronUp size={15} />
+                    Näytä vähemmän
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown size={15} />
+                    Näytä kaikki ({visibleTechniques.length} tekniikkaa)
+                  </>
+                )}
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Notes */}
@@ -930,16 +1247,28 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
           />
         </div>
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-          {editingSession && (
-            <button type="button" className="btn btn-secondary" onClick={onFinish}>
-              Peruuta
+        {/* Sticky Summary & Save Bar */}
+        <div className="sticky-action-bar">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <span style={{ fontSize: 13, fontWeight: 700 }} className="tabular-nums">
+              {parsedDuration} min &bull; RPE {rpe} &bull; Kuorma {sessionLoad.toLocaleString('fi-FI')}
+            </span>
+            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+              {topicIds.length} aihetta &bull; {techniqueIds.length} tekniikkaa
+            </span>
+          </div>
+
+          <div className="inline-row">
+            {editingSession && (
+              <button type="button" className="btn btn-secondary" onClick={onCancel ?? onFinish}>
+                Peruuta
+              </button>
+            )}
+            <button type="submit" className="btn btn-primary">
+              <Save size={17} />
+              {editingSession ? 'Tallenna muutokset' : 'Tallenna treeni'}
             </button>
-          )}
-          <button type="submit" className="btn btn-primary">
-            <Save size={17} />
-            {editingSession ? 'Tallenna muutokset' : 'Tallenna treeni'}
-          </button>
+          </div>
         </div>
       </form>
     </div>

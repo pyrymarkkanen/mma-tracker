@@ -26,7 +26,7 @@ Jos näkymä kirjoittaisi suoraan `localStorage`:en tai ohittaisi `commitLocalUp
 2. `QuickLogView` kutsuu `addSession(payload)` tai `updateSession(id, payload)` (`src/context/TrainingContext.tsx:292-342`); poisto kulkee `HistoryView` → `deleteSession(id)` (`src/context/TrainingContext.tsx:344-365`).
 3. `commitLocalUpdate` päivittää `dataRef`, `metaRef`, `mutationVersionRef`, `data`- ja `syncMeta`-tilat sekä `mutationTick`-laskurin (`src/context/TrainingContext.tsx:134-152`).
 4. `useEffect`-hookit tallentavat `AppData`:n (`matlog_data_v1`) ja `SyncMeta`:n (`matlog_sync_meta_v1`) `localStorage`:en (`src/context/TrainingContext.tsx:113-119`).
-5. Kirjautuneena 600 ms debounce-ajastin kutsuu `syncNow()` (`src/context/TrainingContext.tsx:243-255`), ja `QuickLogView` palaa `dashboard`-välilehdelle (`src/App.tsx:50-54`).
+5. Kirjautuneena 600 ms debounce-ajastin kutsuu `syncNow()` (`src/context/TrainingContext.tsx`), ja `QuickLogView` palaa joko `returnTab`-näkymään (jos kirjaus avattiin `editingSession`- tai `preselect`-kontekstista) tai `dashboard`-välilehdelle (`src/App.tsx`). `preselect`-kirjaus ei ylikirjoita keskeneräistä `sessionStorage`-luonnosta.
 
 ## If you change this
 

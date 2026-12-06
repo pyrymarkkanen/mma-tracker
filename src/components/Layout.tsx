@@ -14,6 +14,7 @@ import {
   PlusCircle,
   RefreshCw,
   Timer,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTraining } from '../context/TrainingContext';
@@ -24,31 +25,63 @@ interface LayoutProps {
   activeTab: NavTab;
   onTabChange: (tab: NavTab) => void;
   onOpenAuth: () => void;
+  onOpenSyncSettings?: () => void;
   children: React.ReactNode;
 }
 
-const NAV_ITEMS: { id: NavTab; label: string; icon: LucideIcon }[] = [
+const SIDEBAR_NAV_ITEMS: { id: NavTab; label: string; icon: LucideIcon }[] = [
   { id: 'dashboard', label: 'Statistiikat', icon: BarChart3 },
-  { id: 'log', label: 'Kirjaa', icon: PlusCircle },
   { id: 'techniques', label: 'Tekniikat', icon: BookOpen },
   { id: 'timer', label: 'Ajastin', icon: Timer },
   { id: 'history', label: 'Historia', icon: CalendarDays },
 ];
 
+const MOBILE_NAV_ITEMS: { id: NavTab; label: string; icon: LucideIcon }[] = [
+  { id: 'dashboard', label: 'Tilastot', icon: BarChart3 },
+  { id: 'techniques', label: 'Tekniikat', icon: BookOpen },
+  { id: 'log', label: 'Kirjaa', icon: PlusCircle },
+  { id: 'timer', label: 'Ajastin', icon: Timer },
+  { id: 'history', label: 'Historia', icon: CalendarDays },
+];
+
+function formatRelativeSyncTime(iso: string): string {
+  const diffMs = Date.now() - new Date(iso).getTime();
+  if (!Number.isFinite(diffMs) || diffMs < 60_000) return 'juuri äsken';
+  const mins = Math.floor(diffMs / 60_000);
+  if (mins < 60) return `${mins} min sitten`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} h sitten`;
+  const days = Math.floor(hours / 24);
+  return `${days} pv sitten`;
+}
+
 export const Layout: React.FC<LayoutProps> = ({
   activeTab,
   onTabChange,
   onOpenAuth,
+  onOpenSyncSettings,
   children,
 }) => {
   const { user, isConfigured } = useAuth();
-  const { data, toast, syncStatus, syncNow } = useTraining();
+  const {
+    data,
+    toast,
+    dismissToast,
+    setToastPaused,
+    syncStatus,
+    lastSyncedAt,
+    syncError,
+    hasPendingChanges,
+    syncNow,
+  } = useTraining();
 
   const renderSyncBadge = () => {
     if (!user) {
       return {
         label: 'Paikallinen tallennus',
+        shortLabel: 'Paikallinen',
         color: 'var(--text-primary)',
+        pillClass: '',
         icon: <HardDrive size={14} color="var(--text-secondary)" />,
       };
     }
@@ -56,31 +89,43 @@ export const Layout: React.FC<LayoutProps> = ({
       case 'syncing':
         return {
           label: 'Synkronoidaan…',
+          shortLabel: 'Synkronoi…',
           color: '#38bdf8',
+          pillClass: 'mobile-sync-pill-info',
           icon: <RefreshCw size={14} color="#38bdf8" className="spin" />,
         };
       case 'synced':
         return {
-          label: 'Synkronoitu',
-          color: '#10b981',
-          icon: <Cloud size={14} color="#10b981" />,
+          label: hasPendingChanges ? 'Muutoksia jonossa' : 'Synkronoitu',
+          shortLabel: hasPendingChanges ? 'Jonossa' : 'Synkronoitu',
+          color: hasPendingChanges ? '#fbbf24' : '#10b981',
+          pillClass: hasPendingChanges ? 'mobile-sync-pill-warn' : 'mobile-sync-pill-ok',
+          icon: (
+            <Cloud size={14} color={hasPendingChanges ? '#fbbf24' : '#10b981'} />
+          ),
         };
       case 'offline':
         return {
           label: 'Offline (jonossa)',
+          shortLabel: 'Offline',
           color: '#f59e0b',
+          pillClass: 'mobile-sync-pill-warn',
           icon: <CloudOff size={14} color="#f59e0b" />,
         };
       case 'error':
         return {
           label: 'Synkronointivirhe',
-          color: '#f43f5e',
+          shortLabel: 'Virhe',
+          color: '#fda4af',
+          pillClass: 'mobile-sync-pill-error',
           icon: <AlertCircle size={14} color="#f43f5e" />,
         };
       default:
         return {
           label: 'Paikallinen tallennus',
+          shortLabel: 'Paikallinen',
           color: 'var(--text-primary)',
+          pillClass: '',
           icon: <HardDrive size={14} color="var(--text-secondary)" />,
         };
     }
@@ -100,14 +145,25 @@ export const Layout: React.FC<LayoutProps> = ({
             </div>
           </div>
 
+          <button
+            type="button"
+            onClick={() => onTabChange('log')}
+            aria-current={activeTab === 'log' ? 'page' : undefined}
+            className={`btn btn-primary sidebar-cta-btn ${activeTab === 'log' ? 'active' : ''}`}
+          >
+            <PlusCircle size={18} />
+            <span>Kirjaa treeni</span>
+          </button>
+
           <nav className="sidebar-nav" aria-label="Päänavigaatio">
-            {NAV_ITEMS.map((item) => {
+            {SIDEBAR_NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => onTabChange(item.id)}
+                  aria-current={activeTab === item.id ? 'page' : undefined}
                   className={`sidebar-nav-btn ${activeTab === item.id ? 'active' : ''}`}
                 >
                   <Icon size={18} />
@@ -141,7 +197,7 @@ export const Layout: React.FC<LayoutProps> = ({
               {syncBadge.label}
             </span>
 
-            {user && (
+            {user && isConfigured && (
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
@@ -161,7 +217,7 @@ export const Layout: React.FC<LayoutProps> = ({
               style={{
                 fontSize: 11,
                 color: 'var(--text-muted)',
-                marginBottom: 6,
+                marginBottom: 4,
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap',
@@ -169,6 +225,42 @@ export const Layout: React.FC<LayoutProps> = ({
               title={user.email}
             >
               {user.email}
+            </div>
+          )}
+
+          {user && lastSyncedAt && (
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 6 }}>
+              Synkronoitu {formatRelativeSyncTime(lastSyncedAt)}
+            </div>
+          )}
+
+          {user && hasPendingChanges && syncStatus !== 'syncing' && (
+            <div style={{ fontSize: 11, color: '#fbbf24', marginBottom: 6 }}>
+              Odottavia paikallisia muutoksia
+            </div>
+          )}
+
+          {user && isConfigured && syncError && (
+            <div style={{ marginBottom: 8 }}>
+              <div
+                style={{
+                  fontSize: 11,
+                  color: '#fda4af',
+                  marginBottom: 4,
+                  lineHeight: 1.35,
+                }}
+              >
+                {syncError}
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                style={{ width: '100%' }}
+                onClick={() => void syncNow()}
+              >
+                <RefreshCw size={13} />
+                Yritä uudelleen
+              </button>
             </div>
           )}
 
@@ -202,23 +294,25 @@ export const Layout: React.FC<LayoutProps> = ({
           {user ? (
             <button
               type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => onTabChange('history')}
+              className={`mobile-sync-pill ${syncBadge.pillClass}`}
+              onClick={() => (onOpenSyncSettings ? onOpenSyncSettings() : onTabChange('history'))}
               title={syncBadge.label}
               aria-label={`Pilvisynkronointi: ${syncBadge.label}`}
             >
               {syncBadge.icon}
+              <span>{syncBadge.shortLabel}</span>
             </button>
           ) : (
             isConfigured && (
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
+                className="mobile-sync-pill"
                 onClick={onOpenAuth}
                 title="Kirjaudu ja synkronoi"
                 aria-label="Kirjaudu ja synkronoi"
               >
                 <LogIn size={15} />
+                <span>Kirjaudu</span>
               </button>
             )
           )}
@@ -228,7 +322,7 @@ export const Layout: React.FC<LayoutProps> = ({
       <main className="main-content">{children}</main>
 
       <nav className="bottom-nav" aria-label="Mobiilinavigaatio">
-        {NAV_ITEMS.map((item) => {
+        {MOBILE_NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const isPrimaryLog = item.id === 'log';
           return (
@@ -236,11 +330,12 @@ export const Layout: React.FC<LayoutProps> = ({
               key={item.id}
               type="button"
               onClick={() => onTabChange(item.id)}
+              aria-current={activeTab === item.id ? 'page' : undefined}
               className={`bottom-nav-btn ${activeTab === item.id ? 'active' : ''} ${
                 isPrimaryLog ? 'bottom-nav-btn-primary' : ''
               }`}
             >
-              <Icon size={20} />
+              <Icon size={isPrimaryLog ? 22 : 19} />
               <span>{item.label}</span>
             </button>
           );
@@ -249,7 +344,9 @@ export const Layout: React.FC<LayoutProps> = ({
 
       {toast && (
         <div
-          role="status"
+          key={toast.id}
+          role={toast.variant === 'error' ? 'alert' : 'status'}
+          aria-live={toast.variant === 'error' ? 'assertive' : 'polite'}
           className={`toast ${
             toast.variant === 'error'
               ? 'toast-error'
@@ -257,20 +354,42 @@ export const Layout: React.FC<LayoutProps> = ({
                 ? 'toast-success'
                 : ''
           }`}
+          onMouseEnter={() => setToastPaused(true)}
+          onMouseLeave={() => setToastPaused(false)}
+          onFocus={() => setToastPaused(true)}
+          onBlur={() => setToastPaused(false)}
         >
-          {toast.variant === 'success' && <CheckCircle2 size={16} color="#10b981" />}
-          {toast.variant === 'error' && <AlertCircle size={16} color="#f43f5e" />}
-          {toast.variant === 'info' && <Info size={16} color="#38bdf8" />}
-          <span>{toast.text}</span>
-          {toast.actionLabel && toast.onAction && (
+          <div className="toast-content">
+            {toast.variant === 'success' && <CheckCircle2 size={16} color="#10b981" />}
+            {toast.variant === 'error' && <AlertCircle size={16} color="#f43f5e" />}
+            {toast.variant === 'info' && <Info size={16} color="#38bdf8" />}
+            <span>{toast.text}</span>
+          </div>
+          <div className="toast-actions">
+            {toast.actionLabel && toast.onAction && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                style={{ padding: '4px 10px', fontSize: 12 }}
+                onClick={toast.onAction}
+              >
+                {toast.actionLabel}
+              </button>
+            )}
             <button
               type="button"
-              className="btn btn-secondary btn-sm"
-              style={{ padding: '4px 10px', fontSize: 12, marginLeft: 4 }}
-              onClick={toast.onAction}
+              className="toast-close-btn"
+              onClick={dismissToast}
+              aria-label="Sulje ilmoitus"
             >
-              {toast.actionLabel}
+              <X size={15} />
             </button>
+          </div>
+          {toast.actionLabel && (
+            <div
+              className="toast-progress"
+              style={{ animationDuration: `${toast.durationMs}ms` }}
+            />
           )}
         </div>
       )}

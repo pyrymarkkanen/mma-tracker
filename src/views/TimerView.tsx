@@ -1,15 +1,27 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bell,
+  Minus,
   Pause,
   Play,
+  Plus,
   PlusCircle,
   RotateCcw,
   SkipForward,
+  Sun,
   Timer as TimerIcon,
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { playBellSound, playCountdownTick, playWarningClap } from '../utils/timerAudio';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { useTraining } from '../context/TrainingContext';
+import { SessionType } from '../types/training';
+import {
+  playBellSound,
+  playCountdownTick,
+  playWarningClap,
+  unlockAudio,
+} from '../utils/timerAudio';
 import type { QuickLogPreselect } from './DashboardView';
 
 interface TimerViewProps {
@@ -24,13 +36,47 @@ interface TimerPreset {
   rounds: number;
   workSeconds: number;
   restSeconds: number;
+  sessionTypes: SessionType[];
+  suggestedTopicId: string;
 }
 
 const TIMER_PRESETS: TimerPreset[] = [
-  { id: 'mma', label: 'MMA (5 × 5:00)', rounds: 5, workSeconds: 300, restSeconds: 60 },
-  { id: 'boxing', label: 'Nyrkkeily (6 × 3:00)', rounds: 6, workSeconds: 180, restSeconds: 60 },
-  { id: 'bjj', label: 'BJJ / Paini (6 × 6:00)', rounds: 6, workSeconds: 360, restSeconds: 60 },
-  { id: 'hiit', label: 'HIIT / Tabata (8 × 0:30)', rounds: 8, workSeconds: 30, restSeconds: 15 },
+  {
+    id: 'mma',
+    label: 'MMA (5 × 5:00)',
+    rounds: 5,
+    workSeconds: 300,
+    restSeconds: 60,
+    sessionTypes: ['sparring'],
+    suggestedTopicId: 'topic-boxing',
+  },
+  {
+    id: 'boxing',
+    label: 'Nyrkkeily (6 × 3:00)',
+    rounds: 6,
+    workSeconds: 180,
+    restSeconds: 60,
+    sessionTypes: ['sparring'],
+    suggestedTopicId: 'topic-boxing',
+  },
+  {
+    id: 'bjj',
+    label: 'BJJ / Paini (6 × 6:00)',
+    rounds: 6,
+    workSeconds: 360,
+    restSeconds: 60,
+    sessionTypes: ['sparring'],
+    suggestedTopicId: 'topic-ground',
+  },
+  {
+    id: 'hiit',
+    label: 'HIIT / Tabata (8 × 0:30)',
+    rounds: 8,
+    workSeconds: 30,
+    restSeconds: 15,
+    sessionTypes: ['conditioning'],
+    suggestedTopicId: 'topic-conditioning',
+  },
 ];
 
 function formatClock(totalSeconds: number): string {
@@ -41,17 +87,30 @@ function formatClock(totalSeconds: number): string {
 }
 
 export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
+  const { data } = useTraining();
+  const [activePresetId, setActivePresetId] = useState<string>('mma');
   const [rounds, setRounds] = useState(5);
   const [workSeconds, setWorkSeconds] = useState(300);
   const [restSeconds, setRestSeconds] = useState(60);
   const [prepSeconds, setPrepSeconds] = useState(5);
   const [soundEnabled, setSoundEnabled] = useState(true);
 
+  const [roundsInput, setRoundsInput] = useState('5');
+  const [workInput, setWorkInput] = useState('300');
+  const [restInput, setRestInput] = useState('60');
+
   const [phase, setPhase] = useState<TimerPhase>('idle');
   const [currentRound, setCurrentRound] = useState(1);
   const [remainingSeconds, setRemainingSeconds] = useState(300);
   const [running, setRunning] = useState(false);
   const [completedRounds, setCompletedRounds] = useState(0);
+  const [wakeLockActive, setWakeLockActive] = useState(false);
+
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    description: string;
+    action: () => void;
+  } | null>(null);
 
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
   const soundEnabledRef = useRef(soundEnabled);
@@ -61,6 +120,10 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
   phaseRef.current = phase;
   const roundRef = useRef(currentRound);
   roundRef.current = currentRound;
+  const runningRef = useRef(running);
+  runningRef.current = running;
+  const phaseEndTimeRef = useRef<number | null>(null);
+  const lastCueSecondRef = useRef<number | null>(null);
 
   const acquireWakeLock = useCallback(async () => {
     try {
@@ -69,9 +132,10 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
       };
       if (nav.wakeLock && !wakeLockRef.current) {
         wakeLockRef.current = await nav.wakeLock.request('screen');
+        setWakeLockActive(true);
       }
     } catch {
-      // Wake Lock not supported or rejected
+      setWakeLockActive(false);
     }
   }, []);
 
@@ -83,6 +147,8 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
       }
     } catch {
       wakeLockRef.current = null;
+    } finally {
+      setWakeLockActive(false);
     }
   }, []);
 
@@ -108,20 +174,32 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
   }, [running, acquireWakeLock, releaseWakeLock]);
 
   const advancePhase = useCallback(
-    (playAudio: boolean) => {
+    (playAudio: boolean, countAsCompleted: boolean = true) => {
       const curPhase = phaseRef.current;
       const curRound = roundRef.current;
+      lastCueSecondRef.current = null;
+
+      const scheduleNext = (seconds: number) => {
+        setRemainingSeconds(seconds);
+        phaseEndTimeRef.current = runningRef.current ? Date.now() + seconds * 1000 : null;
+      };
 
       if (curPhase === 'prep') {
+        phaseRef.current = 'work';
         setPhase('work');
-        setRemainingSeconds(workSeconds);
+        scheduleNext(workSeconds);
         if (playAudio && soundEnabledRef.current) playBellSound();
         return;
       }
 
       if (curPhase === 'work') {
-        setCompletedRounds((prev) => Math.max(prev, curRound));
+        if (countAsCompleted) {
+          setCompletedRounds((prev) => Math.max(prev, curRound));
+        }
         if (curRound >= rounds) {
+          phaseRef.current = 'finished';
+          phaseEndTimeRef.current = null;
+          runningRef.current = false;
           setPhase('finished');
           setRemainingSeconds(0);
           setRunning(false);
@@ -129,22 +207,27 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
           return;
         }
         if (restSeconds > 0) {
+          phaseRef.current = 'rest';
           setPhase('rest');
-          setRemainingSeconds(restSeconds);
+          scheduleNext(restSeconds);
           if (playAudio && soundEnabledRef.current) playBellSound();
         } else {
+          roundRef.current = curRound + 1;
+          phaseRef.current = 'work';
           setCurrentRound(curRound + 1);
           setPhase('work');
-          setRemainingSeconds(workSeconds);
+          scheduleNext(workSeconds);
           if (playAudio && soundEnabledRef.current) playBellSound();
         }
         return;
       }
 
       if (curPhase === 'rest') {
+        roundRef.current = curRound + 1;
+        phaseRef.current = 'work';
         setCurrentRound(curRound + 1);
         setPhase('work');
-        setRemainingSeconds(workSeconds);
+        scheduleNext(workSeconds);
         if (playAudio && soundEnabledRef.current) playBellSound();
       }
     },
@@ -153,46 +236,94 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
 
   useEffect(() => {
     if (!running) return;
-    const interval = window.setInterval(() => {
-      setRemainingSeconds((prev) => {
-        const next = prev - 1;
-        if (soundEnabledRef.current) {
-          if (phaseRef.current === 'work' && next === 10) {
-            playWarningClap();
-          } else if (next > 0 && next <= 3) {
-            playCountdownTick();
-          }
-        }
-        if (next <= 0) {
-          advancePhase(true);
-          return 0;
-        }
-        return next;
-      });
-    }, 1000);
 
-    return () => window.clearInterval(interval);
-  }, [running, advancePhase]);
+    const tick = () => {
+      const end = phaseEndTimeRef.current;
+      if (end === null) return;
+      const msLeft = end - Date.now();
+      const secsLeft = Math.max(0, Math.ceil(msLeft / 1000));
+
+      if (secsLeft <= 0) {
+        advancePhase(true, true);
+        return;
+      }
+
+      setRemainingSeconds((prev) => (prev === secsLeft ? prev : secsLeft));
+
+      if (soundEnabledRef.current && lastCueSecondRef.current !== secsLeft) {
+        lastCueSecondRef.current = secsLeft;
+        if (phaseRef.current === 'work' && workSeconds > 15 && secsLeft === 10) {
+          playWarningClap();
+        } else if (secsLeft > 0 && secsLeft <= 3) {
+          playCountdownTick();
+        }
+      }
+    };
+
+    tick();
+    const interval = window.setInterval(tick, 250);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        tick();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [running, advancePhase, workSeconds]);
 
   const handleStartOrPause = () => {
+    if (soundEnabled) {
+      unlockAudio();
+    }
+
     if (phase === 'idle' || phase === 'finished') {
       setCompletedRounds(0);
+      roundRef.current = 1;
       setCurrentRound(1);
+      lastCueSecondRef.current = null;
+      runningRef.current = true;
       if (prepSeconds > 0) {
+        phaseRef.current = 'prep';
         setPhase('prep');
         setRemainingSeconds(prepSeconds);
+        phaseEndTimeRef.current = Date.now() + prepSeconds * 1000;
       } else {
+        phaseRef.current = 'work';
         setPhase('work');
         setRemainingSeconds(workSeconds);
+        phaseEndTimeRef.current = Date.now() + workSeconds * 1000;
         if (soundEnabled) playBellSound();
       }
       setRunning(true);
       return;
     }
-    setRunning((prev) => !prev);
+
+    if (running) {
+      if (phaseEndTimeRef.current !== null) {
+        const secsLeft = Math.max(1, Math.ceil((phaseEndTimeRef.current - Date.now()) / 1000));
+        setRemainingSeconds(secsLeft);
+      }
+      phaseEndTimeRef.current = null;
+      runningRef.current = false;
+      setRunning(false);
+    } else {
+      phaseEndTimeRef.current = Date.now() + remainingSeconds * 1000;
+      lastCueSecondRef.current = null;
+      runningRef.current = true;
+      setRunning(true);
+    }
   };
 
-  const handleReset = () => {
+  const executeReset = () => {
+    phaseEndTimeRef.current = null;
+    lastCueSecondRef.current = null;
+    runningRef.current = false;
+    phaseRef.current = 'idle';
+    roundRef.current = 1;
     setRunning(false);
     setPhase('idle');
     setCurrentRound(1);
@@ -200,15 +331,72 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
     setRemainingSeconds(workSeconds);
   };
 
-  const applyPreset = (preset: TimerPreset) => {
+  const executePreset = (preset: TimerPreset) => {
+    phaseEndTimeRef.current = null;
+    lastCueSecondRef.current = null;
+    runningRef.current = false;
+    phaseRef.current = 'idle';
+    roundRef.current = 1;
     setRunning(false);
     setPhase('idle');
     setCurrentRound(1);
     setCompletedRounds(0);
+    setActivePresetId(preset.id);
     setRounds(preset.rounds);
+    setRoundsInput(String(preset.rounds));
     setWorkSeconds(preset.workSeconds);
+    setWorkInput(String(preset.workSeconds));
     setRestSeconds(preset.restSeconds);
+    setRestInput(String(preset.restSeconds));
     setRemainingSeconds(preset.workSeconds);
+  };
+
+  const isSessionInProgress = phase !== 'idle' && phase !== 'finished';
+
+  const handleRequestReset = () => {
+    if (isSessionInProgress) {
+      setPendingConfirm({
+        title: 'Nollataanko käynnissä oleva ajastin?',
+        description: `Olet menossa erässä ${currentRound}/${rounds}. Nollaus keskeyttää ajastimen ja tyhjentää kuluvan harjoituksen erät.`,
+        action: executeReset,
+      });
+      return;
+    }
+    executeReset();
+  };
+
+  const handleRequestPreset = (preset: TimerPreset) => {
+    if (isSessionInProgress) {
+      setPendingConfirm({
+        title: `Vaihdetaanko esiasetukseen "${preset.label}"?`,
+        description: 'Käynnissä oleva ajastin pysähtyy ja nollataan uuteen esiasetukseen.',
+        action: () => executePreset(preset),
+      });
+      return;
+    }
+    executePreset(preset);
+  };
+
+  const updateWorkSeconds = (nextVal: number) => {
+    const clamped = Math.max(10, Math.min(900, Math.round(nextVal)));
+    setWorkSeconds(clamped);
+    setWorkInput(String(clamped));
+    setActivePresetId('custom');
+    if (phase === 'idle') setRemainingSeconds(clamped);
+  };
+
+  const updateRestSeconds = (nextVal: number) => {
+    const clamped = Math.max(0, Math.min(300, Math.round(nextVal)));
+    setRestSeconds(clamped);
+    setRestInput(String(clamped));
+    setActivePresetId('custom');
+  };
+
+  const updateRounds = (nextVal: number) => {
+    const clamped = Math.max(1, Math.min(30, Math.round(nextVal)));
+    setRounds(clamped);
+    setRoundsInput(String(clamped));
+    setActivePresetId('custom');
   };
 
   const handleLogSession = () => {
@@ -217,13 +405,63 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
     const durationMinutes = Math.max(5, Math.round(totalSecs / 60));
     const roundDurationMinutes = Math.max(0.5, Math.round((workSeconds / 60) * 10) / 10);
 
+    const matchedPreset = TIMER_PRESETS.find((p) => p.id === activePresetId);
+    const isConditioning =
+      matchedPreset?.id === 'hiit' || (!matchedPreset && workSeconds <= 45);
+    const sessionTypes: SessionType[] = isConditioning ? ['conditioning'] : ['sparring'];
+
+    const preferredTopicId = matchedPreset?.suggestedTopicId
+      ? matchedPreset.suggestedTopicId
+      : isConditioning
+        ? 'topic-conditioning'
+        : 'topic-boxing';
+
+    const resolvedTopic =
+      data.topics.find((t) => t.id === preferredTopicId) ??
+      data.topics.find((t) => (isConditioning ? t.category === 'other' : t.category === 'mma')) ??
+      data.topics[0];
+
     onLogFromTimer({
       durationMinutes,
-      sessionTypes: ['sparring'],
-      sparringRounds: loggedRounds,
-      roundDurationMinutes,
+      sessionTypes,
+      ...(resolvedTopic ? { topicId: resolvedTopic.id } : {}),
+      ...(isConditioning
+        ? {}
+        : {
+            sparringRounds: loggedRounds,
+            roundDurationMinutes,
+          }),
     });
   };
+
+  const totalRemainingWorkoutSeconds = useMemo(() => {
+    if (phase === 'finished') return 0;
+    if (phase === 'idle') {
+      return prepSeconds + rounds * workSeconds + Math.max(0, rounds - 1) * restSeconds;
+    }
+    const futureRounds = Math.max(0, rounds - currentRound);
+    if (phase === 'prep') {
+      return remainingSeconds + rounds * workSeconds + Math.max(0, rounds - 1) * restSeconds;
+    }
+    if (phase === 'work') {
+      return remainingSeconds + futureRounds * (workSeconds + restSeconds);
+    }
+    // rest
+    return remainingSeconds + futureRounds * workSeconds + Math.max(0, futureRounds - 1) * restSeconds;
+  }, [phase, prepSeconds, rounds, currentRound, workSeconds, restSeconds, remainingSeconds]);
+
+  const nextPhaseText = useMemo(() => {
+    if (phase === 'idle') return prepSeconds > 0 ? `Valmistautuminen ${prepSeconds} s` : 'Erä 1';
+    if (phase === 'prep') return `Erä 1 (${formatClock(workSeconds)})`;
+    if (phase === 'work') {
+      if (currentRound >= rounds) return 'Harjoitus valmis';
+      return restSeconds > 0
+        ? `Tauko (${formatClock(restSeconds)})`
+        : `Erä ${currentRound + 1}`;
+    }
+    if (phase === 'rest') return `Erä ${currentRound + 1} (${formatClock(workSeconds)})`;
+    return 'Valmis';
+  }, [phase, prepSeconds, workSeconds, restSeconds, currentRound, rounds]);
 
   const phaseTotalSeconds =
     phase === 'prep'
@@ -268,27 +506,46 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
         <div>
           <h1 className="page-title">Eräajastin</h1>
           <p className="page-subtitle">
-            Toimii täysin offline-tilassa &bull; äänimerkit ja näytön hereilläpito
+            Toimii täysin offline-tilassa &bull; aikaleimapohjainen tarkka kello
           </p>
         </div>
 
-        <button
-          type="button"
-          className="btn btn-secondary btn-sm"
-          onClick={() => setSoundEnabled((v) => !v)}
-          aria-pressed={soundEnabled}
-        >
-          {soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
-          {soundEnabled ? 'Äänet päällä' : 'Äänet pois'}
-        </button>
+        <div className="inline-row">
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => {
+              unlockAudio();
+              playBellSound();
+            }}
+            title="Testaa eräkellon ääni ja äänenvoimakkuus"
+          >
+            <Bell size={15} />
+            Testaa kello
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => setSoundEnabled((v) => !v)}
+            aria-pressed={soundEnabled}
+          >
+            {soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+            {soundEnabled ? 'Äänet päällä' : 'Äänet pois'}
+          </button>
+        </div>
       </div>
 
       {/* Presets */}
-      <div className="pill-group">
+      <div className="pill-group" role="group" aria-label="Ajastimen esiasetukset">
         {TIMER_PRESETS.map((preset) => (
           <button
             key={preset.id}
             type="button"
+            aria-pressed={
+              rounds === preset.rounds &&
+              workSeconds === preset.workSeconds &&
+              restSeconds === preset.restSeconds
+            }
             className={`pill-btn ${
               rounds === preset.rounds &&
               workSeconds === preset.workSeconds &&
@@ -296,7 +553,7 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
                 ? 'active'
                 : ''
             }`}
-            onClick={() => applyPreset(preset)}
+            onClick={() => handleRequestPreset(preset)}
           >
             <TimerIcon size={14} />
             {preset.label}
@@ -310,6 +567,44 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
         <div className="timer-clock" aria-live="off">
           {phase === 'idle' ? formatClock(workSeconds) : formatClock(remainingSeconds)}
         </div>
+
+        {/* Round progress dots */}
+        {rounds <= 15 && (
+          <div className="round-dots" aria-label={`Erä ${currentRound} / ${rounds}`}>
+            {Array.from({ length: rounds }, (_, idx) => {
+              const roundNum = idx + 1;
+              const isDone =
+                phase === 'finished' ||
+                roundNum <= completedRounds ||
+                (phase === 'rest' && roundNum <= currentRound);
+              const isActive =
+                (phase === 'work' || phase === 'prep') && roundNum === currentRound;
+              return (
+                <span
+                  key={roundNum}
+                  className={`round-dot ${
+                    isActive ? 'round-dot-active' : isDone ? 'round-dot-done' : ''
+                  }`}
+                >
+                  {roundNum}
+                </span>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="timer-meta-strip tabular-nums">
+          <span>Seuraavaksi: <strong>{nextPhaseText}</strong></span>
+          <span>&bull;</span>
+          <span>Kokonaisaika: <strong>{formatClock(totalRemainingWorkoutSeconds)}</strong></span>
+          {wakeLockActive && (
+            <span className="badge badge-success">
+              <Sun size={11} />
+              Näyttö päällä
+            </span>
+          )}
+        </div>
+
         <div className="breakdown-track" style={{ height: 10, maxWidth: 420, margin: '0 auto 20px' }}>
           <div
             className="breakdown-fill"
@@ -328,8 +623,12 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
         </div>
 
         <div className="inline-row" style={{ justifyContent: 'center' }}>
-          <button type="button" className="btn btn-primary" onClick={handleStartOrPause}>
-            {running ? <Pause size={17} /> : <Play size={17} />}
+          <button
+            type="button"
+            className="btn btn-primary timer-primary-btn"
+            onClick={handleStartOrPause}
+          >
+            {running ? <Pause size={18} /> : <Play size={18} />}
             {running
               ? 'Tauko'
               : phase === 'idle' || phase === 'finished'
@@ -341,14 +640,14 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
             <button
               type="button"
               className="btn btn-secondary"
-              onClick={() => advancePhase(false)}
+              onClick={() => advancePhase(false, false)}
             >
               <SkipForward size={16} />
               Ohita vaihe
             </button>
           )}
 
-          <button type="button" className="btn btn-ghost" onClick={handleReset}>
+          <button type="button" className="btn btn-ghost" onClick={handleRequestReset}>
             <RotateCcw size={16} />
             Nollaa
           </button>
@@ -374,21 +673,50 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
             <label className="field-label" htmlFor="timer-rounds">
               Erien määrä (1–30)
             </label>
-            <input
-              id="timer-rounds"
-              type="number"
-              min={1}
-              max={30}
-              className="input"
-              disabled={running}
-              value={rounds}
-              onChange={(e) => setRounds(Math.max(1, Math.min(30, Number(e.target.value) || 1)))}
-            />
+            <div className="timer-stepper">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={running || rounds <= 1}
+                aria-label="Vähennä erää"
+                onClick={() => updateRounds(rounds - 1)}
+              >
+                <Minus size={15} />
+              </button>
+              <input
+                id="timer-rounds"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={30}
+                className="input tabular-nums"
+                disabled={running}
+                value={roundsInput}
+                onChange={(e) => {
+                  setRoundsInput(e.target.value);
+                  const n = Number(e.target.value);
+                  if (Number.isFinite(n) && n >= 1 && n <= 30) {
+                    setRounds(Math.round(n));
+                    setActivePresetId('custom');
+                  }
+                }}
+                onBlur={() => updateRounds(Number(roundsInput) || 1)}
+              />
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={running || rounds >= 30}
+                aria-label="Lisää erä"
+                onClick={() => updateRounds(rounds + 1)}
+              >
+                <Plus size={15} />
+              </button>
+            </div>
           </div>
 
           <div>
             <label className="field-label" htmlFor="timer-prep">
-              Valmistautuminen (sekuntia)
+              Valmistautuminen
             </label>
             <select
               id="timer-prep"
@@ -400,48 +728,119 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
               <option value={0}>Ei valmistautumista (0 s)</option>
               <option value={5}>5 sekuntia</option>
               <option value={10}>10 sekuntia</option>
+              <option value={15}>15 sekuntia</option>
+              <option value={30}>30 sekuntia</option>
             </select>
           </div>
 
           <div>
             <label className="field-label" htmlFor="timer-work">
-              Erän kesto (sekuntia) — {formatClock(workSeconds)}
+              Erän kesto (sekuntia) &mdash; <span className="tabular-nums">{formatClock(workSeconds)}</span>
             </label>
-            <input
-              id="timer-work"
-              type="number"
-              min={10}
-              max={900}
-              step={15}
-              className="input"
-              disabled={running}
-              value={workSeconds}
-              onChange={(e) => {
-                const val = Math.max(10, Math.min(900, Number(e.target.value) || 60));
-                setWorkSeconds(val);
-                if (phase === 'idle') setRemainingSeconds(val);
-              }}
-            />
+            <div className="timer-stepper">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={running || workSeconds <= 10}
+                aria-label="Vähennä 15 sekuntia"
+                onClick={() => updateWorkSeconds(workSeconds - 15)}
+              >
+                -15s
+              </button>
+              <input
+                id="timer-work"
+                type="number"
+                inputMode="numeric"
+                min={10}
+                max={900}
+                step={15}
+                className="input tabular-nums"
+                disabled={running}
+                value={workInput}
+                onChange={(e) => {
+                  setWorkInput(e.target.value);
+                  const n = Number(e.target.value);
+                  if (Number.isFinite(n) && n >= 10 && n <= 900) {
+                    setWorkSeconds(Math.round(n));
+                    setActivePresetId('custom');
+                    if (phase === 'idle') setRemainingSeconds(Math.round(n));
+                  }
+                }}
+                onBlur={() => updateWorkSeconds(Number(workInput) || 60)}
+              />
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={running || workSeconds >= 900}
+                aria-label="Lisää 15 sekuntia"
+                onClick={() => updateWorkSeconds(workSeconds + 15)}
+              >
+                +15s
+              </button>
+            </div>
           </div>
 
           <div>
             <label className="field-label" htmlFor="timer-rest">
-              Lepoaika (sekuntia) — {formatClock(restSeconds)}
+              Lepoaika (sekuntia) &mdash; <span className="tabular-nums">{formatClock(restSeconds)}</span>
             </label>
-            <input
-              id="timer-rest"
-              type="number"
-              min={0}
-              max={300}
-              step={5}
-              className="input"
-              disabled={running}
-              value={restSeconds}
-              onChange={(e) => setRestSeconds(Math.max(0, Math.min(300, Number(e.target.value) || 0)))}
-            />
+            <div className="timer-stepper">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={running || restSeconds <= 0}
+                aria-label="Vähennä 10 sekuntia"
+                onClick={() => updateRestSeconds(restSeconds - 10)}
+              >
+                -10s
+              </button>
+              <input
+                id="timer-rest"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={300}
+                step={5}
+                className="input tabular-nums"
+                disabled={running}
+                value={restInput}
+                onChange={(e) => {
+                  setRestInput(e.target.value);
+                  const n = Number(e.target.value);
+                  if (Number.isFinite(n) && n >= 0 && n <= 300) {
+                    setRestSeconds(Math.round(n));
+                    setActivePresetId('custom');
+                  }
+                }}
+                onBlur={() => updateRestSeconds(Number(restInput) || 0)}
+              />
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={running || restSeconds >= 300}
+                aria-label="Lisää 10 sekuntia"
+                onClick={() => updateRestSeconds(restSeconds + 10)}
+              >
+                +10s
+              </button>
+            </div>
           </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingConfirm)}
+        title={pendingConfirm?.title ?? ''}
+        description={pendingConfirm?.description ?? ''}
+        confirmLabel="Kyllä, nollaa"
+        confirmVariant="danger"
+        onConfirm={() => {
+          const action = pendingConfirm?.action;
+          setPendingConfirm(null);
+          action?.();
+        }}
+        onCancel={() => setPendingConfirm(null)}
+      />
     </div>
   );
 };

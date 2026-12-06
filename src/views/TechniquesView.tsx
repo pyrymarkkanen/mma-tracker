@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   BookOpen,
   Check,
   Edit3,
@@ -18,6 +19,7 @@ import {
   PROFICIENCY_LABELS,
   ProficiencyLevel,
   TOPIC_COLOR_PRESETS,
+  Technique,
   Topic,
   TopicCategory,
 } from '../types/training';
@@ -37,64 +39,10 @@ const PROFICIENCY_LEVELS: ProficiencyLevel[] = [
   'go_to',
 ];
 
-const TechniqueNotesInput: React.FC<{
-  techniqueId: string;
-  techniqueName: string;
-  persistedNotes: string;
-  onCommit: (id: string, notes: string) => void;
-}> = ({ techniqueId, techniqueName, persistedNotes, onCommit }) => {
-  const [draft, setDraft] = useState(persistedNotes);
-  const timerRef = useRef<number | null>(null);
-  const latestDraftRef = useRef(draft);
-  latestDraftRef.current = draft;
-
-  useEffect(() => {
-    setDraft(persistedNotes);
-  }, [persistedNotes]);
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-      }
-    };
-  }, []);
-
-  const flush = (val: string) => {
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    if (val !== persistedNotes) {
-      onCommit(techniqueId, val);
-    }
-  };
-
-  const handleChange = (val: string) => {
-    setDraft(val);
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-    }
-    timerRef.current = window.setTimeout(() => {
-      timerRef.current = null;
-      if (latestDraftRef.current !== persistedNotes) {
-        onCommit(techniqueId, latestDraftRef.current);
-      }
-    }, 700);
-  };
-
-  return (
-    <input
-      type="text"
-      className="input"
-      aria-label={`Muistiinpanot: ${techniqueName}`}
-      placeholder="Lisää avainpointti tai huomio..."
-      value={draft}
-      onChange={(e) => handleChange(e.target.value)}
-      onBlur={() => flush(draft)}
-    />
-  );
-};
+function nextProficiency(current: ProficiencyLevel): ProficiencyLevel {
+  const idx = PROFICIENCY_LEVELS.indexOf(current);
+  return PROFICIENCY_LEVELS[(idx + 1) % PROFICIENCY_LEVELS.length];
+}
 
 export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) => {
   const {
@@ -110,6 +58,8 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
 
   const [search, setSearch] = useState('');
   const [topicFilter, setTopicFilter] = useState<string>('all');
+  const [proficiencyFilter, setProficiencyFilter] = useState<ProficiencyLevel | 'all'>('all');
+  const [onlyRusty, setOnlyRusty] = useState(false);
   const [sortBy, setSortBy] = useState<SortKey>('rusty');
 
   // Add technique form
@@ -131,9 +81,10 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
   const [editTopicColor, setEditTopicColor] = useState(TOPIC_COLOR_PRESETS[0]);
   const [editTopicCategory, setEditTopicCategory] = useState<TopicCategory>('mma');
 
-  // Confirm delete topic
+  // Confirm delete topic / technique
   const [topicToDelete, setTopicToDelete] = useState<Topic | null>(null);
   const [reassignTopicId, setReassignTopicId] = useState<string>('');
+  const [techToDelete, setTechToDelete] = useState<Technique | null>(null);
 
   // Technique detail modal
   const [detailTechId, setDetailTechId] = useState<string | null>(null);
@@ -145,18 +96,42 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
 
   const techMap = useMemo(() => new Map(data.techniques.map((t) => [t.id, t])), [data.techniques]);
 
+  const topicTechCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const tech of data.techniques) {
+      counts.set(tech.topicId, (counts.get(tech.topicId) ?? 0) + 1);
+    }
+    return counts;
+  }, [data.techniques]);
+
+  const rustyCount = useMemo(() => stats.filter((s) => s.isRusty).length, [stats]);
+
   const detailTechnique = useMemo(
     () => (detailTechId ? techMap.get(detailTechId) ?? null : null),
     [detailTechId, techMap]
   );
 
+  const hasActiveFilters =
+    search.trim() !== '' || topicFilter !== 'all' || proficiencyFilter !== 'all' || onlyRusty;
+
+  const clearFilters = () => {
+    setSearch('');
+    setTopicFilter('all');
+    setProficiencyFilter('all');
+    setOnlyRusty(false);
+  };
+
   const filteredStats = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = stats.filter((item) => {
       if (topicFilter !== 'all' && item.technique.topicId !== topicFilter) return false;
+      if (proficiencyFilter !== 'all' && item.technique.proficiency !== proficiencyFilter) {
+        return false;
+      }
+      if (onlyRusty && !item.isRusty) return false;
       if (sortBy === 'unpracticed' && item.daysSinceLastPracticed !== null) return false;
       if (q) {
-        const hay = `${item.technique.name} ${item.technique.positionTag ?? ''}`.toLowerCase();
+        const hay = `${item.technique.name} ${item.technique.positionTag ?? ''} ${item.technique.notes}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -172,12 +147,11 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
       if (sortBy === 'name' || sortBy === 'unpracticed') {
         return a.technique.name.localeCompare(b.technique.name, 'fi');
       }
-      // rusty: longest daysSinceLastPracticed first, never practiced after practiced ones
       const aDays = a.daysSinceLastPracticed ?? -1;
       const bDays = b.daysSinceLastPracticed ?? -1;
       return bDays - aDays || b.totalCount - a.totalCount;
     });
-  }, [stats, search, topicFilter, sortBy]);
+  }, [stats, search, topicFilter, proficiencyFilter, onlyRusty, sortBy]);
 
   const topicDeleteImpact = useMemo(() => {
     if (!topicToDelete) return { techCount: 0, sessionCount: 0, alternatives: [] as Topic[] };
@@ -186,6 +160,40 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
     const alternatives = data.topics.filter((t) => t.id !== topicToDelete.id);
     return { techCount, sessionCount, alternatives };
   }, [topicToDelete, data.techniques, data.sessions, data.topics]);
+
+  const techDeleteImpact = useMemo(() => {
+    if (!techToDelete) return { sessionCount: 0, linkCount: 0 };
+    const sessionCount = data.sessions.filter((s) => s.techniqueIds.includes(techToDelete.id)).length;
+    const linkCount =
+      (techToDelete.relatedTechniqueIds?.length ?? 0) +
+      data.techniques.filter(
+        (t) => t.id !== techToDelete.id && t.relatedTechniqueIds?.includes(techToDelete.id)
+      ).length;
+    return { sessionCount, linkCount };
+  }, [techToDelete, data.sessions, data.techniques]);
+
+  const handleToggleAddTopic = () => {
+    setShowAddTopic((prev) => {
+      const next = !prev;
+      if (next) setShowAddTech(false);
+      return next;
+    });
+  };
+
+  const handleToggleAddTech = () => {
+    setShowAddTech((prev) => {
+      const next = !prev;
+      if (next) {
+        setShowAddTopic(false);
+        if (topicFilter !== 'all') {
+          setNewTechTopicId(topicFilter);
+        } else if (!newTechTopicId && data.topics[0]) {
+          setNewTechTopicId(data.topics[0].id);
+        }
+      }
+      return next;
+    });
+  };
 
   const handleAddTechnique = (e: React.FormEvent) => {
     e.preventDefault();
@@ -229,21 +237,33 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
     setTopicToDelete(topic);
   };
 
+  const handleRequestDeleteTech = (tech: Technique) => {
+    const hasSessions = data.sessions.some((s) => s.techniqueIds.includes(tech.id));
+    const hasLinks =
+      (tech.relatedTechniqueIds?.length ?? 0) > 0 ||
+      data.techniques.some((t) => t.id !== tech.id && t.relatedTechniqueIds?.includes(tech.id));
+    if (hasSessions || hasLinks) {
+      setTechToDelete(tech);
+    } else {
+      deleteTechnique(tech.id);
+    }
+  };
+
   return (
     <div>
       <div className="page-header">
         <div>
           <h1 className="page-title">Tekniikat &amp; Aihealueet</h1>
           <p className="page-subtitle">
-            Seuraa taitotasoa, avainpointteja ja tekniikoiden tuoreutta
+            Seuraa taitotasoa, avainpointteja, Gameplan-ketjuja ja tekniikoiden tuoreutta
           </p>
         </div>
 
         <div className="inline-row">
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => setShowAddTopic((v) => !v)}
+            className={`btn btn-sm ${showAddTopic ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={handleToggleAddTopic}
           >
             <Plus size={15} />
             Aihealueet ({data.topics.length})
@@ -251,7 +271,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
           <button
             type="button"
             className="btn btn-primary btn-sm"
-            onClick={() => setShowAddTech((v) => !v)}
+            onClick={handleToggleAddTech}
           >
             <PlusCircle size={15} />
             Uusi tekniikka
@@ -265,152 +285,149 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
             <h2 className="card-title">Hallitse aihealueita ja lajeja</h2>
           </div>
 
-          <form onSubmit={handleAddTopic} className="inline-row" style={{ marginBottom: 14 }}>
-            <input
-              type="text"
-              className="input"
-              style={{ flex: '1 1 180px', minWidth: 0 }}
-              placeholder="Uusi aihe tai laji (esim. Juoksu, Sali, Lukkopaini)"
-              value={newTopicName}
-              onChange={(e) => setNewTopicName(e.target.value)}
-              required
-            />
-            <select
-              className="select filter-select"
-              value={newTopicCategory}
-              onChange={(e) => setNewTopicCategory(e.target.value as TopicCategory)}
-            >
-              <option value="mma">MMA / Kamppailu</option>
-              <option value="other">Muu urheilu</option>
-            </select>
+          <form
+            onSubmit={handleAddTopic}
+            style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}
+          >
             <div className="inline-row">
-              {TOPIC_COLOR_PRESETS.slice(0, 7).map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  aria-label={`Väri ${c}`}
-                  onClick={() => setNewTopicColor(c)}
-                  style={{
-                    width: 22,
-                    height: 22,
-                    borderRadius: '50%',
-                    backgroundColor: c,
-                    border: newTopicColor === c ? '2px solid #fff' : '2px solid transparent',
-                  }}
-                />
-              ))}
+              <input
+                type="text"
+                className="input"
+                style={{ flex: '1 1 180px', minWidth: 0 }}
+                placeholder="Uusi aihe tai laji (esim. Juoksu, Sali, Lukkopaini)"
+                value={newTopicName}
+                onChange={(e) => setNewTopicName(e.target.value)}
+                required
+              />
+              <select
+                className="select filter-select"
+                value={newTopicCategory}
+                onChange={(e) => setNewTopicCategory(e.target.value as TopicCategory)}
+              >
+                <option value="mma">MMA / Kamppailu</option>
+                <option value="other">Muu urheilu</option>
+              </select>
             </div>
-            <button type="submit" className="btn btn-primary btn-sm">
-              Lisää
-            </button>
+            <div className="inline-row" style={{ justifyContent: 'space-between' }}>
+              <div className="inline-row">
+                {TOPIC_COLOR_PRESETS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    aria-label={`Väri ${c}`}
+                    aria-pressed={newTopicColor === c}
+                    className={`color-swatch-btn ${newTopicColor === c ? 'active' : ''}`}
+                    onClick={() => setNewTopicColor(c)}
+                    style={{ backgroundColor: c }}
+                  >
+                    {newTopicColor === c && <Check size={14} />}
+                  </button>
+                ))}
+              </div>
+              <button type="submit" className="btn btn-primary btn-sm">
+                Lisää aihe
+              </button>
+            </div>
           </form>
 
           {editingTopic && (
             <form
               onSubmit={handleSaveEditTopic}
-              className="inline-row"
               style={{
-                marginBottom: 14,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+                marginBottom: 16,
                 padding: 12,
                 borderRadius: 'var(--radius-md)',
                 background: 'var(--bg-elevated)',
                 border: '1px solid var(--border-strong)',
               }}
             >
-              <input
-                type="text"
-                className="input"
-                aria-label="Aihealueen nimi"
-                style={{ flex: '1 1 180px', minWidth: 0 }}
-                value={editTopicName}
-                onChange={(e) => setEditTopicName(e.target.value)}
-                required
-              />
-              <select
-                className="select filter-select"
-                aria-label="Aihealueen kategoria"
-                value={editTopicCategory}
-                onChange={(e) => setEditTopicCategory(e.target.value as TopicCategory)}
-              >
-                <option value="mma">MMA / Kamppailu</option>
-                <option value="other">Muu urheilu</option>
-              </select>
               <div className="inline-row">
-                {TOPIC_COLOR_PRESETS.slice(0, 7).map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    aria-label={`Valitse väri ${c}`}
-                    onClick={() => setEditTopicColor(c)}
-                    style={{
-                      width: 22,
-                      height: 22,
-                      borderRadius: '50%',
-                      backgroundColor: c,
-                      border: editTopicColor === c ? '2px solid #fff' : '2px solid transparent',
-                    }}
-                  />
-                ))}
+                <input
+                  type="text"
+                  className="input"
+                  aria-label="Aihealueen nimi"
+                  style={{ flex: '1 1 180px', minWidth: 0 }}
+                  value={editTopicName}
+                  onChange={(e) => setEditTopicName(e.target.value)}
+                  required
+                />
+                <select
+                  className="select filter-select"
+                  aria-label="Aihealueen kategoria"
+                  value={editTopicCategory}
+                  onChange={(e) => setEditTopicCategory(e.target.value as TopicCategory)}
+                >
+                  <option value="mma">MMA / Kamppailu</option>
+                  <option value="other">Muu urheilu</option>
+                </select>
               </div>
-              <button type="submit" className="btn btn-primary btn-sm">
-                <Check size={14} />
-                Tallenna
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => setEditingTopic(null)}
-                aria-label="Peruuta muokkaus"
-              >
-                <X size={14} />
-              </button>
+              <div className="inline-row" style={{ justifyContent: 'space-between' }}>
+                <div className="inline-row">
+                  {TOPIC_COLOR_PRESETS.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      aria-label={`Valitse väri ${c}`}
+                      aria-pressed={editTopicColor === c}
+                      className={`color-swatch-btn ${editTopicColor === c ? 'active' : ''}`}
+                      onClick={() => setEditTopicColor(c)}
+                      style={{ backgroundColor: c }}
+                    >
+                      {editTopicColor === c && <Check size={14} />}
+                    </button>
+                  ))}
+                </div>
+                <div className="inline-row">
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => setEditingTopic(null)}
+                  >
+                    Peruuta
+                  </button>
+                  <button type="submit" className="btn btn-primary btn-sm">
+                    <Check size={14} />
+                    Tallenna
+                  </button>
+                </div>
+              </div>
             </form>
           )}
 
-          <div className="pill-group">
+          <div className="cards-grid-2">
             {data.topics.map((topic) => (
-              <div
-                key={topic.id}
-                className="badge"
-                style={{ padding: '6px 10px', fontSize: 12 }}
-              >
-                <span className="color-dot" style={{ backgroundColor: topic.color }} />
-                <span>{topic.name}</span>
-                <span style={{ color: 'var(--text-muted)' }}>
-                  ({topic.category === 'mma' ? 'MMA' : 'Muu'})
-                </span>
-                <button
-                  type="button"
-                  aria-label={`Muokkaa aihetta ${topic.name}`}
-                  onClick={() => startEditTopic(topic)}
-                  style={{
-                    border: 'none',
-                    background: 'transparent',
-                    padding: 0,
-                    marginLeft: 4,
-                    color: 'var(--text-muted)',
-                    display: 'inline-flex',
-                  }}
-                >
-                  <Edit3 size={13} />
-                </button>
-                {data.topics.length > 1 && (
+              <div key={topic.id} className="topic-manage-row">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                  <span className="color-dot" style={{ backgroundColor: topic.color }} />
+                  <span style={{ fontWeight: 600, fontSize: 13 }}>{topic.name}</span>
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                    {topic.category === 'mma' ? 'MMA' : 'Muu'} &bull;{' '}
+                    {topicTechCounts.get(topic.id) ?? 0} kpl
+                  </span>
+                </div>
+                <div className="inline-row" style={{ gap: 4, flexShrink: 0 }}>
                   <button
                     type="button"
-                    aria-label={`Poista aihe ${topic.name}`}
-                    onClick={() => openDeleteTopicDialog(topic)}
-                    style={{
-                      border: 'none',
-                      background: 'transparent',
-                      padding: 0,
-                      marginLeft: 4,
-                      color: 'var(--text-muted)',
-                      display: 'inline-flex',
-                    }}
+                    className="btn btn-ghost btn-sm"
+                    aria-label={`Muokkaa aihetta ${topic.name}`}
+                    onClick={() => startEditTopic(topic)}
                   >
-                    <Trash2 size={13} />
+                    <Edit3 size={15} />
                   </button>
-                )}
+                  {data.topics.length > 1 && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost-danger btn-sm"
+                      aria-label={`Poista aihe ${topic.name}`}
+                      onClick={() => openDeleteTopicDialog(topic)}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>
@@ -465,6 +482,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
                 <button
                   key={lvl}
                   type="button"
+                  aria-pressed={newTechProficiency === lvl}
                   className={`pill-btn ${newTechProficiency === lvl ? 'active' : ''}`}
                   onClick={() => setNewTechProficiency(lvl)}
                 >
@@ -506,7 +524,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
       {/* Search & Filters */}
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="inline-row" style={{ marginBottom: 12 }}>
-          <div style={{ position: 'relative', flex: '1 1 200px', minWidth: 0 }}>
+          <div className="input-clear-wrap" style={{ flex: '1 1 200px' }}>
             <Search
               size={15}
               style={{
@@ -515,17 +533,42 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
                 top: '50%',
                 transform: 'translateY(-50%)',
                 color: 'var(--text-muted)',
+                pointerEvents: 'none',
               }}
             />
             <input
               type="text"
               className="input"
-              style={{ paddingLeft: 36 }}
-              placeholder="Hae tekniikkaa nimellä tai positiolla..."
+              style={{ paddingLeft: 36, paddingRight: search ? 38 : 12 }}
+              placeholder="Hae tekniikkaa nimellä, positiolla tai muistiinpanoilla..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
+            {search && (
+              <button
+                type="button"
+                className="input-clear-btn"
+                aria-label="Tyhjennä tekniikkahaku"
+                onClick={() => setSearch('')}
+              >
+                <X size={15} />
+              </button>
+            )}
           </div>
+
+          <select
+            className="select filter-select"
+            aria-label="Suodata taitotason mukaan"
+            value={proficiencyFilter}
+            onChange={(e) => setProficiencyFilter(e.target.value as ProficiencyLevel | 'all')}
+          >
+            <option value="all">Kaikki taitotasot</option>
+            {PROFICIENCY_LEVELS.map((lvl) => (
+              <option key={lvl} value={lvl}>
+                {PROFICIENCY_LABELS[lvl]}
+              </option>
+            ))}
+          </select>
 
           <select
             className="select filter-select"
@@ -544,34 +587,61 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
         <div className="pill-group">
           <button
             type="button"
-            className={`pill-btn ${topicFilter === 'all' ? 'active' : ''}`}
-            onClick={() => setTopicFilter('all')}
+            aria-pressed={topicFilter === 'all' && !onlyRusty}
+            className={`pill-btn ${topicFilter === 'all' && !onlyRusty ? 'active' : ''}`}
+            onClick={() => {
+              setTopicFilter('all');
+              setOnlyRusty(false);
+            }}
           >
             Kaikki ({data.techniques.length})
+          </button>
+          <button
+            type="button"
+            aria-pressed={onlyRusty}
+            className={`pill-btn ${onlyRusty ? 'active' : ''}`}
+            onClick={() => setOnlyRusty((v) => !v)}
+          >
+            <AlertTriangle size={13} color="#f59e0b" />
+            Ruostumassa ({rustyCount})
           </button>
           {data.topics.map((topic) => (
             <button
               key={topic.id}
               type="button"
+              aria-pressed={topicFilter === topic.id}
               className={`pill-btn ${topicFilter === topic.id ? 'active' : ''}`}
               onClick={() => setTopicFilter(topic.id)}
             >
               <span className="color-dot" style={{ backgroundColor: topic.color }} />
-              {topic.name}
+              {topic.name} ({topicTechCounts.get(topic.id) ?? 0})
             </button>
           ))}
+          {hasActiveFilters && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={clearFilters}>
+              <X size={14} />
+              Tyhjennä
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Technique Cards */}
+      {/* Lightweight Technique Cards */}
       <div className="cards-grid-2">
         {filteredStats.map((stat) => {
           const { technique, topic } = stat;
           const relatedCount = technique.relatedTechniqueIds?.length ?? 0;
           return (
-            <div key={technique.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                <div>
+            <article key={technique.id} className="card tech-card">
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                  gap: 8,
+                }}
+              >
+                <div style={{ minWidth: 0 }}>
                   <div style={{ fontWeight: 700, fontSize: 16, fontFamily: 'var(--font-display)' }}>
                     {technique.name}
                   </div>
@@ -583,9 +653,11 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
                       </span>
                     )}
                     {technique.positionTag && (
-                      <span className="badge">{technique.positionTag}</span>
+                      <span className="badge badge-info">{technique.positionTag}</span>
                     )}
-                    <span className="badge">{stat.totalCount} treeniä</span>
+                    <span className="badge tabular-nums">
+                      {stat.totalCount === 1 ? '1 treeni' : `${stat.totalCount} treeniä`}
+                    </span>
                     {stat.daysSinceLastPracticed !== null ? (
                       <span className={`badge ${stat.isRusty ? 'badge-warn' : 'badge-success'}`}>
                         {stat.daysSinceLastPracticed === 0
@@ -617,60 +689,55 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
                   </div>
                 </div>
 
-                <div className="inline-row" style={{ flexShrink: 0 }}>
-                  <button
-                    type="button"
-                    aria-label={`Muokkaa ${technique.name}`}
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => setDetailTechId(technique.id)}
-                  >
-                    <Edit3 size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Poista ${technique.name}`}
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => deleteTechnique(technique.id)}
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  aria-label={`Poista ${technique.name}`}
+                  className="btn btn-ghost-danger btn-sm"
+                  style={{ flexShrink: 0 }}
+                  onClick={() => handleRequestDeleteTech(technique)}
+                >
+                  <Trash2 size={15} />
+                </button>
               </div>
 
-              <div>
-                <select
-                  aria-label={`Taitotaso: ${technique.name}`}
-                  className="select"
-                  value={technique.proficiency}
-                  onChange={(e) => {
-                    updateTechnique(technique.id, {
-                      proficiency: e.target.value as ProficiencyLevel,
-                    });
-                    showToast('Taitotaso päivitetty.', 'info');
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className={`proficiency-pill proficiency-${technique.proficiency}`}
+                  title="Klikkaa vaihtaaksesi taitotasoa"
+                  aria-label={`Taitotaso ${PROFICIENCY_LABELS[technique.proficiency]} — klikkaa vaihtaaksesi`}
+                  onClick={() => {
+                    const next = nextProficiency(technique.proficiency);
+                    updateTechnique(technique.id, { proficiency: next });
+                    showToast(`${technique.name}: ${PROFICIENCY_LABELS[next]}`, 'info');
                   }}
                 >
-                  {PROFICIENCY_LEVELS.map((lvl) => (
-                    <option key={lvl} value={lvl}>
-                      Taso: {PROFICIENCY_LABELS[lvl]}
-                    </option>
-                  ))}
-                </select>
+                  <span>Taso: {PROFICIENCY_LABELS[technique.proficiency]}</span>
+                </button>
               </div>
 
-              <TechniqueNotesInput
-                techniqueId={technique.id}
-                techniqueName={technique.name}
-                persistedNotes={technique.notes}
-                onCommit={(id, nextNotes) => updateTechnique(id, { notes: nextNotes })}
-              />
+              <button
+                type="button"
+                className="tech-notes-preview"
+                onClick={() => setDetailTechId(technique.id)}
+              >
+                {technique.notes.trim() ? (
+                  technique.notes
+                ) : (
+                  <span style={{ color: 'var(--text-muted)' }}>
+                    Ei vielä avainpointteja — klikkaa lisätäksesi tai avataksesi Gameplanin
+                  </span>
+                )}
+              </button>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
                   onClick={() => setDetailTechId(technique.id)}
                 >
-                  Gameplan &amp; historia
+                  <Edit3 size={14} />
+                  Tiedot &amp; Gameplan
                 </button>
                 <button
                   type="button"
@@ -686,13 +753,21 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
                   Kirjaa treeni tästä
                 </button>
               </div>
-            </div>
+            </article>
           );
         })}
       </div>
 
       {filteredStats.length === 0 && (
-        <div className="card empty-state">Ei hakuehtoja vastaavia tekniikoita.</div>
+        <div className="card empty-state">
+          <p style={{ margin: '0 0 10px' }}>Ei hakuehtoja vastaavia tekniikoita.</p>
+          {hasActiveFilters && (
+            <button type="button" className="btn btn-secondary btn-sm" onClick={clearFilters}>
+              <X size={14} />
+              Tyhjennä suodattimet
+            </button>
+          )}
+        </div>
       )}
 
       {/* Confirm Topic Deletion */}
@@ -735,9 +810,26 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
         )}
       </ConfirmDialog>
 
+      {/* Confirm Linked Technique Deletion */}
+      <ConfirmDialog
+        open={Boolean(techToDelete)}
+        title={`Poistetaanko tekniikka "${techToDelete?.name ?? ''}"?`}
+        description={`Tekniikka on merkittynä ${techDeleteImpact.sessionCount} treenissä ja sillä on ${techDeleteImpact.linkCount} Gameplan-ketjulinkkiä. Voit perua poiston hetken aikaa Kumoa-napilla.`}
+        confirmLabel="Poista tekniikka"
+        confirmVariant="danger"
+        onConfirm={() => {
+          if (techToDelete) {
+            deleteTechnique(techToDelete.id);
+            setTechToDelete(null);
+          }
+        }}
+        onCancel={() => setTechToDelete(null)}
+      />
+
       <TechniqueDetailModal
         technique={detailTechnique}
         onClose={() => setDetailTechId(null)}
+        onSelectTechnique={(nextId) => setDetailTechId(nextId)}
       />
     </div>
   );

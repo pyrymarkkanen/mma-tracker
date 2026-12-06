@@ -82,5 +82,11 @@ describe('storage JSON export/import', () => {
     expect(csv.startsWith('\uFEFF')).toBe(true);
     expect(csv).toContain('Päivämäärä;Kesto (min);RPE;Kuorma;Sparrierät');
     expect(csv).toContain('"Hyvä; ""kova"" erä"');
+
+    const formulaCsv = exportSessionsCsv({
+      ...imported,
+      sessions: [{ ...imported.sessions[0], notes: '=SUM(A1:A2)' }],
+    });
+    expect(formulaCsv).toContain("'=SUM(A1:A2)");
   });
 });

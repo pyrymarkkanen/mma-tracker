@@ -2,7 +2,7 @@
 # Domain
 
 - [AppData (Paikallinen tietovarasto & JSON-skeema)](app-data.md) - Juuritietorakenne (AppData v1), localStorage-tallennus ja JSON-varmuuskopio (verified)
-- [defaultSeed (Oletus- ja esimerkkidata)](default-seed.md) - Deterministiset oletusaiheet, tekniikat ja 27 esimerkkiharjoituksen demodata (verified)
+- [defaultSeed (Oletus- ja esimerkkidata)](default-seed.md) - Deterministiset oletusaiheet, tekniikat (positioilla ja Gameplan-ketjuilla) ja 26 esimerkkiharjoituksen demodata (verified)
 - [Technique (Tekniikka)](technique.md) - Yksittäinen tekniikka (Technique) taitotasoineen ja muistiinpanoineen (verified)
 - [Topic (Aihealue / Laji)](topic.md) - Aihealue tai laji (Topic), johon tekniikat ja treenit ryhmitellään (verified)
 - [TrainingSession (Treeni / Harjoitus)](training-session.md) - Yksittäinen treenimerkintä (TrainingSession) päivämäärällä, kestolla ja RPE:llä (verified)
