@@ -92,15 +92,19 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   const [quickRange, setQuickRange] = useState<'all' | '30d'>(initialFilters.quickRange);
   const [visibleLimit, setVisibleLimit] = useState(initialFilters.visibleLimit);
   const [expandedSessionIds, setExpandedSessionIds] = useState<Set<string>>(() => new Set());
+  const [collapsedWeeks, setCollapsedWeeks] = useState<Set<string>>(() => new Set());
 
-  const toggleSessionExpanded = (id: string) => {
-    setExpandedSessionIds((prev) => {
+  const toggleSetEntry = (setter: React.Dispatch<React.SetStateAction<Set<string>>>, key: string) => {
+    setter((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
       return next;
     });
   };
+
+  const toggleSessionExpanded = (id: string) => toggleSetEntry(setExpandedSessionIds, id);
+  const toggleWeekCollapsed = (weekStart: string) => toggleSetEntry(setCollapsedWeeks, weekStart);
 
   const filterKeyRef = useRef(`${search}|${topicFilter}|${typeFilter}|${quickRange}`);
 
@@ -347,150 +351,166 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
           {/* Grouped Session List */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-            {weeklyGroups.map((group) => (
-              <section
-                key={group.weekStart}
-                style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
-              >
-                <div className="week-group-header">
-                  <span>Viikko {group.weekNumber}</span>
-                  <span className="week-group-count tabular-nums">
-                    {group.sessions.length === 1 ? '1 treeni' : `${group.sessions.length} treeniä`}
-                  </span>
-                </div>
+            {weeklyGroups.map((group) => {
+              const isWeekCollapsed = collapsedWeeks.has(group.weekStart);
 
-                {group.sessions.map((session) => {
-                  const validTechNames = session.techniqueIds
-                    .map((id) => techMap.get(id)?.name)
-                    .filter((name): name is string => Boolean(name));
-                  const isExpanded = expandedSessionIds.has(session.id);
+              return (
+                <section
+                  key={group.weekStart}
+                  style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+                >
+                  <button
+                    type="button"
+                    className="week-group-header"
+                    aria-expanded={!isWeekCollapsed}
+                    onClick={() => toggleWeekCollapsed(group.weekStart)}
+                  >
+                    <span className="week-group-title">
+                      <ChevronDown
+                        size={15}
+                        className={`week-group-chevron ${isWeekCollapsed ? 'collapsed' : ''}`}
+                      />
+                      <span>Viikko {group.weekNumber}</span>
+                    </span>
+                    <span className="week-group-count tabular-nums">
+                      {group.sessions.length === 1 ? '1 treeni' : `${group.sessions.length} treeniä`}
+                    </span>
+                  </button>
 
-                  return (
-                    <article
-                      key={session.id}
-                      className={`session-item ${isExpanded ? 'expanded' : ''}`}
-                      onClick={(e) => {
-                        if ((e.target as HTMLElement).closest('button, a')) return;
-                        toggleSessionExpanded(session.id);
-                      }}
-                    >
-                      <div className="session-item-header">
-                        <button
-                          type="button"
-                          className="session-item-toggle"
-                          aria-expanded={isExpanded}
-                          aria-label={`${formatSessionDate(session.date)}, ${session.durationMinutes} min — ${
-                            isExpanded ? 'piilota tiedot' : 'näytä tiedot'
-                          }`}
-                          onClick={() => toggleSessionExpanded(session.id)}
+                  {!isWeekCollapsed &&
+                    group.sessions.map((session) => {
+                      const validTechNames = session.techniqueIds
+                        .map((id) => techMap.get(id)?.name)
+                        .filter((name): name is string => Boolean(name));
+                      const isExpanded = expandedSessionIds.has(session.id);
+
+                      return (
+                        <article
+                          key={session.id}
+                          className={`session-item ${isExpanded ? 'expanded' : ''}`}
+                          onClick={(e) => {
+                            if ((e.target as HTMLElement).closest('button, a')) return;
+                            toggleSessionExpanded(session.id);
+                          }}
                         >
-                          <ChevronDown
-                            size={16}
-                            className={`session-chevron ${isExpanded ? 'open' : ''}`}
-                          />
-                          <span className="session-date">{formatSessionDate(session.date)}</span>
-                          <span className="session-duration tabular-nums">
-                            {session.durationMinutes} min
-                          </span>
-                        </button>
-
-                        <div className="session-item-actions">
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            aria-label="Kopioi treeni tänään"
-                            title="Kirjaa samanlainen treeni tänään"
-                            onClick={() => handleRepeatSession(session)}
-                          >
-                            <Copy size={14} />
-                            Kopioi
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            aria-label="Muokkaa treeniä"
-                            onClick={() => onEditSession(session)}
-                          >
-                            <Edit3 size={15} />
-                            Muokkaa
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="inline-row" style={{ gap: 6 }}>
-                        {session.sessionTypes.map((st) => (
-                          <span
-                            key={st}
-                            className="badge badge-tinted"
-                            style={{ '--pill-color': SESSION_TYPE_COLORS[st] } as React.CSSProperties}
-                          >
-                            {SESSION_TYPE_LABELS[st]}
-                          </span>
-                        ))}
-                        {session.topicIds.map((tid) => {
-                          const topic = topicMap.get(tid);
-                          if (!topic) return null;
-                          return (
-                            <span
-                              key={tid}
-                              className="badge badge-tinted"
-                              style={{ '--pill-color': topic.color } as React.CSSProperties}
-                            >
-                              {topic.name}
-                            </span>
-                          );
-                        })}
-                      </div>
-
-                      {isExpanded && (
-                        <div className="session-item-details">
-                          <div className="session-details-metrics tabular-nums">
-                            <span className="badge">RPE {session.rpe}/10</span>
-                            <span className="badge">
-                              Kuorma {(session.durationMinutes * session.rpe).toLocaleString('fi-FI')}
-                            </span>
-                            {session.sparringRounds && (
-                              <span
-                                className="badge badge-tinted"
-                                style={{
-                                  '--pill-color': SESSION_TYPE_COLORS.sparring,
-                                } as React.CSSProperties}
-                              >
-                                {session.sparringRounds}
-                                {session.roundDurationMinutes
-                                  ? ` × ${session.roundDurationMinutes} min sparria`
-                                  : ' sparrierää'}
-                              </span>
-                            )}
-                          </div>
-
-                          {validTechNames.length > 0 && (
-                            <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-                              <strong style={{ color: 'var(--text-primary)' }}>Tekniikat:</strong>{' '}
-                              {validTechNames.join(', ')}
-                            </div>
-                          )}
-
-                          {session.notes && <p className="session-notes">{session.notes}</p>}
-
-                          <div className="session-details-footer">
+                          <div className="session-item-header">
                             <button
                               type="button"
-                              className="btn btn-ghost-danger btn-sm"
-                              aria-label="Poista treeni"
-                              onClick={() => deleteSession(session.id)}
+                              className="session-item-toggle"
+                              aria-expanded={isExpanded}
+                              aria-label={`${formatSessionDate(session.date)}, ${session.durationMinutes} min — ${
+                                isExpanded ? 'piilota tiedot' : 'näytä tiedot'
+                              }`}
+                              onClick={() => toggleSessionExpanded(session.id)}
                             >
-                              <Trash2 size={14} />
-                              Poista
+                              <ChevronDown
+                                size={16}
+                                className={`session-chevron ${isExpanded ? 'open' : ''}`}
+                              />
+                              <span className="session-date">{formatSessionDate(session.date)}</span>
+                              <span className="session-duration tabular-nums">
+                                {session.durationMinutes} min
+                              </span>
                             </button>
+
+                            <div className="session-item-actions">
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                aria-label="Kopioi treeni tänään"
+                                title="Kirjaa samanlainen treeni tänään"
+                                onClick={() => handleRepeatSession(session)}
+                              >
+                                <Copy size={14} />
+                                Kopioi
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                aria-label="Muokkaa treeniä"
+                                onClick={() => onEditSession(session)}
+                              >
+                                <Edit3 size={15} />
+                                Muokkaa
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                      )}
-                    </article>
-                  );
-                })}
-              </section>
-            ))}
+
+                          <div className="inline-row" style={{ gap: 6 }}>
+                            {session.sessionTypes.map((st) => (
+                              <span
+                                key={st}
+                                className="badge badge-tinted"
+                                style={{ '--pill-color': SESSION_TYPE_COLORS[st] } as React.CSSProperties}
+                              >
+                                {SESSION_TYPE_LABELS[st]}
+                              </span>
+                            ))}
+                            {session.topicIds.map((tid) => {
+                              const topic = topicMap.get(tid);
+                              if (!topic) return null;
+                              return (
+                                <span
+                                  key={tid}
+                                  className="badge badge-tinted"
+                                  style={{ '--pill-color': topic.color } as React.CSSProperties}
+                                >
+                                  {topic.name}
+                                </span>
+                              );
+                            })}
+                          </div>
+
+                          {isExpanded && (
+                            <div className="session-item-details">
+                              <div className="session-details-metrics tabular-nums">
+                                <span className="badge">RPE {session.rpe}/10</span>
+                                <span className="badge">
+                                  Kuorma {(session.durationMinutes * session.rpe).toLocaleString('fi-FI')}
+                                </span>
+                                {session.sparringRounds && (
+                                  <span
+                                    className="badge badge-tinted"
+                                    style={{
+                                      '--pill-color': SESSION_TYPE_COLORS.sparring,
+                                    } as React.CSSProperties}
+                                  >
+                                    {session.sparringRounds}
+                                    {session.roundDurationMinutes
+                                      ? ` × ${session.roundDurationMinutes} min sparria`
+                                      : ' sparrierää'}
+                                  </span>
+                                )}
+                              </div>
+
+                              {validTechNames.length > 0 && (
+                                <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                                  <strong style={{ color: 'var(--text-primary)' }}>Tekniikat:</strong>{' '}
+                                  {validTechNames.join(', ')}
+                                </div>
+                              )}
+
+                              {session.notes && <p className="session-notes">{session.notes}</p>}
+
+                              <div className="session-details-footer">
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost-danger btn-sm"
+                                  aria-label="Poista treeni"
+                                  onClick={() => deleteSession(session.id)}
+                                >
+                                  <Trash2 size={14} />
+                                  Poista
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </article>
+                      );
+                    })}
+                </section>
+              );
+            })}
 
             {remainingCount > 0 && (
               <div style={{ display: 'flex', justifyContent: 'center' }}>
