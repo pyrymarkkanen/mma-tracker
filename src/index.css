@@ -604,6 +604,61 @@ button {
   color: var(--text-primary);
 }
 
+.topic-chart-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.chart-toggle-group {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(0, 0, 0, 0.42);
+  border-radius: var(--radius-full);
+  padding: 3px;
+  gap: 2px;
+}
+
+.chart-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 6px 11px;
+  border-radius: var(--radius-full);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.chart-toggle-btn:hover {
+  color: var(--text-primary);
+}
+
+.chart-toggle-btn.active {
+  background: var(--bg-hover);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.chart-toggle-btn.active svg {
+  color: var(--accent);
+}
+
+.chart-caption {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
+  line-height: 1.45;
+}
+
 .pill-group {
   display: flex;
   flex-wrap: wrap;
@@ -1671,6 +1726,16 @@ button {
     flex: 1;
     padding: 8px 6px;
     font-size: 12px;
+  }
+
+  .topic-chart-toolbar {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .chart-toggle-btn {
+    min-height: 34px;
+    padding: 6px 10px;
   }
 
   .toast {

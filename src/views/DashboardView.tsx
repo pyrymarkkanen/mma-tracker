@@ -3,11 +3,14 @@ import {
   Activity,
   AlertTriangle,
   ArrowRight,
+  BarChart3,
   Check,
   Clock,
   Flame,
   Gauge,
+  Hash,
   PlusCircle,
+  Radar as RadarIcon,
   SlidersHorizontal,
   Sparkles,
   Target,
@@ -138,7 +141,6 @@ function formatDurationHours(minutes: number): string {
 
 function loadDashboardState(): {
   range: TimeRange;
-  topicFilterMode: 'all' | 'mma';
   topicChartMode: 'radar' | 'bar';
   topicMetric: 'sessions' | 'minutes';
 } {
@@ -149,7 +151,6 @@ function loadDashboardState(): {
     if (!raw) {
       return {
         range: '30d',
-        topicFilterMode: 'all',
         topicChartMode: defaultChartMode,
         topicMetric: 'sessions',
       };
@@ -162,17 +163,15 @@ function loadDashboardState(): {
       parsed.range === 'all'
         ? parsed.range
         : '30d';
-    const topicFilterMode = parsed.topicFilterMode === 'mma' ? 'mma' : 'all';
     const topicChartMode =
       parsed.topicChartMode === 'bar' || parsed.topicChartMode === 'radar'
         ? parsed.topicChartMode
         : defaultChartMode;
     const topicMetric = parsed.topicMetric === 'minutes' ? 'minutes' : 'sessions';
-    return { range, topicFilterMode, topicChartMode, topicMetric };
+    return { range, topicChartMode, topicMetric };
   } catch {
     return {
       range: '30d',
-      topicFilterMode: 'all',
       topicChartMode: defaultChartMode,
       topicMetric: 'sessions',
     };
@@ -213,9 +212,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const { data, loadDemoData, showToast } = useTraining();
   const initialState = useMemo(() => loadDashboardState(), []);
   const [range, setRange] = useState<TimeRange>(initialState.range);
-  const [topicFilterMode, setTopicFilterMode] = useState<'all' | 'mma'>(
-    initialState.topicFilterMode
-  );
   const [topicChartMode, setTopicChartMode] = useState<'radar' | 'bar'>(
     initialState.topicChartMode
   );
@@ -234,12 +230,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     try {
       window.sessionStorage.setItem(
         DASHBOARD_STATE_KEY,
-        JSON.stringify({ range, topicFilterMode, topicChartMode, topicMetric })
+        JSON.stringify({ range, topicChartMode, topicMetric })
       );
     } catch {
       // Ignore storage errors
     }
-  }, [range, topicFilterMode, topicChartMode, topicMetric]);
+  }, [range, topicChartMode, topicMetric]);
 
   const filteredSessions = useMemo(
     () => filterSessionsByRange(data.sessions, range),
@@ -265,17 +261,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const weekProgress = useMemo(() => getCurrentWeekProgress(data.sessions), [data.sessions]);
   const acwr = useMemo(() => calculateAcwr(data.sessions), [data.sessions]);
 
-  const visibleTopics = useMemo(
-    () =>
-      topicFilterMode === 'mma'
-        ? data.topics.filter((t) => t.category === 'mma')
-        : data.topics,
-    [data.topics, topicFilterMode]
-  );
-
   const topicDist = useMemo(
-    () => getTopicDistribution(filteredSessions, visibleTopics),
-    [filteredSessions, visibleTopics]
+    () => getTopicDistribution(filteredSessions, data.topics),
+    [filteredSessions, data.topics]
   );
 
   const techStats = useMemo(
@@ -382,7 +370,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const acwrMeta = ACWR_STATUS_META[acwr.status];
   const topicMetricKey = topicMetric === 'minutes' ? 'minutes' : 'sessionCount';
-  const topicMetricLabel = topicMetric === 'minutes' ? 'Minuutit' : 'Treenikerrat';
+  const topicMetricLabel = topicMetric === 'minutes' ? 'Aika' : 'Treenikerrat';
 
   return (
     <div>
@@ -558,64 +546,54 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <Target size={18} color="var(--accent)" />
                     Osa-alueet
                   </h2>
+                  <p className="card-subtitle">
+                    {topicMetric === 'minutes'
+                      ? 'Harjoitusaika osa-alueittain (min)'
+                      : 'Harjoittelukerrat osa-alueittain (kpl)'}
+                  </p>
                 </div>
 
-                <div className="inline-row" style={{ gap: 6 }}>
-                  <div className="segmented-control" role="group" aria-label="Aihealueiden suodatus">
-                    <button
-                      type="button"
-                      aria-pressed={topicFilterMode === 'all'}
-                      className={`segmented-btn ${topicFilterMode === 'all' ? 'active' : ''}`}
-                      onClick={() => setTopicFilterMode('all')}
-                    >
-                      Kaikki
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={topicFilterMode === 'mma'}
-                      className={`segmented-btn ${topicFilterMode === 'mma' ? 'active' : ''}`}
-                      onClick={() => setTopicFilterMode('mma')}
-                    >
-                      Kamppailu
-                    </button>
-                  </div>
-
-                  <div className="segmented-control" role="group" aria-label="Mittari">
+                <div className="topic-chart-toolbar">
+                  <div className="chart-toggle-group" role="group" aria-label="Mittari">
                     <button
                       type="button"
                       aria-pressed={topicMetric === 'sessions'}
-                      className={`segmented-btn ${topicMetric === 'sessions' ? 'active' : ''}`}
+                      className={`chart-toggle-btn ${topicMetric === 'sessions' ? 'active' : ''}`}
                       onClick={() => setTopicMetric('sessions')}
                     >
-                      Kerrat
+                      <Hash size={13} />
+                      <span>Kerrat</span>
                     </button>
                     <button
                       type="button"
                       aria-pressed={topicMetric === 'minutes'}
-                      className={`segmented-btn ${topicMetric === 'minutes' ? 'active' : ''}`}
+                      className={`chart-toggle-btn ${topicMetric === 'minutes' ? 'active' : ''}`}
                       onClick={() => setTopicMetric('minutes')}
                     >
-                      Min
+                      <Clock size={13} />
+                      <span>Aika</span>
                     </button>
                   </div>
 
                   {topicDist.length >= 3 && (
-                    <div className="segmented-control" role="group" aria-label="Kaaviotyyppi">
+                    <div className="chart-toggle-group" role="group" aria-label="Kaaviotyyppi">
                       <button
                         type="button"
                         aria-pressed={topicChartMode === 'radar'}
-                        className={`segmented-btn ${topicChartMode === 'radar' ? 'active' : ''}`}
+                        className={`chart-toggle-btn ${topicChartMode === 'radar' ? 'active' : ''}`}
                         onClick={() => setTopicChartMode('radar')}
                       >
-                        Tutka
+                        <RadarIcon size={13} />
+                        <span>Tutka</span>
                       </button>
                       <button
                         type="button"
                         aria-pressed={topicChartMode === 'bar'}
-                        className={`segmented-btn ${topicChartMode === 'bar' ? 'active' : ''}`}
+                        className={`chart-toggle-btn ${topicChartMode === 'bar' ? 'active' : ''}`}
                         onClick={() => setTopicChartMode('bar')}
                       >
-                        Palkki
+                        <BarChart3 size={13} />
+                        <span>Palkki</span>
                       </button>
                     </div>
                   )}
@@ -623,101 +601,104 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
 
               {hasTopicData ? (
-                <div className="chart-container">
-                  <ResponsiveContainer width="100%" height="100%">
-                    {useBarForTopics ? (
-                      <BarChart
-                        data={topicDist}
-                        layout="vertical"
-                        margin={{ top: 4, right: 20, left: 6, bottom: 4 }}
-                      >
-                        <CartesianGrid
-                          strokeDasharray="3 3"
-                          stroke="rgba(148, 163, 184, 0.12)"
-                          horizontal={false}
-                        />
-                        <XAxis
-                          type="number"
-                          allowDecimals={false}
-                          tick={{ fill: '#94a3b8', fontSize: 12 }}
-                        />
-                        <YAxis
-                          type="category"
-                          dataKey="name"
-                          width={116}
-                          tick={{ fill: '#e2e8f0', fontSize: 12 }}
-                        />
-                        <Tooltip
-                          contentStyle={{
-                            backgroundColor: '#1b1d22',
-                            border: 'none',
-                            boxShadow: '0 8px 24px rgba(0,0,0,0.65)',
-                            borderRadius: 10,
-                            color: '#f8fafc',
-                          }}
-                          itemStyle={{ color: '#f8fafc' }}
-                          labelStyle={{ color: '#d4d4d8', fontWeight: 600 }}
-                          formatter={(value) => [
-                            topicMetric === 'minutes' ? `${value} min` : `${value} kertaa`,
-                            topicMetricLabel,
-                          ]}
-                        />
-                        <Bar dataKey={topicMetricKey} radius={[0, 6, 6, 0]}>
-                          {topicDist.map((entry) => (
-                            <Cell key={entry.topicId} fill={entry.color} />
-                          ))}
-                        </Bar>
-                      </BarChart>
-                    ) : (
-                      <RadarChart
-                        data={topicDist}
-                        outerRadius="54%"
-                        margin={{ top: 8, right: 28, bottom: 8, left: 28 }}
-                      >
-                        <PolarGrid stroke="rgba(161, 161, 170, 0.18)" />
-                        <PolarAngleAxis
-                          dataKey="name"
-                          tick={{ fill: '#d4d4d8', fontSize: 10.5 }}
-                        />
-                        <Radar
-                          name={topicMetricLabel}
-                          dataKey={topicMetricKey}
-                          stroke="#f43f5e"
-                          fill="#f43f5e"
-                          fillOpacity={0.35}
-                          strokeWidth={2}
-                        />
-                        <Tooltip
-                          contentStyle={{
-                            backgroundColor: '#1b1d22',
-                            border: 'none',
-                            boxShadow: '0 8px 24px rgba(0,0,0,0.65)',
-                            borderRadius: 10,
-                            color: '#f8fafc',
-                          }}
-                          itemStyle={{ color: '#f8fafc' }}
-                          labelStyle={{ color: '#d4d4d8', fontWeight: 600 }}
-                          formatter={(value) => [
-                            topicMetric === 'minutes' ? `${value} min` : `${value} kertaa`,
-                            topicMetricLabel,
-                          ]}
-                        />
-                      </RadarChart>
-                    )}
-                  </ResponsiveContainer>
-                </div>
+                <>
+                  <div className="chart-container">
+                    <ResponsiveContainer width="100%" height="100%">
+                      {useBarForTopics ? (
+                        <BarChart
+                          data={topicDist}
+                          layout="vertical"
+                          margin={{ top: 4, right: 20, left: 6, bottom: 4 }}
+                        >
+                          <CartesianGrid
+                            strokeDasharray="3 3"
+                            stroke="rgba(148, 163, 184, 0.12)"
+                            horizontal={false}
+                          />
+                          <XAxis
+                            type="number"
+                            allowDecimals={false}
+                            tick={{ fill: '#94a3b8', fontSize: 12 }}
+                            tickFormatter={(v) => (topicMetric === 'minutes' ? `${v} min` : `${v}`)}
+                          />
+                          <YAxis
+                            type="category"
+                            dataKey="name"
+                            width={116}
+                            tick={{ fill: '#e2e8f0', fontSize: 12 }}
+                          />
+                          <Tooltip
+                            contentStyle={{
+                              backgroundColor: '#1b1d22',
+                              border: 'none',
+                              boxShadow: '0 8px 24px rgba(0,0,0,0.65)',
+                              borderRadius: 10,
+                              color: '#f8fafc',
+                            }}
+                            itemStyle={{ color: '#f8fafc' }}
+                            labelStyle={{ color: '#d4d4d8', fontWeight: 600 }}
+                            formatter={(value) => [
+                              topicMetric === 'minutes' ? `${value} min` : `${value} kertaa`,
+                              topicMetricLabel,
+                            ]}
+                          />
+                          <Bar dataKey={topicMetricKey} radius={[0, 6, 6, 0]}>
+                            {topicDist.map((entry) => (
+                              <Cell key={entry.topicId} fill={entry.color} />
+                            ))}
+                          </Bar>
+                        </BarChart>
+                      ) : (
+                        <RadarChart
+                          data={topicDist}
+                          outerRadius="54%"
+                          margin={{ top: 8, right: 28, bottom: 8, left: 28 }}
+                        >
+                          <PolarGrid stroke="rgba(161, 161, 170, 0.18)" />
+                          <PolarAngleAxis
+                            dataKey="name"
+                            tick={{ fill: '#d4d4d8', fontSize: 10.5 }}
+                          />
+                          <Radar
+                            name={topicMetricLabel}
+                            dataKey={topicMetricKey}
+                            stroke="#f43f5e"
+                            fill="#f43f5e"
+                            fillOpacity={0.35}
+                            strokeWidth={2}
+                          />
+                          <Tooltip
+                            contentStyle={{
+                              backgroundColor: '#1b1d22',
+                              border: 'none',
+                              boxShadow: '0 8px 24px rgba(0,0,0,0.65)',
+                              borderRadius: 10,
+                              color: '#f8fafc',
+                            }}
+                            itemStyle={{ color: '#f8fafc' }}
+                            labelStyle={{ color: '#d4d4d8', fontWeight: 600 }}
+                            formatter={(value) => [
+                              topicMetric === 'minutes' ? `${value} min` : `${value} kertaa`,
+                              topicMetricLabel,
+                            ]}
+                          />
+                        </RadarChart>
+                      )}
+                    </ResponsiveContainer>
+                  </div>
+                  <p className="chart-caption">
+                    {!useBarForTopics
+                      ? topicMetric === 'minutes'
+                        ? 'Säde kuvaa harjoitusaikaa minuutteina — paina tai osoita osa-aluetta nähdäksesi tarkan ajan.'
+                        : 'Säde kuvaa treenikertojen määrää (kpl) — paina tai osoita osa-aluetta nähdäksesi tarkan määrän.'
+                      : topicMetric === 'minutes'
+                        ? 'Palkin pituus kuvaa harjoitusaikaa minuutteina (min) valitulla aikavälillä.'
+                        : 'Palkin pituus kuvaa treenikertojen määrää (kpl) valitulla aikavälillä.'}
+                  </p>
+                </>
               ) : (
                 <div className="empty-state">
-                  <p style={{ margin: '0 0 10px' }}>Ei vielä aihealuedataa valitulla aikavälillä.</p>
-                  {topicFilterMode === 'mma' && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => setTopicFilterMode('all')}
-                    >
-                      Näytä kaikki aihealueet
-                    </button>
-                  )}
+                  <p style={{ margin: 0 }}>Ei vielä aihealuedataa valitulla aikavälillä.</p>
                 </div>
               )}
             </div>
