@@ -100,11 +100,13 @@ describe('MatLog App integration', () => {
       { timeout: 5000 }
     );
 
-    // Navigate to Historia and delete the session, then Undo
+    // Navigate to Historia, expand the collapsed session card, and delete the session, then Undo
     fireEvent.click(screen.getAllByRole('button', { name: /Historia/i })[0]);
-    expect(
-      await screen.findByText('Hyvä jab-harjoitus', {}, { timeout: 5000 })
-    ).toBeInTheDocument();
+    const expandBtn = await screen.findByRole('button', { name: /näytä tiedot/i }, { timeout: 5000 });
+    expect(screen.queryByText('Hyvä jab-harjoitus')).not.toBeInTheDocument();
+
+    fireEvent.click(expandBtn);
+    expect(screen.getByText('Hyvä jab-harjoitus')).toBeInTheDocument();
 
     const deleteBtn = screen.getByRole('button', { name: 'Poista treeni' });
     fireEvent.click(deleteBtn);

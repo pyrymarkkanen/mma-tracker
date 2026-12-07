@@ -11,7 +11,7 @@ entity: src/App.tsx
 
 # NavigationShell (Sovelluskuori, navigaatio & tyylit)
 
-Sovelluksen pääkehys (**Reflexion**): provider-hierarkia (`App.tsx`), suomenkielinen `ViewErrorBoundary`, lazy-ladatut näkymät (`React.lazy` + `Suspense`), URL-hash-reititys (`#dashboard`..`#history`), responsiivinen desktop-sivupalkki (`ReflexionLogo` + `REFLEXION` ilman alaotsikkoa, korostettu `Kirjaa treeni` -CTA) + keskitetty mobiilin alapalkki (`[Tilastot] [Tekniikat] [+ Kirjaa] [Ajastin] [Historia]`) ja mobiiliheader pelkällä `ReflexionLogo`-kuvakkeella + synkronointitilapillerillä (`Layout.tsx`), kirjautumismodaali (`AuthModal.tsx`), vahvistusdialogi (`ConfirmDialog.tsx`) sekä reunaton täysmusta OLED-teema (`#000000` / `#121316` / `#1b1d22`), WCAG AA -kontrastit ja `:focus-visible`-säännöt (`index.css`).
+Sovelluksen pääkehys (**Reflexion**): provider-hierarkia (`App.tsx`), suomenkielinen `ViewErrorBoundary`, lazy-ladatut näkymät (`React.lazy` + `Suspense`), URL-hash-reititys (`#dashboard`..`#settings`), responsiivinen desktop-sivupalkki (`ReflexionLogo` + `REFLEXION` ilman alaotsikkoa, korostettu `Kirjaa treeni` -CTA, sis. `Asetukset`-näkymä) + keskitetty mobiilin alapalkki (`[Tilastot] [Tekniikat] [+ Kirjaa] [Ajastin] [Historia]`) ja mobiiliheader (`ReflexionLogo`, synkronointitilapilleri sekä oikean yläkulman `Asetukset`-rataskuvake) (`Layout.tsx`), kirjautumismodaali (`AuthModal.tsx`), vahvistusdialogi (`ConfirmDialog.tsx`) sekä reunaton täysmusta OLED-teema (`#000000` / `#121316` / `#1b1d22`), WCAG AA -kontrastit ja `:focus-visible`-säännöt (`index.css`).
 
 ## Why this shape
 
@@ -19,9 +19,9 @@ Sovellus käyttää kevyttä URL-hash-synkronoitua välilehtireititystä (`activ
 
 ## Shape
 
-- `NavTab = 'dashboard' | 'log' | 'techniques' | 'timer' | 'history'`
+- `NavTab = 'dashboard' | 'log' | 'techniques' | 'timer' | 'history' | 'settings'`
 - Provider-järjestys: `AuthProvider` → `TrainingProvider` → `AppContent`
-- `AppContent`-tila: `activeTab`, `returnTab`, `editingSession`, `preselect`, `authModalOpen`, `historySubTab`
+- `AppContent`-tila: `activeTab`, `returnTab`, `editingSession`, `preselect`, `authModalOpen`
 - Toast-ilmoitukset renderöidään `Layout.tsx`:ssä `z-index: 90` -tasolla (mobiilissa yläreunassa headerin alla, hover/focus-tauotus, `X`-sulkunappi ja aikapalkki 7 s Kumoa-toasteille; `role="alert"` virheille)
 
 Citations: `src/App.tsx:12-74`, `src/components/Layout.tsx:20-34`, `src/components/Layout.tsx:45-87`, `src/components/AuthModal.tsx:13-38`, `src/index.css:1-28`

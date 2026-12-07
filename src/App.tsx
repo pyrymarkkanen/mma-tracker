@@ -10,11 +10,12 @@ const QuickLogView = lazy(() => import('./views/QuickLogView'));
 const TechniquesView = lazy(() => import('./views/TechniquesView'));
 const TimerView = lazy(() => import('./views/TimerView'));
 const HistoryView = lazy(() => import('./views/HistoryView'));
+const SettingsView = lazy(() => import('./views/SettingsView'));
 const AuthModal = lazy(() =>
   import('./components/AuthModal').then((m) => ({ default: m.AuthModal }))
 );
 
-const VALID_TABS = new Set<NavTab>(['dashboard', 'log', 'techniques', 'timer', 'history']);
+const VALID_TABS = new Set<NavTab>(['dashboard', 'log', 'techniques', 'timer', 'history', 'settings']);
 
 const TAB_TITLES: Record<NavTab, string> = {
   dashboard: 'Statistiikat — Reflexion',
@@ -22,6 +23,7 @@ const TAB_TITLES: Record<NavTab, string> = {
   techniques: 'Tekniikkakirjasto — Reflexion',
   timer: 'Eräajastin — Reflexion',
   history: 'Treenihistoria — Reflexion',
+  settings: 'Asetukset — Reflexion',
 };
 
 interface ErrorBoundaryState {
@@ -71,7 +73,6 @@ const AppContent: React.FC = () => {
   const [editingSession, setEditingSession] = useState<TrainingSession | null>(null);
   const [preselect, setPreselect] = useState<QuickLogPreselect | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [historySubTab, setHistorySubTab] = useState<'log' | 'sync'>('log');
 
   useEffect(() => {
     const handleHashChange = () => {
@@ -130,17 +131,13 @@ const AppContent: React.FC = () => {
       setEditingSession(null);
       setPreselect(null);
     }
-    if (tab === 'history') {
-      setHistorySubTab('log');
-    }
     navigateToTab(tab);
   };
 
-  const handleOpenSyncSettings = () => {
+  const handleOpenSettings = () => {
     setEditingSession(null);
     setPreselect(null);
-    setHistorySubTab('sync');
-    navigateToTab('history');
+    navigateToTab('settings');
   };
 
   const handleQuickLogDone = () => {
@@ -159,7 +156,7 @@ const AppContent: React.FC = () => {
         activeTab={activeTab}
         onTabChange={handleTabChange}
         onOpenAuth={openAuthModal}
-        onOpenSyncSettings={handleOpenSyncSettings}
+        onOpenSyncSettings={handleOpenSettings}
       >
         <ViewErrorBoundary>
           <Suspense fallback={<div className="card empty-state">Ladataan näkymää…</div>}>
@@ -184,12 +181,12 @@ const AppContent: React.FC = () => {
             )}
             {activeTab === 'history' && (
               <HistoryView
-                initialSubTab={historySubTab}
                 onEditSession={handleEditSession}
                 onQuickLog={handleOpenQuickLog}
-                onOpenAuth={openAuthModal}
+                onOpenSettings={handleOpenSettings}
               />
             )}
+            {activeTab === 'settings' && <SettingsView onOpenAuth={openAuthModal} />}
           </Suspense>
         </ViewErrorBoundary>
       </Layout>

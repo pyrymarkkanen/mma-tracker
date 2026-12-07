@@ -5,13 +5,13 @@ universe: live
 status: verified
 verified_at: 2026-12-06
 verified_ref: main@0512a55
-description: Viisi päänäkymää (Dashboard, QuickLog, Techniques, Timer, History), ActivityHeatmap ja TechniqueDetailModal
+description: Kuusi näkymää (Dashboard, QuickLog, Techniques, Timer, History, Settings), ActivityHeatmap ja TechniqueDetailModal
 entity: src/views/DashboardView.tsx
 ---
 
 # Views (Näkymät & visualisoinnit)
 
-Sovelluksen viisi päänäkymää (`DashboardView`, `QuickLogView`, `TechniquesView`, `TimerView`, `HistoryView`) sekä modaali- ja visualisointikomponentit (`ActivityHeatmap`, `TechniqueDetailModal`, `ConfirmDialog`).
+Sovelluksen kuusi näkymää (`DashboardView`, `QuickLogView`, `TechniquesView`, `TimerView`, `HistoryView`, `SettingsView`) sekä modaali- ja visualisointikomponentit (`ActivityHeatmap`, `TechniqueDetailModal`, `ConfirmDialog`).
 
 ## Why this shape
 
@@ -23,7 +23,8 @@ Näkymät lukevat kaiken datan `useTraining()`- ja `useAuth()`-hookeista eivätk
 - `QuickLogView.tsx` (`log`): treenipohjat Kumoa-poistolla + "Kopioi edellinen", luonnossuojattu `sessionStorage`-tallennus ja "Luonnos palautettu" -palkki, `Tänään`/`Eilen`-pikapillit, 1–10 RPE-kosketusnapit, sparrierät, inline-validointi, `positionTag`-hakuinen tekniikkavalitsin ilman sisäkkäistä scroll-laatikkoa ja alareunan sticky-kuormitus- ja tallennuspalkki
 - `TechniquesView.tsx` (`techniques`): aihealueiden hallinta 10 värillä ja siirrollisella poistolla, kategorian värillä sävytetyt tekniikkakortit ylänurkan harjoituskertamittarilla sekä klikattavalla 4-tasoisella taitotasopillerillä (`Aloittelija`–`Erinomainen`) ja muistiinpanoesikatselulla, `Ruostumassa`- ja taitotasosuodattimet, sekä kolmivälilehtinen `TechniqueDetailModal` (`Tiedot` / klikattava `Gameplan` käänteisine linkkeineen / `Historia`, `isDirty`-suoja ja sticky-tallennuspalkki)
 - `TimerView.tsx` (`timer`): offline-eräajastin `Date.now()`-pääteajalla ja `visibilitychange`-synkronoinnilla, iOS-äänialustus (`unlockAudio`) + kellotesti + 10 s puuklapperi (`playWarningClap`), eräpallot, kokonaisaika, Wake Lock -status, vahvistussuojat ajon aikana sekä esiasetukseen sidottu laji-/tyyppisilta kirjaukseen
-- `HistoryView.tsx` (`history`): jaettu `.segmented-control`-alavälilehtiin **`Treeniloki`** (`sessionStorage`-pysyvät suodattimet + pikapillit, kokonaisilla viikoilla sivutettu historia, `Toista`-pikapainike ja Kumoa-poisto) ja **`Synkronointi & Data`** (pilvisynkronointi `handleSignOut`-suojalla, JSON/CSV-varmuuskopiointi diff-esikatselulla ja kaavainjektiosuojalla sekä erillinen **Vaaravyöhyke** `ConfirmDialog`-vahvistuksilla)
+- `HistoryView.tsx` (`history`): treeniloki (`sessionStorage`-pysyvät suodattimet + `SESSION_TYPE_COLORS`-sävytetyt treenityyppipillerit, pelkistetty `Viikko X` / `n treeniä` -viikkojakopalkki, tiivistetyt ja klikkauksella avattavat treenikortit `Kopioi`/`Muokkaa`-toiminnoilla sekä kategoria-/treenityyppisävytetyillä pillereillä, ja Kumoa-poisto)
+- `SettingsView.tsx` (`settings`): oma asetussivu yläkulman rataskuvakkeen ja sivupalkin takana — **Pilvisynkronointi** (`handleSignOut`-suojalla), **Varmuuskopiointi & vienti** (JSON/CSV diff-esikatselulla ja kaavainjektiosuojalla) sekä erillinen **Vaaravyöhyke** `ConfirmDialog`-vahvistuksilla
 
 Citations: `src/views/DashboardView.tsx:63-118`, `src/views/QuickLogView.tsx:23-63`, `src/views/TechniquesView.tsx:25-85`, `src/views/HistoryView.tsx:50-131`, `src/components/ActivityHeatmap.tsx:22-36`
 
@@ -47,5 +48,5 @@ Citations: `src/views/DashboardView.tsx:63-118`, `src/views/QuickLogView.tsx:23-
 
 ## See
 
-- Views: [DashboardView.tsx](../../../src/views/DashboardView.tsx), [QuickLogView.tsx](../../../src/views/QuickLogView.tsx), [TechniquesView.tsx](../../../src/views/TechniquesView.tsx), [TimerView.tsx](../../../src/views/TimerView.tsx), [HistoryView.tsx](../../../src/views/HistoryView.tsx)
+- Views: [DashboardView.tsx](../../../src/views/DashboardView.tsx), [QuickLogView.tsx](../../../src/views/QuickLogView.tsx), [TechniquesView.tsx](../../../src/views/TechniquesView.tsx), [TimerView.tsx](../../../src/views/TimerView.tsx), [HistoryView.tsx](../../../src/views/HistoryView.tsx), [SettingsView.tsx](../../../src/views/SettingsView.tsx)
 - Components: [ActivityHeatmap.tsx](../../../src/components/ActivityHeatmap.tsx), [TechniqueDetailModal.tsx](../../../src/components/TechniqueDetailModal.tsx)

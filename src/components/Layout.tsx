@@ -13,6 +13,7 @@ import {
   LucideIcon,
   PlusCircle,
   RefreshCw,
+  Settings,
   Timer,
   X,
 } from 'lucide-react';
@@ -20,7 +21,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTraining } from '../context/TrainingContext';
 import { ReflexionLogo } from './ReflexionLogo';
 
-export type NavTab = 'dashboard' | 'log' | 'techniques' | 'timer' | 'history';
+export type NavTab = 'dashboard' | 'log' | 'techniques' | 'timer' | 'history' | 'settings';
 
 interface LayoutProps {
   activeTab: NavTab;
@@ -35,6 +36,7 @@ const SIDEBAR_NAV_ITEMS: { id: NavTab; label: string; icon: LucideIcon }[] = [
   { id: 'techniques', label: 'Tekniikat', icon: BookOpen },
   { id: 'timer', label: 'Ajastin', icon: Timer },
   { id: 'history', label: 'Historia', icon: CalendarDays },
+  { id: 'settings', label: 'Asetukset', icon: Settings },
 ];
 
 const MOBILE_NAV_ITEMS: { id: NavTab; label: string; icon: LucideIcon }[] = [
@@ -291,7 +293,7 @@ export const Layout: React.FC<LayoutProps> = ({
             <button
               type="button"
               className={`mobile-sync-pill ${syncBadge.pillClass}`}
-              onClick={() => (onOpenSyncSettings ? onOpenSyncSettings() : onTabChange('history'))}
+              onClick={() => (onOpenSyncSettings ? onOpenSyncSettings() : onTabChange('settings'))}
               title={syncBadge.label}
               aria-label={`Pilvisynkronointi: ${syncBadge.label}`}
             >
@@ -312,6 +314,16 @@ export const Layout: React.FC<LayoutProps> = ({
               </button>
             )
           )}
+          <button
+            type="button"
+            className={`mobile-icon-btn ${activeTab === 'settings' ? 'active' : ''}`}
+            onClick={() => onTabChange('settings')}
+            aria-current={activeTab === 'settings' ? 'page' : undefined}
+            aria-label="Asetukset"
+            title="Asetukset"
+          >
+            <Settings size={18} />
+          </button>
         </div>
       </header>
 

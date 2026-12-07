@@ -2,4 +2,4 @@
 # Ui
 
 - [NavigationShell (Sovelluskuori, navigaatio & tyylit)](navigation-shell.md) - Sovelluskuori (App, Layout, AuthModal), välilehtinavigaatio, toastit ja tyylit (verified)
-- [Views (Näkymät & visualisoinnit)](views.md) - Viisi päänäkymää (Dashboard, QuickLog, Techniques, Timer, History), ActivityHeatmap ja TechniqueDetailModal (verified)
+- [Views (Näkymät & visualisoinnit)](views.md) - Kuusi näkymää (Dashboard, QuickLog, Techniques, Timer, History, Settings), ActivityHeatmap ja TechniqueDetailModal (verified)
