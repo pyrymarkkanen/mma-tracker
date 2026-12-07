@@ -634,6 +634,10 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
               className="card tech-card"
               style={{ '--tech-cat-color': topic?.color ?? '#71717a' } as React.CSSProperties}
               aria-label={topic ? `${technique.name}, ${topic.name}` : technique.name}
+              onClick={(e) => {
+                if ((e.target as HTMLElement).closest('button, a')) return;
+                setDetailTechId(technique.id);
+              }}
             >
               <div
                 style={{
@@ -643,16 +647,13 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
                   gap: 8,
                 }}
               >
-                <div
-                  style={{
-                    fontWeight: 700,
-                    fontSize: 16,
-                    fontFamily: 'var(--font-display)',
-                    minWidth: 0,
-                  }}
+                <button
+                  type="button"
+                  className="tech-card-title-btn"
+                  onClick={() => setDetailTechId(technique.id)}
                 >
                   {technique.name}
-                </div>
+                </button>
 
                 <div className="tech-card-corner">
                   <span
@@ -728,27 +729,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
                 )}
               </div>
 
-              <button
-                type="button"
-                className="tech-notes-preview"
-                onClick={() => setDetailTechId(technique.id)}
-              >
-                {technique.notes.trim() ? (
-                  technique.notes
-                ) : (
-                  <span style={{ color: 'var(--text-muted)' }}>Lisää muistiinpano...</span>
-                )}
-              </button>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => setDetailTechId(technique.id)}
-                >
-                  <Edit3 size={14} />
-                  Tiedot &amp; Gameplan
-                </button>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 'auto' }}>
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"

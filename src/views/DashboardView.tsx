@@ -768,7 +768,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             <span style={{ fontWeight: 600, fontSize: 13 }}>
                               {item.technique.name}
                             </span>
-                            <span className="badge" style={{ fontSize: 10, padding: '2px 7px' }}>
+                            <span
+                              className={`badge proficiency-${item.technique.proficiency}`}
+                              style={{ fontSize: 10, padding: '2px 7px' }}
+                            >
                               {PROFICIENCY_LABELS[item.technique.proficiency]}
                             </span>
                           </div>
@@ -1198,7 +1201,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           {item.topic.name}
                         </span>
                       )}
-                      <span className="badge">
+                      <span className={`badge proficiency-${item.technique.proficiency}`}>
                         {PROFICIENCY_LABELS[item.technique.proficiency]}
                       </span>
                     </div>

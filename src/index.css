@@ -2012,7 +2012,29 @@ button {
     color-mix(in srgb, var(--tech-cat-color) 24%, #101114) 0%,
     color-mix(in srgb, var(--tech-cat-color) 11%, #101114) 100%
   );
+  cursor: pointer;
   transition: background 0.15s ease;
+}
+
+.tech-card:hover {
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--tech-cat-color) 31%, #101114) 0%,
+    color-mix(in srgb, var(--tech-cat-color) 16%, #101114) 100%
+  );
+}
+
+.tech-card-title-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--text-primary);
+  font-weight: 700;
+  font-size: 16px;
+  font-family: var(--font-display);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
 }
 
 .tech-card-corner {
@@ -2035,38 +2057,6 @@ button {
   font-size: 13px;
   font-weight: 700;
   line-height: 1;
-}
-
-.tech-notes-preview {
-  width: 100%;
-  border: none;
-  background: var(--bg-elevated);
-  border-radius: var(--radius-sm);
-  padding: 9px 11px;
-  text-align: left;
-  font-size: 13px;
-  color: var(--text-secondary);
-  line-height: 1.45;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  transition: background-color 0.15s ease, color 0.15s ease;
-}
-
-.tech-notes-preview:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-.tech-card .tech-notes-preview {
-  background: rgba(0, 0, 0, 0.26);
-  color: rgba(255, 255, 255, 0.82);
-}
-
-.tech-card .tech-notes-preview:hover {
-  background: rgba(0, 0, 0, 0.38);
-  color: #ffffff;
 }
 
 .tech-card .badge {

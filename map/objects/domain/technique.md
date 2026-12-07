@@ -22,7 +22,7 @@ Tekniikalla on nelitasoinen taitotaso (`ProficiencyLevel`) ja vapaa muistiinpano
 - `id: string`, `name: string`, `topicId: string`, `proficiency: ProficiencyLevel`, `notes: string`, `createdAt: string`
 - Valinnaiset Gameplan-kentät: `videoUrl?: string` (vain `http(s)`), `positionTag?: string`, `relatedTechniqueIds?: string[]`
 - `ProficiencyLevel`: `'learning' | 'drilling' | 'sparring_ready' | 'go_to'`
-- Sanakirjat: `PROFICIENCY_LABELS` (`Aloittelija`, `Keskiverto`, `Toimiva`, `Erinomainen`), `PROFICIENCY_ORDER` (0..3)
+- Sanakirjat: `PROFICIENCY_LABELS` (`Aloittelija`, `Keskiverto`, `Edistynyt`, `Eliitti`), `PROFICIENCY_ORDER` (0..3)
 
 Citations: `src/types/training.ts:3`, `src/types/training.ts:16-23`, `src/types/training.ts:60-72`
 
