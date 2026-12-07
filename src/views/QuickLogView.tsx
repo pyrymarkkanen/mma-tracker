@@ -559,9 +559,6 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
           <h1 className="page-title">
             {editingSession ? 'Muokkaa treeniä' : 'Kirjaa treeni'}
           </h1>
-          <p className="page-subtitle">
-            Valitse tyypit, aihealueet ja harjoitellut tekniikat nopeasti
-          </p>
         </div>
         {editingSession ? (
           <button
@@ -823,7 +820,6 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
                 marginBottom: 12,
                 borderRadius: 'var(--radius-md)',
                 background: 'var(--bg-elevated)',
-                border: '1px solid var(--border-subtle)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 10,
@@ -1100,7 +1096,6 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
                 marginBottom: 12,
                 borderRadius: 'var(--radius-md)',
                 background: 'var(--bg-elevated)',
-                border: '1px solid var(--border-subtle)',
                 display: 'flex',
                 flexWrap: 'wrap',
                 gap: 8,

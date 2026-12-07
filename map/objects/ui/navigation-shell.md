@@ -11,7 +11,7 @@ entity: src/App.tsx
 
 # NavigationShell (Sovelluskuori, navigaatio & tyylit)
 
-Sovelluksen pääkehys: provider-hierarkia (`App.tsx`), suomenkielinen `ViewErrorBoundary`, lazy-ladatut näkymät (`React.lazy` + `Suspense`), URL-hash-reititys (`#dashboard`..`#history`), responsiivinen desktop-sivupalkki (+ korostettu `Kirjaa treeni` -CTA) + keskitetty mobiilin alapalkki (`[Tilastot] [Tekniikat] [+ Kirjaa] [Ajastin] [Historia]`) ja mobiilin synkronointitilapilleri (`Layout.tsx`), kirjautumismodaali (`AuthModal.tsx`), vahvistusdialogi (`ConfirmDialog.tsx`) sekä keskitetyt WCAG AA -kontrastit ja `:focus-visible`-säännöt (`index.css`).
+Sovelluksen pääkehys (**Reflexion**): provider-hierarkia (`App.tsx`), suomenkielinen `ViewErrorBoundary`, lazy-ladatut näkymät (`React.lazy` + `Suspense`), URL-hash-reititys (`#dashboard`..`#history`), responsiivinen desktop-sivupalkki (`ReflexionLogo` + `REFLEXION` ilman alaotsikkoa, korostettu `Kirjaa treeni` -CTA) + keskitetty mobiilin alapalkki (`[Tilastot] [Tekniikat] [+ Kirjaa] [Ajastin] [Historia]`) ja mobiiliheader pelkällä `ReflexionLogo`-kuvakkeella + synkronointitilapillerillä (`Layout.tsx`), kirjautumismodaali (`AuthModal.tsx`), vahvistusdialogi (`ConfirmDialog.tsx`) sekä reunaton täysmusta OLED-teema (`#000000` / `#121316` / `#1b1d22`), WCAG AA -kontrastit ja `:focus-visible`-säännöt (`index.css`).
 
 ## Why this shape
 
@@ -28,7 +28,7 @@ Citations: `src/App.tsx:12-74`, `src/components/Layout.tsx:20-34`, `src/componen
 
 ## Connected to
 
-- **owns:** [views](views.md) (renderöi aktiivisen näkymän), `AuthModal`, `ConfirmDialog`
+- **owns:** [views](views.md) (renderöi aktiivisen näkymän), `ReflexionLogo`, `AuthModal`, `ConfirmDialog`
 - **owned-by:** `src/main.tsx` (`#root`)
 - **joins:** [auth-session](../sync/auth-session.md), [sync-meta](../sync/sync-meta.md) (näyttää synkronointitilan badgen sivupalkissa ja mobiiliheaderissa)
 - **looks-like-but-is-not:** URL-reititin — välilehden vaihto ei muuta selaimen URL-polkua.

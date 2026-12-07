@@ -103,12 +103,8 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
         <div>
           <h2 className="card-title">
             <Calendar size={18} color="var(--accent)" />
-            Aktiivisuus (16 viikkoa)
+            Aktiivisuus
           </h2>
-          <p className="card-subtitle">
-            Väri kuvaa päivittäistä kuormitusta (kesto &times; RPE) &bull; piste merkitsee 2+
-            treenin päivää &bull; klikkaa päivää
-          </p>
         </div>
       </div>
 
@@ -183,7 +179,7 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
                 : 'Ei kirjattuja treenejä'}
             </span>
           ) : (
-            <span>Vie hiiri tai klikkaa ruutua nähdäksesi päivän tiedot</span>
+            <span>Klikkaa päivää nähdäksesi tiedot</span>
           )}
         </div>
 

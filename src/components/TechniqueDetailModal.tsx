@@ -589,7 +589,6 @@ export const TechniqueDetailModal: React.FC<TechniqueDetailModalProps> = ({
                           padding: '10px 12px',
                           borderRadius: 'var(--radius-sm)',
                           background: 'var(--bg-elevated)',
-                          border: '1px solid var(--border-subtle)',
                           fontSize: 13,
                         }}
                       >

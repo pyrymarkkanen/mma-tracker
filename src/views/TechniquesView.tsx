@@ -17,6 +17,7 @@ import { TechniqueDetailModal } from '../components/TechniqueDetailModal';
 import { useTraining } from '../context/TrainingContext';
 import {
   PROFICIENCY_LABELS,
+  PROFICIENCY_ORDER,
   ProficiencyLevel,
   TOPIC_COLOR_PRESETS,
   Technique,
@@ -254,9 +255,6 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
       <div className="page-header">
         <div>
           <h1 className="page-title">Tekniikat &amp; Aihealueet</h1>
-          <p className="page-subtitle">
-            Seuraa taitotasoa, avainpointteja, Gameplan-ketjuja ja tekniikoiden tuoreutta
-          </p>
         </div>
 
         <div className="inline-row">
@@ -341,7 +339,6 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
                 padding: 12,
                 borderRadius: 'var(--radius-md)',
                 background: 'var(--bg-elevated)',
-                border: '1px solid var(--border-strong)',
               }}
             >
               <div className="inline-row">
@@ -610,10 +607,10 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
               key={topic.id}
               type="button"
               aria-pressed={topicFilter === topic.id}
-              className={`pill-btn ${topicFilter === topic.id ? 'active' : ''}`}
+              className={`pill-btn pill-btn-topic ${topicFilter === topic.id ? 'active' : ''}`}
+              style={{ '--pill-color': topic.color } as React.CSSProperties}
               onClick={() => setTopicFilter(topic.id)}
             >
-              <span className="color-dot" style={{ backgroundColor: topic.color }} />
               {topic.name} ({topicTechCounts.get(topic.id) ?? 0})
             </button>
           ))}
@@ -632,7 +629,12 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
           const { technique, topic } = stat;
           const relatedCount = technique.relatedTechniqueIds?.length ?? 0;
           return (
-            <article key={technique.id} className="card tech-card">
+            <article
+              key={technique.id}
+              className="card tech-card"
+              style={{ '--tech-cat-color': topic?.color ?? '#71717a' } as React.CSSProperties}
+              aria-label={topic ? `${technique.name}, ${topic.name}` : technique.name}
+            >
               <div
                 style={{
                   display: 'flex',
@@ -641,66 +643,37 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
                   gap: 8,
                 }}
               >
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: 16, fontFamily: 'var(--font-display)' }}>
-                    {technique.name}
-                  </div>
-                  <div className="inline-row" style={{ marginTop: 6 }}>
-                    {topic && (
-                      <span className="badge">
-                        <span className="color-dot" style={{ backgroundColor: topic.color }} />
-                        {topic.name}
-                      </span>
-                    )}
-                    {technique.positionTag && (
-                      <span className="badge badge-info">{technique.positionTag}</span>
-                    )}
-                    <span className="badge tabular-nums">
-                      {stat.totalCount === 1 ? '1 treeni' : `${stat.totalCount} treeniä`}
-                    </span>
-                    {stat.daysSinceLastPracticed !== null ? (
-                      <span className={`badge ${stat.isRusty ? 'badge-warn' : 'badge-success'}`}>
-                        {stat.daysSinceLastPracticed === 0
-                          ? 'Tänään'
-                          : `${stat.daysSinceLastPracticed} pv sitten`}
-                      </span>
-                    ) : (
-                      <span className="badge">Ei vielä kirjattu</span>
-                    )}
-                    {relatedCount > 0 && (
-                      <span className="badge" title="Linkitetyt jatkotekniikat">
-                        <Link2 size={11} />
-                        {relatedCount} jatkoa
-                      </span>
-                    )}
-                    {technique.videoUrl && (
-                      <a
-                        href={technique.videoUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="badge"
-                        style={{ textDecoration: 'none' }}
-                        title="Avaa opetusvideo"
-                      >
-                        <ExternalLink size={11} />
-                        Video
-                      </a>
-                    )}
-                  </div>
+                <div
+                  style={{
+                    fontWeight: 700,
+                    fontSize: 16,
+                    fontFamily: 'var(--font-display)',
+                    minWidth: 0,
+                  }}
+                >
+                  {technique.name}
                 </div>
 
-                <button
-                  type="button"
-                  aria-label={`Poista ${technique.name}`}
-                  className="btn btn-ghost-danger btn-sm"
-                  style={{ flexShrink: 0 }}
-                  onClick={() => handleRequestDeleteTech(technique)}
-                >
-                  <Trash2 size={15} />
-                </button>
+                <div className="tech-card-corner">
+                  <span
+                    className="tech-count-badge tabular-nums"
+                    title={stat.totalCount === 1 ? '1 treeni' : `${stat.totalCount} treeniä`}
+                    aria-label={stat.totalCount === 1 ? '1 treeni' : `${stat.totalCount} treeniä`}
+                  >
+                    {stat.totalCount}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Poista ${technique.name}`}
+                    className="btn btn-ghost-danger btn-sm"
+                    onClick={() => handleRequestDeleteTech(technique)}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <div className="inline-row" style={{ gap: 6 }}>
                 <button
                   type="button"
                   className={`proficiency-pill proficiency-${technique.proficiency}`}
@@ -712,8 +685,47 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
                     showToast(`${technique.name}: ${PROFICIENCY_LABELS[next]}`, 'info');
                   }}
                 >
-                  <span>Taso: {PROFICIENCY_LABELS[technique.proficiency]}</span>
+                  <span className="proficiency-bars" aria-hidden="true">
+                    {[0, 1, 2, 3].map((i) => (
+                      <span
+                        key={i}
+                        className={i <= PROFICIENCY_ORDER[technique.proficiency] ? 'filled' : ''}
+                      />
+                    ))}
+                  </span>
+                  <span>{PROFICIENCY_LABELS[technique.proficiency]}</span>
                 </button>
+                {technique.positionTag && (
+                  <span className="badge badge-info">{technique.positionTag}</span>
+                )}
+                {stat.daysSinceLastPracticed !== null ? (
+                  <span className={`badge ${stat.isRusty ? 'badge-warn' : 'badge-success'}`}>
+                    {stat.daysSinceLastPracticed === 0
+                      ? 'Tänään'
+                      : `${stat.daysSinceLastPracticed} pv sitten`}
+                  </span>
+                ) : (
+                  <span className="badge">Ei vielä</span>
+                )}
+                {relatedCount > 0 && (
+                  <span className="badge" title="Linkitetyt jatkotekniikat">
+                    <Link2 size={11} />
+                    {relatedCount} jatkoa
+                  </span>
+                )}
+                {technique.videoUrl && (
+                  <a
+                    href={technique.videoUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="badge"
+                    style={{ textDecoration: 'none' }}
+                    title="Avaa opetusvideo"
+                  >
+                    <ExternalLink size={11} />
+                    Video
+                  </a>
+                )}
               </div>
 
               <button
@@ -724,9 +736,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
                 {technique.notes.trim() ? (
                   technique.notes
                 ) : (
-                  <span style={{ color: 'var(--text-muted)' }}>
-                    Ei vielä avainpointteja — klikkaa lisätäksesi tai avataksesi Gameplanin
-                  </span>
+                  <span style={{ color: 'var(--text-muted)' }}>Lisää muistiinpano...</span>
                 )}
               </button>
 

@@ -69,11 +69,20 @@ const TIMER_PRESETS: TimerPreset[] = [
     suggestedTopicId: 'topic-ground',
   },
   {
-    id: 'hiit',
-    label: 'HIIT / Tabata (8 × 0:30)',
-    rounds: 8,
-    workSeconds: 30,
-    restSeconds: 15,
+    id: 'alactic',
+    label: 'Alactic (4 × 8s, 90s lepo)',
+    rounds: 4,
+    workSeconds: 8,
+    restSeconds: 90,
+    sessionTypes: ['conditioning'],
+    suggestedTopicId: 'topic-conditioning',
+  },
+  {
+    id: 'lactic',
+    label: 'Lactic (6 × 60s, 60s lepo)',
+    rounds: 6,
+    workSeconds: 60,
+    restSeconds: 60,
     sessionTypes: ['conditioning'],
     suggestedTopicId: 'topic-conditioning',
   },
@@ -378,7 +387,7 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
   };
 
   const updateWorkSeconds = (nextVal: number) => {
-    const clamped = Math.max(10, Math.min(900, Math.round(nextVal)));
+    const clamped = Math.max(5, Math.min(900, Math.round(nextVal)));
     setWorkSeconds(clamped);
     setWorkInput(String(clamped));
     setActivePresetId('custom');
@@ -406,8 +415,9 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
     const roundDurationMinutes = Math.max(0.5, Math.round((workSeconds / 60) * 10) / 10);
 
     const matchedPreset = TIMER_PRESETS.find((p) => p.id === activePresetId);
-    const isConditioning =
-      matchedPreset?.id === 'hiit' || (!matchedPreset && workSeconds <= 45);
+    const isConditioning = matchedPreset
+      ? matchedPreset.sessionTypes.includes('conditioning')
+      : workSeconds <= 45;
     const sessionTypes: SessionType[] = isConditioning ? ['conditioning'] : ['sparring'];
 
     const preferredTopicId = matchedPreset?.suggestedTopicId
@@ -507,9 +517,6 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
       <div className="page-header" style={{ marginBottom: 4 }}>
         <div>
           <h1 className="page-title">Eräajastin</h1>
-          <p className="page-subtitle">
-            Toimii täysin offline-tilassa &bull; aikaleimapohjainen tarkka kello
-          </p>
         </div>
 
         <div className="inline-row">
@@ -754,7 +761,7 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                disabled={running || workSeconds <= 10}
+                disabled={running || workSeconds <= 5}
                 aria-label="Vähennä 15 sekuntia"
                 onClick={() => updateWorkSeconds(workSeconds - 15)}
               >
@@ -764,16 +771,16 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
                 id="timer-work"
                 type="number"
                 inputMode="numeric"
-                min={10}
+                min={5}
                 max={900}
-                step={15}
+                step={1}
                 className="input tabular-nums"
                 disabled={running}
                 value={workInput}
                 onChange={(e) => {
                   setWorkInput(e.target.value);
                   const n = Number(e.target.value);
-                  if (Number.isFinite(n) && n >= 10 && n <= 900) {
+                  if (Number.isFinite(n) && n >= 5 && n <= 900) {
                     setWorkSeconds(Math.round(n));
                     setActivePresetId('custom');
                     if (phase === 'idle') setRemainingSeconds(Math.round(n));

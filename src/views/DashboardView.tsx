@@ -105,27 +105,27 @@ const ACWR_STATUS_META: Record<
   insufficient: {
     label: 'Kerää 2 vko dataa',
     badgeClass: '',
-    hint: 'Suositus: kirjaa vähintään 4 treeniä 2–4 viikon ajalta kuormitustasapainon laskentaan.',
+    hint: 'Vaatii vähintään 4 treeniä 2–4 viikon ajalta.',
   },
   low: {
     label: 'Palauttava',
     badgeClass: 'badge-info',
-    hint: 'Akuutti (7 pv) kuorma on kevyempi kuin 4 viikon keskiarvo (< 0.8). Hyvä kevennysjakso.',
+    hint: 'Kevyt jakso (< 0.8) suhteessa 4 viikon keskiarvoon.',
   },
   optimal: {
     label: 'Optimaalinen',
     badgeClass: 'badge-success',
-    hint: 'Kuorma on ihanteellisella kehitysalueella (0.8–1.3) suhteessa viimeisen 4 viikon pohjaan.',
+    hint: 'Ihanteellinen kehitysalue (0.8–1.3).',
   },
   elevated: {
     label: 'Kohonnut kuorma',
     badgeClass: 'badge-warn',
-    hint: 'Kuorma on selvästi noussut (1.3–1.5). Huolehdi unesta ja palautumisesta.',
+    hint: 'Kuorma nousussa (1.3–1.5) — huolehdi palautumisesta.',
   },
   high: {
     label: 'Ylikuormitusriski',
     badgeClass: 'badge-accent',
-    hint: 'Terävä kuormituspiikki (> 1.5). Harkitse kevyempää tekniikka- tai palautuspäivää.',
+    hint: 'Terävä kuormituspiikki (> 1.5) — harkitse kevennystä.',
   },
 };
 
@@ -179,17 +179,28 @@ function loadDashboardState(): {
   }
 }
 
-function renderDeltaBadge(diff: number, unit: string, rangeLabel: string): React.ReactNode {
+function renderDeltaBadge(
+  diff: number,
+  unit: string,
+  prevRangeLabel: string,
+  formattedValue?: string
+): React.ReactNode {
+  const tooltip = `Verrattuna edelliseen (${prevRangeLabel})`;
   if (diff === 0) {
-    return <span className="kpi-delta kpi-delta-flat">±0 vs. ed. {rangeLabel}</span>;
+    return (
+      <span className="kpi-delta kpi-delta-flat" title={tooltip}>
+        ±0
+      </span>
+    );
   }
-  const sign = diff > 0 ? '+' : '';
+  const sign = diff > 0 ? '+' : '-';
   const cls = diff > 0 ? 'kpi-delta-up' : 'kpi-delta-down';
+  const text = formattedValue
+    ? `${sign}${formattedValue}`
+    : `${sign}${Math.abs(diff)}${unit ? ` ${unit}` : ''}`;
   return (
-    <span className={`kpi-delta ${cls}`}>
-      {sign}
-      {diff}
-      {unit ? ` ${unit}` : ''} vs. ed. {rangeLabel}
+    <span className={`kpi-delta ${cls}`} title={tooltip}>
+      {text}
     </span>
   );
 }
@@ -378,9 +389,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <div className="page-header">
         <div>
           <h1 className="page-title">Treenistatistiikat</h1>
-          <p className="page-subtitle">
-            Osa-alueiden tasapaino, tekniikkamäärät ja kuormituksen kehitys
-          </p>
         </div>
 
         <div className="inline-row">
@@ -415,11 +423,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="onboarding-banner">
             <div>
               <h2 style={{ margin: 0, fontSize: 18, fontFamily: 'var(--font-display)' }}>
-                Tervetuloa MatLogiin!
+                Tervetuloa Reflexioniin!
               </h2>
               <p style={{ margin: '6px 0 0', color: 'var(--text-secondary)', fontSize: 14 }}>
-                Aloita kirjaamalla ensimmäinen treenisi tai lataa esimerkkidata nähdäksesi kaikki
-                kaaviot, heatmapin ja kuormitustasapainon toiminnassa.
+                Kirjaa ensimmäinen treenisi tai lataa esimerkkidata nähdäksesi tilastot.
               </p>
             </div>
             <div className="inline-row">
@@ -463,10 +470,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       ) : (
         <>
           {/* Section 1: Selected Range Analysis */}
-          <div className="section-kicker" style={{ marginTop: 0 }}>
-            <span>Aikavälin analyysi ({RANGE_LABELS[range]})</span>
-          </div>
-
           <div className="kpi-grid">
             <div className="kpi-card">
               <div className="kpi-label">
@@ -474,19 +477,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <Trophy size={16} color="var(--accent)" />
               </div>
               <div className="kpi-value">{kpis.sessionCount}</div>
-              <div className="kpi-meta" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                {prevKpis &&
-                  renderDeltaBadge(
-                    kpis.sessionCount - prevKpis.sessionCount,
-                    '',
-                    RANGE_LABELS[range]
+              {(prevKpis || sparringStats.totalRounds > 0) && (
+                <div className="kpi-meta" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  {prevKpis && (
+                    <div>
+                      {renderDeltaBadge(
+                        kpis.sessionCount - prevKpis.sessionCount,
+                        '',
+                        RANGE_LABELS[range]
+                      )}
+                    </div>
                   )}
-                <span>
-                  {sparringStats.totalRounds > 0
-                    ? `${sparringStats.totalRounds} sparrierää / ${sparringStats.sparringSessions} treenissä`
-                    : `Valitulla aikavälillä (${RANGE_LABELS[range]})`}
-                </span>
-              </div>
+                  {sparringStats.totalRounds > 0 && (
+                    <span>{sparringStats.totalRounds} sparrierää</span>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="kpi-card">
@@ -496,14 +502,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
               <div className="kpi-value">{formatDurationHours(kpis.totalMinutes)}</div>
               <div className="kpi-meta" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                {prevKpis &&
-                  renderDeltaBadge(
-                    kpis.totalMinutes - prevKpis.totalMinutes,
-                    'min',
-                    RANGE_LABELS[range]
-                  )}
+                {prevKpis && (
+                  <div>
+                    {renderDeltaBadge(
+                      kpis.totalMinutes - prevKpis.totalMinutes,
+                      'min',
+                      RANGE_LABELS[range],
+                      formatDurationHours(Math.abs(kpis.totalMinutes - prevKpis.totalMinutes))
+                    )}
+                  </div>
+                )}
                 <span className="tabular-nums">
-                  Kuorma: {kpis.totalLoad.toLocaleString('fi-FI')} (min &times; RPE)
+                  Kuorma {kpis.totalLoad.toLocaleString('fi-FI')}
                 </span>
               </div>
             </div>
@@ -514,15 +524,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <Activity size={16} color="#10b981" />
               </div>
               <div className="kpi-value">{kpis.avgRpe > 0 ? kpis.avgRpe : '—'}</div>
-              <div className="kpi-meta">
-                {avgRpeInfo ? (
+              {avgRpeInfo && (
+                <div className="kpi-meta">
                   <span style={{ color: avgRpeInfo.color, fontWeight: 600 }}>
-                    {avgRpeInfo.label} (1–10)
+                    {avgRpeInfo.label}
                   </span>
-                ) : (
-                  'Asteikolla 1–10'
-                )}
-              </div>
+                </div>
+              )}
             </div>
 
             <div className="kpi-card">
@@ -533,11 +541,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <div className="kpi-value">{kpis.currentWeekStreak} vko</div>
               <div className="kpi-meta">
                 {weekProgress.sessions > 0 ? (
-                  <span style={{ color: '#6ee7b7', fontWeight: 600 }}>
-                    Tämä viikko varmistettu ✓
-                  </span>
+                  <span style={{ color: '#6ee7b7', fontWeight: 600 }}>Varmistettu ✓</span>
                 ) : (
-                  'Kirjaa 1 treeni jatkaaksesi putkea'
+                  '1 treeni puuttuu'
                 )}
               </div>
             </div>
@@ -550,11 +556,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <div>
                   <h2 className="card-title">
                     <Target size={18} color="var(--accent)" />
-                    Osa-alueiden tasapaino
+                    Osa-alueet
                   </h2>
-                  <p className="card-subtitle">
-                    {topicMetricLabel} aihealueittain ({RANGE_LABELS[range]})
-                  </p>
                 </div>
 
                 <div className="inline-row" style={{ gap: 6 }}>
@@ -646,13 +649,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         />
                         <Tooltip
                           contentStyle={{
-                            backgroundColor: '#111622',
-                            borderColor: 'rgba(148,163,184,0.25)',
+                            backgroundColor: '#1b1d22',
+                            border: 'none',
+                            boxShadow: '0 8px 24px rgba(0,0,0,0.65)',
                             borderRadius: 10,
                             color: '#f8fafc',
                           }}
                           itemStyle={{ color: '#f8fafc' }}
-                          labelStyle={{ color: '#cbd5e1', fontWeight: 600 }}
+                          labelStyle={{ color: '#d4d4d8', fontWeight: 600 }}
                           formatter={(value) => [
                             topicMetric === 'minutes' ? `${value} min` : `${value} kertaa`,
                             topicMetricLabel,
@@ -670,10 +674,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         outerRadius="54%"
                         margin={{ top: 8, right: 28, bottom: 8, left: 28 }}
                       >
-                        <PolarGrid stroke="rgba(148, 163, 184, 0.2)" />
+                        <PolarGrid stroke="rgba(161, 161, 170, 0.18)" />
                         <PolarAngleAxis
                           dataKey="name"
-                          tick={{ fill: '#cbd5e1', fontSize: 10.5 }}
+                          tick={{ fill: '#d4d4d8', fontSize: 10.5 }}
                         />
                         <Radar
                           name={topicMetricLabel}
@@ -685,13 +689,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         />
                         <Tooltip
                           contentStyle={{
-                            backgroundColor: '#111622',
-                            borderColor: 'rgba(148,163,184,0.25)',
+                            backgroundColor: '#1b1d22',
+                            border: 'none',
+                            boxShadow: '0 8px 24px rgba(0,0,0,0.65)',
                             borderRadius: 10,
                             color: '#f8fafc',
                           }}
                           itemStyle={{ color: '#f8fafc' }}
-                          labelStyle={{ color: '#cbd5e1', fontWeight: 600 }}
+                          labelStyle={{ color: '#d4d4d8', fontWeight: 600 }}
                           formatter={(value) => [
                             topicMetric === 'minutes' ? `${value} min` : `${value} kertaa`,
                             topicMetricLabel,
@@ -723,11 +728,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <div>
                   <h2 className="card-title">
                     <TrendingUp size={18} color="#38bdf8" />
-                    Eniten treenatut tekniikat
+                    Top tekniikat
                   </h2>
-                  <p className="card-subtitle">
-                    Top 8 ({RANGE_LABELS[range]}) &bull; klikkaa kirjataksesi treenin
-                  </p>
                 </div>
               </div>
 
@@ -803,12 +805,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <div>
                   <h2 className="card-title">
                     <Activity size={18} color="#10b981" />
-                    Viikoittainen kuormitus
+                    Kuormitustrendi
                   </h2>
                   <p className="card-subtitle">
-                    Kesto &times; RPE viimeiseltä {trendWeeks} viikolta
+                    {trendWeeks} vko
                     {acwr.chronicWeeklyLoad > 0 &&
-                      ` • 4 vko ka ${acwr.chronicWeeklyLoad.toLocaleString('fi-FI')}`}
+                      ` • ka ${acwr.chronicWeeklyLoad.toLocaleString('fi-FI')}`}
                   </p>
                 </div>
               </div>
@@ -822,13 +824,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         <stop offset="95%" stopColor="#10b981" stopOpacity={0.02} />
                       </linearGradient>
                     </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.12)" />
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(161, 161, 170, 0.1)" />
                     <XAxis
                       dataKey="weekLabel"
                       minTickGap={26}
-                      tick={{ fill: '#94a3b8', fontSize: 12 }}
+                      tick={{ fill: '#a1a1aa', fontSize: 12 }}
                     />
-                    <YAxis width={42} tick={{ fill: '#94a3b8', fontSize: 11 }} />
+                    <YAxis width={42} tick={{ fill: '#a1a1aa', fontSize: 11 }} />
                     {acwr.chronicWeeklyLoad > 0 && (
                       <ReferenceLine
                         y={acwr.chronicWeeklyLoad}
@@ -839,13 +841,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     )}
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: '#111622',
-                        borderColor: 'rgba(148,163,184,0.25)',
+                        backgroundColor: '#1b1d22',
+                        border: 'none',
+                        boxShadow: '0 8px 24px rgba(0,0,0,0.65)',
                         borderRadius: 10,
                         color: '#f8fafc',
                       }}
                       itemStyle={{ color: '#f8fafc' }}
-                      labelStyle={{ color: '#cbd5e1', fontWeight: 600 }}
+                      labelStyle={{ color: '#d4d4d8', fontWeight: 600 }}
                       formatter={(value, _name, item) => {
                         const p = item?.payload as
                           | { minutes?: number; sessions?: number }
@@ -873,10 +876,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="card">
               <div className="card-header">
                 <div>
-                  <h2 className="card-title">Treenityyppien jakauma</h2>
-                  <p className="card-subtitle">
-                    Tekniikka, drilli, sparri ja fysiikka ({RANGE_LABELS[range]})
-                  </p>
+                  <h2 className="card-title">Treenityypit</h2>
                 </div>
               </div>
 
@@ -906,10 +906,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
           {/* Section 2: Current Status (Fixed Time Windows) */}
           <div className="section-kicker">
-            <span>Tilannekatsaus juuri nyt</span>
-            <span style={{ fontWeight: 500, textTransform: 'none', letterSpacing: 0 }}>
-              Kiinteät aikaikkunat (viikko / 4 vko / 16 vko)
-            </span>
+            <span>Nyt</span>
           </div>
 
           {/* Weekly Goal & ACWR */}
@@ -919,12 +916,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <div>
                   <h2 className="card-title">
                     <Target size={17} color="var(--accent)" />
-                    Kuluvan viikon tavoite
+                    Viikkotavoite
                   </h2>
                   <p className="card-subtitle tabular-nums">
-                    Ma–su: {weekProgress.sessions === 1 ? '1 treeni' : `${weekProgress.sessions} treeniä`}{' '}
-                    &bull; {formatDurationHours(weekProgress.minutes)} &bull; Kuorma{' '}
-                    {weekProgress.load.toLocaleString('fi-FI')}
+                    {weekProgress.sessions} krt &bull; {formatDurationHours(weekProgress.minutes)}
                   </p>
                 </div>
                 <button
@@ -1046,9 +1041,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <div>
                   <h2 className="card-title">
                     <Gauge size={17} color="#38bdf8" />
-                    Kuormitustasapaino (ACWR)
+                    Kuormitustasapaino
                   </h2>
-                  <p className="card-subtitle">Akuutti (7 pv) vs. krooninen (28 pv ka / vko)</p>
+                  <p className="card-subtitle">7 pv / 28 pv</p>
                 </div>
                 <span className={`badge ${acwrMeta.badgeClass}`}>{acwrMeta.label}</span>
               </div>
@@ -1113,9 +1108,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <AlertTriangle size={17} color="#f59e0b" />
                   Tekniikkanostot
                 </h2>
-                <p className="card-subtitle">
-                  Yli 21 päivää tauolla olleet tai vielä harjoittelemattomat tekniikat (koko historia)
-                </p>
               </div>
 
               <div className="inline-row">

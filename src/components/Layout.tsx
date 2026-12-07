@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTraining } from '../context/TrainingContext';
+import { ReflexionLogo } from './ReflexionLogo';
 
 export type NavTab = 'dashboard' | 'log' | 'techniques' | 'timer' | 'history';
 
@@ -138,10 +139,9 @@ export const Layout: React.FC<LayoutProps> = ({
       <aside className="sidebar">
         <div>
           <div className="brand-lockup">
-            <div className="brand-badge">M</div>
-            <div>
-              <div className="brand-title">MatLog</div>
-              <span className="brand-subtitle">MMA &amp; Urheiluseuranta</span>
+            <ReflexionLogo size={34} />
+            <div className="brand-title brand-wordmark">
+              REFLE<span className="brand-wordmark-accent">XION</span>
             </div>
           </div>
 
@@ -283,12 +283,8 @@ export const Layout: React.FC<LayoutProps> = ({
       </aside>
 
       <header className="mobile-header">
-        <div className="brand-lockup">
-          <div className="brand-badge">M</div>
-          <div>
-            <div className="brand-title">MatLog</div>
-            <span className="brand-subtitle">MMA &amp; Urheiluseuranta</span>
-          </div>
+        <div className="brand-lockup" aria-label="Reflexion">
+          <ReflexionLogo size={34} />
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           {user ? (

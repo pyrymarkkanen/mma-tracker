@@ -17,11 +17,11 @@ const AuthModal = lazy(() =>
 const VALID_TABS = new Set<NavTab>(['dashboard', 'log', 'techniques', 'timer', 'history']);
 
 const TAB_TITLES: Record<NavTab, string> = {
-  dashboard: 'Statistiikat — MatLog',
-  log: 'Kirjaa treeni — MatLog',
-  techniques: 'Tekniikkakirjasto — MatLog',
-  timer: 'Eräajastin — MatLog',
-  history: 'Treenihistoria — MatLog',
+  dashboard: 'Statistiikat — Reflexion',
+  log: 'Kirjaa treeni — Reflexion',
+  techniques: 'Tekniikkakirjasto — Reflexion',
+  timer: 'Eräajastin — Reflexion',
+  history: 'Treenihistoria — Reflexion',
 };
 
 interface ErrorBoundaryState {
@@ -92,7 +92,7 @@ const AppContent: React.FC = () => {
   useEffect(() => {
     if (typeof document !== 'undefined') {
       document.title =
-        activeTab === 'log' && editingSession ? 'Muokkaa treeniä — MatLog' : TAB_TITLES[activeTab];
+        activeTab === 'log' && editingSession ? 'Muokkaa treeniä — Reflexion' : TAB_TITLES[activeTab];
     }
     if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
       if (!/jsdom/i.test(navigator.userAgent ?? '')) {

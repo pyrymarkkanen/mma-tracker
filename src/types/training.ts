@@ -83,10 +83,10 @@ export const SESSION_TYPE_COLORS: Record<SessionType, string> = {
 };
 
 export const PROFICIENCY_LABELS: Record<ProficiencyLevel, string> = {
-  learning: 'Opettelussa',
-  drilling: 'Toimii drilleissä',
-  sparring_ready: 'Toimii sparrissa',
-  go_to: 'Luottotekniikka',
+  learning: 'Aloittelija',
+  drilling: 'Keskiverto',
+  sparring_ready: 'Toimiva',
+  go_to: 'Erinomainen',
 };
 
 export const PROFICIENCY_ORDER: Record<ProficiencyLevel, number> = {

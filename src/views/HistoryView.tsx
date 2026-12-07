@@ -272,7 +272,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `matlog-varmuuskopio-${toISODate(new Date())}.json`;
+    a.download = `reflexion-varmuuskopio-${toISODate(new Date())}.json`;
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast('Varmuuskopio ladattu JSON-tiedostona.');
@@ -288,7 +288,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `matlog-treenit-${toISODate(new Date())}.csv`;
+    a.download = `reflexion-treenit-${toISODate(new Date())}.csv`;
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast('Treenihistoria viety CSV-tiedostona.');
@@ -347,12 +347,11 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div className="page-header" style={{ marginBottom: 4 }}>
         <div>
-          <h1 className="page-title">Treenihistoria &amp; Data</h1>
+          <h1 className="page-title">Historia</h1>
           <p className="page-subtitle">
             {data.sessions.length === 1
-              ? '1 kirjattu harjoitus'
-              : `${data.sessions.length} kirjattua harjoitusta`}{' '}
-            &bull; selaa, muokkaa tai hallitse varmuuskopioita
+              ? '1 harjoitus'
+              : `${data.sessions.length} harjoitusta`}
           </p>
         </div>
 
