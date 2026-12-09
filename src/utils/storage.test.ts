@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDemoAppData } from '../data/defaultSeed';
-import { createDefaultPreferences } from './preferences';
+import { createDefaultPreferences, sanitizePreferences } from './preferences';
 import { exportAppDataJson, exportSessionsCsv, importAppDataJson, sanitizeSafeUrl } from './storage';
 
 describe('storage JSON export/import', () => {
@@ -125,5 +125,34 @@ describe('storage JSON export/import', () => {
     expect(imported.preferences?.focusTechniqueIds).toEqual(['tech-jab', 'tech-double-leg']);
     expect(imported.preferences?.customTimerPresets).toHaveLength(1);
     expect(imported.preferences?.customTimerPresets[0].label).toBe('Kevyt sparri');
+  });
+
+  it('sanitizes defaultDurationMinutes and defaultRpe in preferences', () => {
+    const clamped = sanitizePreferences({
+      defaultDurationMinutes: 2,
+      defaultRpe: 99,
+    });
+    expect(clamped.defaultDurationMinutes).toBe(5);
+    expect(clamped.defaultRpe).toBe(10);
+
+    const defaults = sanitizePreferences({});
+    expect(defaults.defaultDurationMinutes).toBe(60);
+    expect(defaults.defaultRpe).toBe(7);
+
+    const focusPrefs = sanitizePreferences({
+      customFocusNote: '  Hio guardin ohitusta  ',
+      customFocusUpdatedAt: '2026-12-06T10:00:00.000Z',
+      dismissedFocusSessionId: 'session-1',
+    });
+    expect(focusPrefs.customFocusNote).toBe('Hio guardin ohitusta');
+    expect(focusPrefs.customFocusUpdatedAt).toBe('2026-12-06T10:00:00.000Z');
+    expect(focusPrefs.dismissedFocusSessionId).toBe('session-1');
+
+    const emptyFocus = sanitizePreferences({
+      customFocusNote: '   ',
+      customFocusUpdatedAt: '2026-12-06T10:00:00.000Z',
+    });
+    expect(emptyFocus.customFocusNote).toBeUndefined();
+    expect(emptyFocus.customFocusUpdatedAt).toBeUndefined();
   });
 });

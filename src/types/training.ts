@@ -64,16 +64,35 @@ export interface TimerPreset {
   isCustom?: boolean;
 }
 
+export interface QuickLogPreselect {
+  topicId?: string;
+  topicIds?: string[];
+  techniqueId?: string;
+  techniqueIds?: string[];
+  date?: string;
+  durationMinutes?: number;
+  rpe?: number;
+  notes?: string;
+  sessionTypes?: TrainingSession['sessionTypes'];
+  sparringRounds?: number;
+  roundDurationMinutes?: number;
+}
+
 export type WeeklyGoalMode = 'sessions' | 'minutes';
 
 export interface UserPreferences {
   weeklyGoalMode: WeeklyGoalMode;
   weeklyGoalSessions: number;
   weeklyGoalMinutes: number;
+  defaultDurationMinutes?: number;
+  defaultRpe?: number;
   templates: TrainingTemplate[];
   focusTechniqueIds: string[];
   customTimerPresets: TimerPreset[];
   dismissedProficiencyNudges: Record<string, ProficiencyLevel>;
+  customFocusNote?: string;
+  customFocusUpdatedAt?: string;
+  dismissedFocusSessionId?: string;
 }
 
 export interface AppData {
@@ -114,17 +133,17 @@ export const PROFICIENCY_ORDER: Record<ProficiencyLevel, number> = {
   go_to: 3,
 };
 
-export const RPE_LABELS: Record<number, { label: string; color: string }> = {
-  1: { label: 'Palauttava', color: '#38bdf8' },
-  2: { label: 'Todella kevyt', color: '#38bdf8' },
-  3: { label: 'Kevyt', color: '#34d399' },
-  4: { label: 'Kohtalainen', color: '#34d399' },
-  5: { label: 'Sopiva', color: '#a3e635' },
-  6: { label: 'Haastava', color: '#facc15' },
-  7: { label: 'Kova', color: '#fb923c' },
-  8: { label: 'Erittäin kova', color: '#f97316' },
-  9: { label: 'Lähes maksimaalinen', color: '#f43f5e' },
-  10: { label: 'Maksimaalinen', color: '#e11d48' },
+export const RPE_LABELS: Record<number, { label: string; color: string; textColor: string }> = {
+  1: { label: 'Palauttava', color: '#38bdf8', textColor: '#0b0c0f' },
+  2: { label: 'Todella kevyt', color: '#38bdf8', textColor: '#0b0c0f' },
+  3: { label: 'Kevyt', color: '#34d399', textColor: '#0b0c0f' },
+  4: { label: 'Kohtalainen', color: '#34d399', textColor: '#0b0c0f' },
+  5: { label: 'Sopiva', color: '#a3e635', textColor: '#0b0c0f' },
+  6: { label: 'Haastava', color: '#facc15', textColor: '#0b0c0f' },
+  7: { label: 'Kova', color: '#fb923c', textColor: '#0b0c0f' },
+  8: { label: 'Erittäin kova', color: '#f97316', textColor: '#0b0c0f' },
+  9: { label: 'Lähes maksimaalinen', color: '#f43f5e', textColor: '#0b0c0f' },
+  10: { label: 'Maksimaalinen', color: '#e11d48', textColor: '#ffffff' },
 };
 
 export const TOPIC_COLOR_PRESETS = [
@@ -139,3 +158,16 @@ export const TOPIC_COLOR_PRESETS = [
   '#ec4899',
   '#f43f5e',
 ];
+
+export const TOPIC_COLOR_NAMES: Record<string, string> = {
+  '#ef4444': 'Punainen',
+  '#f97316': 'Oranssi',
+  '#eab308': 'Keltainen',
+  '#10b981': 'Vihreä',
+  '#06b6d4': 'Turkoosi',
+  '#3b82f6': 'Sininen',
+  '#8b5cf6': 'Indigonsininen',
+  '#a855f7': 'Violetti',
+  '#ec4899': 'Pinkki',
+  '#f43f5e': 'Karmiininpunainen',
+};

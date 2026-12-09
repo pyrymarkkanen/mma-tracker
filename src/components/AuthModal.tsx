@@ -1,7 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { Cloud, Eye, EyeOff, Lock, Mail, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTraining } from '../context/TrainingContext';
+import { Modal } from './Modal';
 
 interface AuthModalProps {
   open: boolean;
@@ -10,12 +11,10 @@ interface AuthModalProps {
 
 type AuthMode = 'signin' | 'signup' | 'reset';
 
-const FOCUSABLE_SELECTOR =
-  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
 export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
   const { signIn, signUp, resetPassword } = useAuth();
   const { showToast } = useTraining();
+  const titleId = useId();
 
   const [mode, setMode] = useState<AuthMode>('signin');
   const [email, setEmail] = useState('');
@@ -25,53 +24,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
   const [error, setError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
 
-  const dialogRef = useRef<HTMLDivElement>(null);
   const emailInputRef = useRef<HTMLInputElement>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
     setError(null);
     setInfoMessage(null);
     setShowPassword(false);
-
-    const previouslyFocused = document.activeElement as HTMLElement | null;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    emailInputRef.current?.focus();
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onCloseRef.current();
-        return;
-      }
-      if (e.key === 'Tab' && dialogRef.current) {
-        const focusables = Array.from(
-          dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
-        );
-        if (focusables.length === 0) return;
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = prevOverflow;
-      previouslyFocused?.focus?.();
-    };
   }, [open]);
-
-  if (!open) return null;
 
   const handleModeChange = (nextMode: AuthMode) => {
     setMode(nextMode);
@@ -133,178 +93,166 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
   };
 
   return (
-    <div
-      className="modal-backdrop"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          onClose();
-        }
-      }}
+    <Modal
+      open={open}
+      onClose={onClose}
+      labelledBy={titleId}
+      initialFocusRef={emailInputRef}
+      autoFocusDesktopOnly
     >
-      <div
-        ref={dialogRef}
-        className="modal-card"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="auth-modal-title"
-      >
-        <div className="modal-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div className="brand-badge" style={{ width: 30, height: 30, fontSize: 14 }}>
-              <Cloud size={16} />
-            </div>
-            <div>
-              <h2 id="auth-modal-title" className="card-title" style={{ margin: 0 }}>
-                Pilvisynkronointi
-              </h2>
-              <p className="card-subtitle">Synkronoi treenit ja tekniikat laitteiden välillä</p>
-            </div>
+      <div className="modal-header">
+        <div className="modal-title-row">
+          <div className="brand-badge modal-brand-badge">
+            <Cloud size={16} />
           </div>
-
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={onClose}
-            aria-label="Sulje ikkuna"
-          >
-            <X size={18} />
-          </button>
+          <div>
+            <h2 id={titleId} className="card-title modal-title-reset">
+              Pilvisynkronointi
+            </h2>
+            <p className="card-subtitle">Synkronoi treenit ja tekniikat laitteiden välillä</p>
+          </div>
         </div>
 
-        {mode !== 'reset' ? (
-          <div className="segmented-control" style={{ width: '100%', marginBottom: 16 }}>
-            <button
-              type="button"
-              className={`segmented-btn ${mode === 'signin' ? 'active' : ''}`}
-              style={{ flex: 1 }}
-              onClick={() => handleModeChange('signin')}
-            >
-              Kirjaudu sisään
-            </button>
-            <button
-              type="button"
-              className={`segmented-btn ${mode === 'signup' ? 'active' : ''}`}
-              style={{ flex: 1 }}
-              onClick={() => handleModeChange('signup')}
-            >
-              Luo tili
-            </button>
+        <button
+          type="button"
+          className="btn btn-ghost modal-close-btn"
+          onClick={onClose}
+          aria-label="Sulje ikkuna"
+        >
+          <X size={18} />
+        </button>
+      </div>
+
+      {mode !== 'reset' ? (
+        <div
+          className="segmented-control segmented-control-full auth-mode-switch"
+          role="group"
+          aria-label="Kirjautumistapa"
+        >
+          <button
+            type="button"
+            aria-pressed={mode === 'signin'}
+            className={`segmented-btn flex-1 ${mode === 'signin' ? 'active' : ''}`}
+            onClick={() => handleModeChange('signin')}
+          >
+            Kirjaudu sisään
+          </button>
+          <button
+            type="button"
+            aria-pressed={mode === 'signup'}
+            className={`segmented-btn flex-1 ${mode === 'signup' ? 'active' : ''}`}
+            onClick={() => handleModeChange('signup')}
+          >
+            Luo tili
+          </button>
+        </div>
+      ) : (
+        <p className="card-subtitle auth-reset-subtitle">
+          Syötä sähköpostiosoitteesi saadaksesi salasanan palautuslinkin.
+        </p>
+      )}
+
+      <form onSubmit={handleSubmit} className="form-stack form-stack-compact">
+        <div>
+          <label htmlFor="auth-email" className="field-label">
+            <Mail size={13} className="field-label-icon" />
+            Sähköposti
+          </label>
+          <input
+            ref={emailInputRef}
+            id="auth-email"
+            type="email"
+            className="input"
+            placeholder="nimi@esimerkki.fi"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            disabled={submitting}
+            required
+          />
+        </div>
+
+        {mode !== 'reset' && (
+          <div>
+            <div className="field-label-row">
+              <label htmlFor="auth-password" className="field-label field-label-inline">
+                <Lock size={13} className="field-label-icon" />
+                Salasana
+              </label>
+              {mode === 'signin' && (
+                <button
+                  type="button"
+                  className="link-btn"
+                  onClick={() => handleModeChange('reset')}
+                >
+                  Unohtuiko salasana?
+                </button>
+              )}
+            </div>
+            <div className="password-field-wrap">
+              <input
+                id="auth-password"
+                type={showPassword ? 'text' : 'password'}
+                className="input password-field-input"
+                placeholder={mode === 'signup' ? 'Vähintään 6 merkkiä' : 'Salasanasi'}
+                autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                disabled={submitting}
+                required
+              />
+              <button
+                type="button"
+                className="password-toggle-btn"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Piilota salasana' : 'Näytä salasana'}
+                aria-pressed={showPassword}
+                disabled={submitting}
+              >
+                {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+              </button>
+            </div>
           </div>
-        ) : (
-          <p className="card-subtitle" style={{ margin: '0 0 14px' }}>
-            Syötä sähköpostiosoitteesi saadaksesi salasanan palautuslinkin.
+        )}
+
+        {error && (
+          <div className="auth-alert auth-alert-error" role="alert">
+            {error}
+          </div>
+        )}
+        {infoMessage && (
+          <div className="auth-alert auth-alert-success" role="status">
+            {infoMessage}
+          </div>
+        )}
+
+        {mode !== 'reset' && (
+          <p className="card-subtitle modal-subtitle-reset">
+            Tämän laitteen paikalliset treenit yhdistetään tilillesi kirjautuessa. Jos vaihdat
+            toiseen tiliin, paikallinen näkymä päivittyy kyseisen tilin tietoihin.
           </p>
         )}
 
-        <form onSubmit={handleSubmit} className="form-stack" style={{ gap: 14 }}>
-          <div>
-            <label htmlFor="auth-email" className="field-label">
-              <Mail size={13} style={{ verticalAlign: '-2px', marginRight: 5 }} />
-              Sähköposti
-            </label>
-            <input
-              ref={emailInputRef}
-              id="auth-email"
-              type="email"
-              className="input"
-              placeholder="nimi@esimerkki.fi"
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              disabled={submitting}
-              required
-            />
-          </div>
+        <button type="submit" className="btn btn-primary" disabled={submitting}>
+          {submitting
+            ? 'Odota…'
+            : mode === 'signin'
+              ? 'Kirjaudu sisään'
+              : mode === 'signup'
+                ? 'Luo tili ja synkronoi'
+                : 'Lähetä palautuslinkki'}
+        </button>
 
-          {mode !== 'reset' && (
-            <div>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  marginBottom: 8,
-                }}
-              >
-                <label htmlFor="auth-password" className="field-label" style={{ marginBottom: 0 }}>
-                  <Lock size={13} style={{ verticalAlign: '-2px', marginRight: 5 }} />
-                  Salasana
-                </label>
-                {mode === 'signin' && (
-                  <button
-                    type="button"
-                    className="link-btn"
-                    onClick={() => handleModeChange('reset')}
-                  >
-                    Unohtuiko salasana?
-                  </button>
-                )}
-              </div>
-              <div className="password-field-wrap">
-                <input
-                  id="auth-password"
-                  type={showPassword ? 'text' : 'password'}
-                  className="input password-field-input"
-                  placeholder={mode === 'signup' ? 'Vähintään 6 merkkiä' : 'Salasanasi'}
-                  autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  disabled={submitting}
-                  required
-                />
-                <button
-                  type="button"
-                  className="password-toggle-btn"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Piilota salasana' : 'Näytä salasana'}
-                  aria-pressed={showPassword}
-                  disabled={submitting}
-                >
-                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {error && (
-            <div className="auth-alert auth-alert-error" role="alert">
-              {error}
-            </div>
-          )}
-          {infoMessage && (
-            <div className="auth-alert auth-alert-success" role="status">
-              {infoMessage}
-            </div>
-          )}
-
-          {mode !== 'reset' && (
-            <p className="card-subtitle" style={{ margin: 0 }}>
-              Tämän laitteen paikalliset treenit yhdistetään tilillesi kirjautuessa. Jos vaihdat
-              toiseen tiliin, paikallinen näkymä päivittyy kyseisen tilin tietoihin.
-            </p>
-          )}
-
-          <button type="submit" className="btn btn-primary" disabled={submitting}>
-            {submitting
-              ? 'Odota…'
-              : mode === 'signin'
-                ? 'Kirjaudu sisään'
-                : mode === 'signup'
-                  ? 'Luo tili ja synkronoi'
-                  : 'Lähetä palautuslinkki'}
+        {mode === 'reset' && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => handleModeChange('signin')}
+          >
+            Takaisin kirjautumiseen
           </button>
-
-          {mode === 'reset' && (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => handleModeChange('signin')}
-            >
-              Takaisin kirjautumiseen
-            </button>
-          )}
-        </form>
-      </div>
-    </div>
+        )}
+      </form>
+    </Modal>
   );
 };

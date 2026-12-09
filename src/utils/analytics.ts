@@ -6,9 +6,30 @@ import {
   TimeRange,
   Topic,
   TrainingSession,
+  UserPreferences,
 } from '../types/training';
 
 export const RUSTY_THRESHOLD_DAYS = 21;
+export const FOCUS_STALE_DAYS = 14;
+export const FOCUS_STALE_AFTER_SESSIONS = 3;
+
+export function getSessionLoad(session: Pick<TrainingSession, 'durationMinutes' | 'rpe'>): number {
+  return session.durationMinutes * session.rpe;
+}
+
+export function formatDecimalFi(value: number, fractionDigits = 1): string {
+  return value.toLocaleString('fi-FI', {
+    minimumFractionDigits: fractionDigits,
+    maximumFractionDigits: fractionDigits,
+  });
+}
+
+export function formatDurationHours(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h === 0) return `${m} min`;
+  return m === 0 ? `${h} h` : `${h} h ${m} min`;
+}
 
 export function toISODate(date: Date): string {
   const year = date.getFullYear();
@@ -131,7 +152,7 @@ export function calculateKpis(
   for (const s of filteredSessions) {
     totalMinutes += s.durationMinutes;
     totalRpe += s.rpe;
-    totalLoad += s.durationMinutes * s.rpe;
+    totalLoad += getSessionLoad(s);
   }
 
   return {
@@ -501,7 +522,7 @@ export function calculateAcwr(
     if (daysAgo > maxDiffDays) {
       maxDiffDays = daysAgo;
     }
-    const load = s.durationMinutes * s.rpe;
+    const load = getSessionLoad(s);
     if (daysAgo <= 6) {
       acuteLoad += load;
     }
@@ -557,7 +578,7 @@ export function getCurrentWeekProgress(
     if (mondayKey === currentMondayKey) {
       count += 1;
       minutes += s.durationMinutes;
-      load += s.durationMinutes * s.rpe;
+      load += getSessionLoad(s);
     }
   }
 
@@ -633,8 +654,76 @@ export function groupSessionsByWeek(sessions: TrainingSession[]): WeeklySessionG
 
     group.sessions.push(s);
     group.totalMinutes += s.durationMinutes;
-    group.totalLoad += s.durationMinutes * s.rpe;
+    group.totalLoad += getSessionLoad(s);
   }
 
   return Array.from(groups.values());
+}
+
+export interface ActiveFocusNote {
+  text: string;
+  source: 'custom' | 'session';
+  date?: string;
+  sessionId?: string;
+}
+
+export function getLatestSessionWithFocusId(sessions: TrainingSession[]): string | undefined {
+  const sorted = [...sessions].sort((a, b) =>
+    b.date !== a.date ? b.date.localeCompare(a.date) : b.createdAt.localeCompare(a.createdAt)
+  );
+  const hit = sorted.find((s) => Boolean(s.nextFocus && s.nextFocus.trim().length > 0));
+  return hit?.id;
+}
+
+export function getActiveFocusNote(
+  sessions: TrainingSession[],
+  preferences: Pick<
+    UserPreferences,
+    'customFocusNote' | 'customFocusUpdatedAt' | 'dismissedFocusSessionId'
+  >,
+  now: Date = new Date()
+): ActiveFocusNote | null {
+  const sorted = [...sessions].sort((a, b) =>
+    b.date !== a.date ? b.date.localeCompare(a.date) : b.createdAt.localeCompare(a.createdAt)
+  );
+  const hitIdx = sorted.findIndex((s) => Boolean(s.nextFocus && s.nextFocus.trim().length > 0));
+  const hit = hitIdx >= 0 ? sorted[hitIdx] : null;
+
+  const isSessionFocusActive = Boolean(
+    hit &&
+      preferences.dismissedFocusSessionId !== hit.id &&
+      hitIdx < FOCUS_STALE_AFTER_SESSIONS &&
+      diffDays(hit.date, now) <= FOCUS_STALE_DAYS
+  );
+
+  const customText = preferences.customFocusNote?.trim() ?? '';
+  if (
+    customText &&
+    (!isSessionFocusActive ||
+      (hit && (preferences.customFocusUpdatedAt ?? '') >= hit.createdAt))
+  ) {
+    let customDate: string | undefined;
+    if (preferences.customFocusUpdatedAt) {
+      const parsed = new Date(preferences.customFocusUpdatedAt);
+      if (Number.isFinite(parsed.getTime())) {
+        customDate = toISODate(parsed);
+      }
+    }
+    return {
+      text: customText,
+      source: 'custom',
+      ...(customDate ? { date: customDate } : {}),
+    };
+  }
+
+  if (isSessionFocusActive && hit && hit.nextFocus) {
+    return {
+      text: hit.nextFocus.trim(),
+      source: 'session',
+      date: hit.date,
+      sessionId: hit.id,
+    };
+  }
+
+  return null;
 }

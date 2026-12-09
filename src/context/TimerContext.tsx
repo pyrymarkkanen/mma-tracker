@@ -83,6 +83,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   runningRef.current = running;
   const phaseEndTimeRef = useRef<number | null>(null);
   const lastCueSecondRef = useRef<number | null>(null);
+  const warningClapPlayedRef = useRef(false);
 
   const allPresets = useMemo(
     () => [...BUILTIN_TIMER_PRESETS, ...preferences.customTimerPresets],
@@ -144,6 +145,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const curPhase = phaseRef.current;
       const curRound = roundRef.current;
       lastCueSecondRef.current = null;
+      warningClapPlayedRef.current = false;
 
       const scheduleNext = (seconds: number) => {
         setRemainingSeconds(seconds);
@@ -216,11 +218,20 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       setRemainingSeconds((prev) => (prev === secsLeft ? prev : secsLeft));
 
-      if (soundEnabledRef.current && lastCueSecondRef.current !== secsLeft) {
+      if (lastCueSecondRef.current !== secsLeft) {
         lastCueSecondRef.current = secsLeft;
-        if (phaseRef.current === 'work' && workSeconds > 15 && secsLeft === 10) {
-          playWarningClap();
-        } else if (secsLeft > 0 && secsLeft <= 3) {
+        if (
+          phaseRef.current === 'work' &&
+          workSeconds > 10 &&
+          secsLeft <= 10 &&
+          !warningClapPlayedRef.current
+        ) {
+          warningClapPlayedRef.current = true;
+          if (soundEnabledRef.current && secsLeft > 3) {
+            playWarningClap();
+          }
+        }
+        if (soundEnabledRef.current && secsLeft > 0 && secsLeft <= 3) {
           playCountdownTick();
         }
       }
@@ -252,6 +263,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       roundRef.current = 1;
       setCurrentRound(1);
       lastCueSecondRef.current = null;
+      warningClapPlayedRef.current = false;
       runningRef.current = true;
       if (prepSeconds > 0) {
         phaseRef.current = 'prep';
@@ -290,6 +302,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     stopWarningClap();
     phaseEndTimeRef.current = null;
     lastCueSecondRef.current = null;
+    warningClapPlayedRef.current = false;
     runningRef.current = false;
     phaseRef.current = 'idle';
     roundRef.current = 1;
@@ -304,6 +317,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     stopWarningClap();
     phaseEndTimeRef.current = null;
     lastCueSecondRef.current = null;
+    warningClapPlayedRef.current = false;
     runningRef.current = false;
     phaseRef.current = 'idle';
     roundRef.current = 1;
@@ -466,7 +480,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       : phase === 'prep'
         ? 'Valmistaudu'
         : phase === 'work'
-          ? workSeconds > 15 && remainingSeconds <= 10 && remainingSeconds > 0
+          ? workSeconds > 10 && remainingSeconds <= 10 && remainingSeconds > 0
             ? `Erä ${currentRound} / ${rounds} • 10 s!`
             : `Erä ${currentRound} / ${rounds}`
           : phase === 'rest'

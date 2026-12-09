@@ -27,7 +27,7 @@ export const TimerMiniBar: React.FC<TimerMiniBarProps> = ({ activeTab, onOpenTim
     phase === 'prep'
       ? 'Valmistaudu'
       : phase === 'rest'
-        ? `Tauko • Erä ${currentRound}/${rounds}`
+        ? `Lepo • Erä ${currentRound}/${rounds}`
         : `Erä ${currentRound}/${rounds}`;
 
   return (
@@ -61,7 +61,7 @@ export const TimerMiniBar: React.FC<TimerMiniBarProps> = ({ activeTab, onOpenTim
           onClick={startOrPause}
         >
           {running ? <Pause size={14} /> : <Play size={14} />}
-          <span>{running ? 'Tauko' : 'Jatka'}</span>
+          <span>{running ? 'Pysäytä' : 'Jatka'}</span>
         </button>
         <button
           type="button"

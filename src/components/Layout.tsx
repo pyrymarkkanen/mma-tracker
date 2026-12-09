@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useTimer } from '../context/TimerContext';
 import { useTraining } from '../context/TrainingContext';
 import { ReflexionLogo } from './ReflexionLogo';
 import { TimerMiniBar } from './TimerMiniBar';
@@ -33,7 +34,7 @@ interface LayoutProps {
 }
 
 const SIDEBAR_NAV_ITEMS: { id: NavTab; label: string; icon: LucideIcon }[] = [
-  { id: 'dashboard', label: 'Statistiikat', icon: BarChart3 },
+  { id: 'dashboard', label: 'Tilastot', icon: BarChart3 },
   { id: 'techniques', label: 'Tekniikat', icon: BookOpen },
   { id: 'timer', label: 'Ajastin', icon: Timer },
   { id: 'history', label: 'Historia', icon: CalendarDays },
@@ -67,6 +68,7 @@ export const Layout: React.FC<LayoutProps> = ({
   children,
 }) => {
   const { user, isConfigured } = useAuth();
+  const { isSessionInProgress } = useTimer();
   const {
     data,
     toast,
@@ -78,6 +80,8 @@ export const Layout: React.FC<LayoutProps> = ({
     hasPendingChanges,
     syncNow,
   } = useTraining();
+
+  const showTimerBar = activeTab !== 'timer' && isSessionInProgress;
 
   const renderSyncBadge = () => {
     if (!user) {
@@ -94,35 +98,38 @@ export const Layout: React.FC<LayoutProps> = ({
         return {
           label: 'Synkronoidaan…',
           shortLabel: 'Synkronoi…',
-          color: '#38bdf8',
+          color: 'var(--info)',
           pillClass: 'mobile-sync-pill-info',
-          icon: <RefreshCw size={14} color="#38bdf8" className="spin" />,
+          icon: <RefreshCw size={14} color="var(--info)" className="spin" />,
         };
       case 'synced':
         return {
           label: hasPendingChanges ? 'Muutoksia jonossa' : 'Synkronoitu',
           shortLabel: hasPendingChanges ? 'Jonossa' : 'Synkronoitu',
-          color: hasPendingChanges ? '#fbbf24' : '#10b981',
+          color: hasPendingChanges ? 'var(--warning)' : 'var(--success)',
           pillClass: hasPendingChanges ? 'mobile-sync-pill-warn' : 'mobile-sync-pill-ok',
           icon: (
-            <Cloud size={14} color={hasPendingChanges ? '#fbbf24' : '#10b981'} />
+            <Cloud
+              size={14}
+              color={hasPendingChanges ? 'var(--warning)' : 'var(--success)'}
+            />
           ),
         };
       case 'offline':
         return {
           label: 'Offline (jonossa)',
           shortLabel: 'Offline',
-          color: '#f59e0b',
+          color: 'var(--warning)',
           pillClass: 'mobile-sync-pill-warn',
-          icon: <CloudOff size={14} color="#f59e0b" />,
+          icon: <CloudOff size={14} color="var(--warning)" />,
         };
       case 'error':
         return {
           label: 'Synkronointivirhe',
           shortLabel: 'Virhe',
-          color: '#fda4af',
+          color: 'var(--accent-text)',
           pillClass: 'mobile-sync-pill-error',
-          icon: <AlertCircle size={14} color="#f43f5e" />,
+          icon: <AlertCircle size={14} color="var(--accent)" />,
         };
       default:
         return {
@@ -138,7 +145,11 @@ export const Layout: React.FC<LayoutProps> = ({
   const syncBadge = renderSyncBadge();
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${showTimerBar ? 'has-timer-bar' : ''}`}>
+      <a href="#main-content" className="skip-link">
+        Siirry sisältöön
+      </a>
+
       <aside className="sidebar">
         <div>
           <div className="brand-lockup">
@@ -178,24 +189,8 @@ export const Layout: React.FC<LayoutProps> = ({
         </div>
 
         <div className="sidebar-footer sync-card-footer">
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 8,
-              marginBottom: 4,
-            }}
-          >
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                fontWeight: 600,
-                color: syncBadge.color,
-              }}
-            >
+          <div className="sync-header-row">
+            <span className="sync-status-label" style={{ color: syncBadge.color }}>
               {syncBadge.icon}
               {syncBadge.label}
             </span>
@@ -203,8 +198,7 @@ export const Layout: React.FC<LayoutProps> = ({
             {user && isConfigured && (
               <button
                 type="button"
-                className="btn btn-ghost btn-sm"
-                style={{ padding: '4px 6px' }}
+                className="btn btn-ghost btn-sm sync-refresh-btn"
                 onClick={() => void syncNow()}
                 disabled={syncStatus === 'syncing'}
                 title="Synkronoi nyt"
@@ -216,49 +210,27 @@ export const Layout: React.FC<LayoutProps> = ({
           </div>
 
           {user?.email && (
-            <div
-              style={{
-                fontSize: 11,
-                color: 'var(--text-muted)',
-                marginBottom: 4,
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-              title={user.email}
-            >
+            <div className="sync-meta-text sync-user-email" title={user.email}>
               {user.email}
             </div>
           )}
 
           {user && lastSyncedAt && (
-            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 6 }}>
+            <div className="sync-meta-text">
               Synkronoitu {formatRelativeSyncTime(lastSyncedAt)}
             </div>
           )}
 
           {user && hasPendingChanges && syncStatus !== 'syncing' && (
-            <div style={{ fontSize: 11, color: '#fbbf24', marginBottom: 6 }}>
-              Odottavia paikallisia muutoksia
-            </div>
+            <div className="sync-pending-text">Odottavia paikallisia muutoksia</div>
           )}
 
           {user && isConfigured && syncError && (
-            <div style={{ marginBottom: 8 }}>
-              <div
-                style={{
-                  fontSize: 11,
-                  color: '#fda4af',
-                  marginBottom: 4,
-                  lineHeight: 1.35,
-                }}
-              >
-                {syncError}
-              </div>
+            <div className="sync-error-box">
+              <div className="sync-error-text">{syncError}</div>
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
-                style={{ width: '100%' }}
+                className="btn btn-secondary btn-sm full-width"
                 onClick={() => void syncNow()}
               >
                 <RefreshCw size={13} />
@@ -267,15 +239,14 @@ export const Layout: React.FC<LayoutProps> = ({
             </div>
           )}
 
-          <div style={{ marginBottom: !user && isConfigured ? 10 : 0 }}>
+          <div className={!user && isConfigured ? 'sync-counts-spaced' : undefined}>
             {data.sessions.length} treeniä &bull; {data.techniques.length} tekniikkaa
           </div>
 
           {!user && isConfigured && (
             <button
               type="button"
-              className="btn btn-secondary btn-sm"
-              style={{ width: '100%' }}
+              className="btn btn-secondary btn-sm full-width"
               onClick={onOpenAuth}
             >
               <LogIn size={14} />
@@ -289,7 +260,7 @@ export const Layout: React.FC<LayoutProps> = ({
         <div className="brand-lockup" aria-label="Reflexion">
           <ReflexionLogo size={34} />
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div className="mobile-header-actions">
           {user ? (
             <button
               type="button"
@@ -328,7 +299,9 @@ export const Layout: React.FC<LayoutProps> = ({
         </div>
       </header>
 
-      <main className="main-content">{children}</main>
+      <main id="main-content" tabIndex={-1} className="main-content">
+        {children}
+      </main>
 
       <TimerMiniBar activeTab={activeTab} onOpenTimer={() => onTabChange('timer')} />
 
@@ -371,17 +344,16 @@ export const Layout: React.FC<LayoutProps> = ({
           onBlur={() => setToastPaused(false)}
         >
           <div className="toast-content">
-            {toast.variant === 'success' && <CheckCircle2 size={16} color="#10b981" />}
-            {toast.variant === 'error' && <AlertCircle size={16} color="#f43f5e" />}
-            {toast.variant === 'info' && <Info size={16} color="#38bdf8" />}
+            {toast.variant === 'success' && <CheckCircle2 size={16} color="var(--success)" />}
+            {toast.variant === 'error' && <AlertCircle size={16} color="var(--accent)" />}
+            {toast.variant === 'info' && <Info size={16} color="var(--info)" />}
             <span>{toast.text}</span>
           </div>
           <div className="toast-actions">
             {toast.actionLabel && toast.onAction && (
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
-                style={{ padding: '4px 10px', fontSize: 12 }}
+                className="btn btn-secondary btn-sm toast-action-btn"
                 onClick={toast.onAction}
               >
                 {toast.actionLabel}

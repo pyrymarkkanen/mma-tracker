@@ -1,8 +1,14 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Calendar, Edit3, PlusCircle, X } from 'lucide-react';
 import { useTraining } from '../context/TrainingContext';
 import { SESSION_TYPE_LABELS, TrainingSession } from '../types/training';
-import { getHeatmapData, HeatmapCell, parseISODate, toISODate } from '../utils/analytics';
+import {
+  getHeatmapData,
+  getSessionLoad,
+  HeatmapCell,
+  parseISODate,
+  toISODate,
+} from '../utils/analytics';
 
 interface ActivityHeatmapProps {
   sessions: TrainingSession[];
@@ -42,10 +48,15 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
   onEditSession,
 }) => {
   const { data } = useTraining();
-  const weeks = useMemo(() => getHeatmapData(sessions, 16), [sessions]);
-  const [hoveredCell, setHoveredCell] = useState<HeatmapCell | null>(null);
+  const [todayStr, setTodayStr] = useState(() => toISODate(new Date()));
+  const weeks = useMemo(
+    () => getHeatmapData(sessions, 16, parseISODate(todayStr)),
+    [sessions, todayStr]
+  );
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [focusedDate, setFocusedDate] = useState<string | null>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const cellRefs = useRef<Map<string, HTMLButtonElement | null>>(new Map());
 
   useEffect(() => {
     const el = wrapperRef.current;
@@ -54,9 +65,93 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
     }
   }, []);
 
-  const todayStr = useMemo(() => toISODate(new Date()), []);
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        const current = toISODate(new Date());
+        setTodayStr((prev) => (prev === current ? prev : current));
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, []);
+
   const topicMap = useMemo(() => new Map(data.topics.map((t) => [t.id, t])), [data.topics]);
   const techMap = useMemo(() => new Map(data.techniques.map((t) => [t.id, t])), [data.techniques]);
+
+  const { cellMap, orderedDates, coordMap } = useMemo(() => {
+    const map = new Map<string, HeatmapCell>();
+    const dates: string[] = [];
+    const coords = new Map<string, { wIdx: number; dIdx: number }>();
+    weeks.forEach((week, wIdx) => {
+      week.cells.forEach((cell, dIdx) => {
+        map.set(cell.date, cell);
+        coords.set(cell.date, { wIdx, dIdx });
+        if (!cell.isFuture) {
+          dates.push(cell.date);
+        }
+      });
+    });
+    return { cellMap: map, orderedDates: dates, coordMap: coords };
+  }, [weeks]);
+
+  const tabTargetDate = useMemo(() => {
+    if (focusedDate && cellMap.get(focusedDate) && !cellMap.get(focusedDate)?.isFuture) {
+      return focusedDate;
+    }
+    if (selectedDate && cellMap.get(selectedDate) && !cellMap.get(selectedDate)?.isFuture) {
+      return selectedDate;
+    }
+    if (cellMap.get(todayStr) && !cellMap.get(todayStr)?.isFuture) {
+      return todayStr;
+    }
+    return orderedDates[orderedDates.length - 1] ?? null;
+  }, [focusedDate, selectedDate, todayStr, cellMap, orderedDates]);
+
+  const focusCell = useCallback((date: string) => {
+    setFocusedDate(date);
+    cellRefs.current.get(date)?.focus();
+  }, []);
+
+  const handleCellKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLButtonElement>, cellDate: string) => {
+      const coord = coordMap.get(cellDate);
+      if (!coord) return;
+
+      let nextCell: HeatmapCell | undefined;
+      if (e.key === 'ArrowRight') {
+        nextCell = weeks[coord.wIdx + 1]?.cells[coord.dIdx];
+      } else if (e.key === 'ArrowLeft') {
+        nextCell = weeks[coord.wIdx - 1]?.cells[coord.dIdx];
+      } else if (e.key === 'ArrowDown') {
+        if (coord.dIdx < 6) {
+          nextCell = weeks[coord.wIdx]?.cells[coord.dIdx + 1];
+        } else {
+          nextCell = weeks[coord.wIdx + 1]?.cells[0];
+        }
+      } else if (e.key === 'ArrowUp') {
+        if (coord.dIdx > 0) {
+          nextCell = weeks[coord.wIdx]?.cells[coord.dIdx - 1];
+        } else {
+          nextCell = weeks[coord.wIdx - 1]?.cells[6];
+        }
+      } else if (e.key === 'Home') {
+        const first = orderedDates[0];
+        if (first) nextCell = cellMap.get(first);
+      } else if (e.key === 'End') {
+        const last = orderedDates[orderedDates.length - 1];
+        if (last) nextCell = cellMap.get(last);
+      } else {
+        return;
+      }
+
+      e.preventDefault();
+      if (nextCell && !nextCell.isFuture) {
+        focusCell(nextCell.date);
+      }
+    },
+    [coordMap, weeks, orderedDates, cellMap, focusCell]
+  );
 
   const monthLabels = useMemo(() => {
     let prevMonth = -1;
@@ -91,11 +186,7 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }, [sessions, selectedDate]);
 
-  const activeCell =
-    hoveredCell ??
-    (selectedDate
-      ? weeks.flatMap((w) => w.cells).find((c) => c.date === selectedDate) ?? null
-      : null);
+  const activeCell = selectedDate ? cellMap.get(selectedDate) ?? null : null;
 
   return (
     <div className="card">
@@ -105,6 +196,7 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
             <Calendar size={18} color="var(--accent)" />
             Aktiivisuus
           </h2>
+          <p className="card-subtitle">Viimeiset 16 viikkoa &bull; väri kuvaa päiväkuormaa (min &times; RPE)</p>
         </div>
       </div>
 
@@ -122,7 +214,7 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
             ))}
           </div>
 
-          <div className="heatmap-grid">
+          <div className="heatmap-grid" role="grid" aria-label="16 viikon aktiivisuusruudukko">
             <div className="heatmap-weekdays" aria-hidden="true">
               {WEEKDAY_LABELS.map((label, idx) => (
                 <span key={idx}>{label}</span>
@@ -130,39 +222,39 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
             </div>
 
             {weeks.map((week) => (
-              <div key={week.weekStart} className="heatmap-week-col">
+              <div key={week.weekStart} className="heatmap-week-col" role="row">
                 {week.cells.map((cell) => {
                   const isSelected = selectedDate === cell.date;
                   const isToday = cell.date === todayStr;
                   const countLabel = cell.count === 1 ? '1 treeni' : `${cell.count} treeniä`;
+                  const fiDate = formatFinnishDate(cell.date);
+                  const ariaLabel = cell.isFuture
+                    ? `${fiDate}: tuleva päivä`
+                    : `${fiDate}${isToday ? ' (tänään)' : ''}: ${countLabel}, ${cell.minutes} min, kuorma ${cell.load.toLocaleString('fi-FI')}`;
                   return (
                     <button
                       key={cell.date}
+                      ref={(el) => {
+                        if (el) cellRefs.current.set(cell.date, el);
+                        else cellRefs.current.delete(cell.date);
+                      }}
                       type="button"
+                      role="gridcell"
+                      tabIndex={cell.isFuture ? -1 : tabTargetDate === cell.date ? 0 : -1}
                       disabled={cell.isFuture}
                       aria-disabled={cell.isFuture || undefined}
-                      aria-label={
-                        cell.isFuture
-                          ? `${cell.date}: tuleva päivä`
-                          : `${cell.date}${isToday ? ' (tänään)' : ''}: ${countLabel}, ${cell.minutes} min, kuorma ${cell.load}`
-                      }
+                      aria-label={ariaLabel}
+                      title={ariaLabel}
                       aria-pressed={cell.isFuture ? undefined : isSelected}
                       className={`heatmap-cell ${
                         cell.isFuture ? 'heatmap-future' : `heatmap-level-${cell.level}`
                       } ${isToday ? 'heatmap-cell-today' : ''} ${
                         isSelected ? 'heatmap-cell-selected' : ''
                       } ${cell.count >= 2 && !cell.isFuture ? 'heatmap-cell-multi' : ''}`}
-                      style={{ padding: 0 }}
-                      onMouseEnter={() => {
-                        if (!cell.isFuture) setHoveredCell(cell);
-                      }}
-                      onMouseLeave={() => setHoveredCell(null)}
-                      onFocus={() => {
-                        if (!cell.isFuture) setHoveredCell(cell);
-                      }}
-                      onBlur={() => setHoveredCell(null)}
+                      onKeyDown={(e) => handleCellKeyDown(e, cell.date)}
                       onClick={() => {
                         if (cell.isFuture) return;
+                        setFocusedDate(cell.date);
                         setSelectedDate((prev) => (prev === cell.date ? null : cell.date));
                       }}
                     />
@@ -184,25 +276,28 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
                 : 'Ei kirjattuja treenejä'}
             </span>
           ) : (
-            <span>Klikkaa päivää nähdäksesi tiedot</span>
+            <span>Valitse päivä nähdäksesi tiedot</span>
           )}
         </div>
 
-        <div className="heatmap-legend">
-          <span>Kuorma:</span>
+        <div className="heatmap-legend" aria-label="Kuormitusasteikko">
+          <span>0</span>
           <span className="heatmap-cell heatmap-level-0" title="0 (lepopäivä)" />
           <span className="heatmap-cell heatmap-level-1" title="1–299 (kevyt)" />
           <span className="heatmap-cell heatmap-level-2" title="300–549 (perus)" />
           <span className="heatmap-cell heatmap-level-3" title="550–899 (kova)" />
           <span className="heatmap-cell heatmap-level-4" title="900+ (erittäin kova)" />
           <span>900+</span>
+          <span className="heatmap-legend-multi" title="Valkoinen piste: vähintään 2 treeniä samana päivänä">
+            &bull; 2+ treeniä
+          </span>
         </div>
       </div>
 
       {selectedDate && (
         <div className="heatmap-day-preview">
           <div className="heatmap-day-preview-header">
-            <div style={{ fontWeight: 700, fontSize: 13 }}>
+            <div className="heatmap-day-preview-title">
               {formatFinnishDate(selectedDate)} (
               {selectedDaySessions.length === 1
                 ? '1 treeni'
@@ -232,17 +327,17 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
           </div>
 
           {selectedDaySessions.length > 0 ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+            <div className="heatmap-day-list">
               {selectedDaySessions.map((session) => {
                 const techNames = session.techniqueIds
                   .map((id) => techMap.get(id)?.name)
                   .filter((n): n is string => Boolean(n));
-                const load = session.durationMinutes * session.rpe;
+                const load = getSessionLoad(session);
                 return (
                   <div key={session.id} className="heatmap-day-session">
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5, minWidth: 0 }}>
+                    <div className="heatmap-day-session-body">
                       <div className="inline-row">
-                        <span style={{ fontWeight: 600, fontSize: 13 }} className="tabular-nums">
+                        <span className="heatmap-day-session-meta tabular-nums">
                           {session.durationMinutes} min &bull; RPE {session.rpe}/10 &bull; Kuorma{' '}
                           {load.toLocaleString('fi-FI')}
                         </span>
@@ -274,20 +369,19 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
                         })}
                       </div>
                       {techNames.length > 0 && (
-                        <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                        <div className="heatmap-day-session-detail">
                           <strong>Tekniikat:</strong> {techNames.join(', ')}
                         </div>
                       )}
                       {session.notes && (
-                        <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                          {session.notes}
-                        </div>
+                        <div className="heatmap-day-session-detail">{session.notes}</div>
                       )}
                     </div>
                     {onEditSession && (
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
+                        aria-label={`Muokkaa treeniä ${formatFinnishDate(selectedDate)}`}
                         onClick={() => onEditSession(session)}
                       >
                         <Edit3 size={14} />
@@ -299,8 +393,8 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
               })}
             </div>
           ) : (
-            <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
-              Tälle päivälle ei ole vielä kirjattu harjoituksia.
+            <p className="muted-note heatmap-empty-note">
+              Tälle päivälle ei ole vielä kirjattu treenejä.
             </p>
           )}
         </div>

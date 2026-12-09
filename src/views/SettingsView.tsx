@@ -9,14 +9,16 @@ import {
   LogOut,
   RefreshCw,
   RotateCcw,
+  SlidersHorizontal,
   Sparkles,
   Upload,
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useAuth } from '../context/AuthContext';
 import { useTraining } from '../context/TrainingContext';
-import { AppData } from '../types/training';
+import { AppData, WeeklyGoalMode } from '../types/training';
 import { toISODate } from '../utils/analytics';
+import { DEFAULT_SESSION_DURATION, DEFAULT_SESSION_RPE } from '../utils/preferences';
 import { exportAppDataJson, exportSessionsCsv, importAppDataJson } from '../utils/storage';
 
 interface SettingsViewProps {
@@ -38,6 +40,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
   const {
     data,
     preferences,
+    updatePreferences,
     loadDemoData,
     importData,
     resetData,
@@ -60,6 +63,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const defaultDuration = preferences.defaultDurationMinutes ?? DEFAULT_SESSION_DURATION;
+  const defaultRpe = preferences.defaultRpe ?? DEFAULT_SESSION_RPE;
 
   const importDiffSummary = useMemo(() => {
     if (!pendingImport) return null;
@@ -135,10 +141,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
     }
   };
 
-  const handleRequestDemoData = () => {
-    setConfirmDemoOpen(true);
-  };
-
   const performSignOut = async () => {
     await signOut();
     showToast('Kirjauduttu ulos. Data säilyy paikallisesti.', 'info');
@@ -156,11 +158,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div className="page-header" style={{ marginBottom: 4 }}>
+    <div className="stack-md">
+      <div className="page-header page-header-tight">
         <div>
           <h1 className="page-title">Asetukset</h1>
-          <p className="page-subtitle">Synkronointi, varmuuskopiointi ja datan hallinta</p>
+          <p className="page-subtitle">Synkronointi, harjoitusoletukset ja datan hallinta</p>
         </div>
       </div>
 
@@ -169,7 +171,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
         <div className="card-header">
           <div>
             <h2 className="card-title">
-              <Cloud size={18} color="#38bdf8" />
+              <Cloud size={18} color="var(--info)" />
               Pilvisynkronointi
             </h2>
             <p className="card-subtitle">
@@ -202,30 +204,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
         </div>
 
         {!isConfigured ? (
-          <p className="card-subtitle" style={{ margin: 0 }}>
+          <p className="card-subtitle modal-subtitle-reset">
             Paikallinen tallennus — treenit ja tekniikat säilyvät tässä selaimessa. Voit ottaa
             varmuuskopion JSON-tiedostona alta.
           </p>
         ) : !user ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div className="stack-sm">
             <div className="inline-row">
               <button type="button" className="btn btn-primary btn-sm" onClick={onOpenAuth}>
                 <LogIn size={15} />
                 Kirjaudu / Luo tili
               </button>
-              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              <span className="muted-note">
                 Nykyiset paikalliset treenit yhdistetään tilillesi kirjautuessa.
               </span>
             </div>
             {lastSyncedUserId && (
-              <p className="card-subtitle" style={{ margin: 0 }}>
+              <p className="card-subtitle modal-subtitle-reset">
                 Huomio: tämä laite on ollut aiemmin yhdistettynä pilvitiliin. Toiselle tilille
                 kirjautuminen korvaa paikallisen välimuistin kyseisen tilin tiedoilla.
               </p>
             )}
           </div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div className="stack-sm">
             <div className="inline-row">
               <button
                 type="button"
@@ -245,44 +247,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
                 Kirjaudu ulos
               </button>
               {lastSyncedAt && (
-                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                <span className="muted-note">
                   Viimeksi synkronoitu: {formatSyncTimestamp(lastSyncedAt)}
                 </span>
               )}
             </div>
             {hasPendingChanges && syncStatus !== 'syncing' && (
-              <div style={{ fontSize: 12, color: '#fbbf24' }}>
-                Paikallisia muutoksia odottaa synkronointia pilveen.
-              </div>
+              <div className="text-warn">Paikallisia muutoksia odottaa synkronointia pilveen.</div>
             )}
             {syncStatus === 'offline' && (
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  fontSize: 12,
-                  color: '#fbbf24',
-                }}
-              >
+              <div className="sync-offline-note">
                 <CloudOff size={14} />
-                Ei verkkoyhteyttä — muutokset tallennetaan paikallisesti ja synkronoidaan heti
-                yhteyden palattua.
+                <span>
+                  Ei verkkoyhteyttä — muutokset tallennetaan paikallisesti ja synkronoidaan heti
+                  yhteyden palattua.
+                </span>
               </div>
             )}
             {syncError && (
-              <div
-                className="auth-alert auth-alert-error"
-                role="alert"
-                style={{
-                  padding: '8px 12px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 10,
-                  flexWrap: 'wrap',
-                }}
-              >
+              <div className="auth-alert auth-alert-error sync-error-banner" role="alert">
                 <span>{syncError}</span>
                 <button
                   type="button"
@@ -295,6 +278,101 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
             )}
           </div>
         )}
+      </div>
+
+      {/* Training Preferences & Local Summary Card */}
+      <div className="card">
+        <div className="card-header">
+          <div>
+            <h2 className="card-title">
+              <SlidersHorizontal size={18} color="var(--accent)" />
+              Harjoitusasetukset &amp; tiedot
+            </h2>
+            <p className="card-subtitle">Viikkotavoite ja uuden kirjauksen oletusarvot</p>
+          </div>
+        </div>
+
+        <div className="cards-grid-2">
+          <div>
+            <label className="field-label" htmlFor="settings-goal-mode">
+              Viikkotavoite
+            </label>
+            <div className="inline-row">
+              <select
+                id="settings-goal-mode"
+                className="select goal-mode-select"
+                value={preferences.weeklyGoalMode}
+                onChange={(e) =>
+                  updatePreferences({ weeklyGoalMode: e.target.value as WeeklyGoalMode })
+                }
+              >
+                <option value="sessions">Treenit / vko</option>
+                <option value="minutes">Minuutit / vko</option>
+              </select>
+              <input
+                type="number"
+                inputMode="numeric"
+                aria-label="Viikkotavoitteen arvo"
+                className="input tabular-nums goal-value-input"
+                min={preferences.weeklyGoalMode === 'sessions' ? 1 : 15}
+                max={preferences.weeklyGoalMode === 'sessions' ? 21 : 2400}
+                value={
+                  preferences.weeklyGoalMode === 'sessions'
+                    ? preferences.weeklyGoalSessions
+                    : preferences.weeklyGoalMinutes
+                }
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  if (!Number.isFinite(val)) return;
+                  if (preferences.weeklyGoalMode === 'sessions') {
+                    updatePreferences({ weeklyGoalSessions: Math.max(1, Math.min(21, val)) });
+                  } else {
+                    updatePreferences({ weeklyGoalMinutes: Math.max(15, Math.min(2400, val)) });
+                  }
+                }}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="field-label" htmlFor="settings-default-duration">
+              Uuden treenin oletuskesto &amp; RPE
+            </label>
+            <div className="inline-row">
+              <select
+                id="settings-default-duration"
+                className="select flex-1"
+                value={defaultDuration}
+                onChange={(e) => updatePreferences({ defaultDurationMinutes: Number(e.target.value) })}
+              >
+                {[30, 45, 60, 75, 90, 120].map((m) => (
+                  <option key={m} value={m}>
+                    {m} min
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Uuden treenin oletus-RPE"
+                className="select flex-1"
+                value={defaultRpe}
+                onChange={(e) => updatePreferences({ defaultRpe: Number(e.target.value) })}
+              >
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((val) => (
+                  <option key={val} value={val}>
+                    RPE {val}/10
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div className="settings-summary-pills tabular-nums">
+          <span className="badge">{data.sessions.length} treeniä</span>
+          <span className="badge">{data.techniques.length} tekniikkaa</span>
+          <span className="badge">{data.topics.length} aihealuetta</span>
+          <span className="badge">{preferences.templates.length} treenipohjaa</span>
+        </div>
       </div>
 
       {/* Backup & Import Card */}
@@ -342,7 +420,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
             ref={fileInputRef}
             type="file"
             accept="application/json,.json"
-            style={{ display: 'none' }}
+            className="sr-only-file-input"
+            aria-hidden="true"
+            tabIndex={-1}
             onChange={handleImportFile}
           />
         </div>
@@ -352,8 +432,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
       <div className="card danger-zone-card">
         <div className="card-header">
           <div>
-            <h2 className="card-title" style={{ color: '#fda4af' }}>
-              <AlertTriangle size={17} color="#f43f5e" />
+            <h2 className="card-title danger-zone-title">
+              <AlertTriangle size={17} color="var(--accent)" />
               Vaaravyöhyke
             </h2>
             <p className="card-subtitle">
@@ -366,8 +446,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
         <div className="inline-row">
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={handleRequestDemoData}
+            className={`btn btn-sm ${data.sessions.length > 0 ? 'btn-danger' : 'btn-secondary'}`}
+            onClick={() => setConfirmDemoOpen(true)}
           >
             <Sparkles size={15} />
             Lataa esimerkkidata
@@ -445,7 +525,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
         }}
         onCancel={() => setPendingImport(null)}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div className="stack-xs">
           <label
             className={`import-mode-option ${importMode === 'merge' ? 'import-mode-option-active' : ''}`}
           >
@@ -456,8 +536,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
               onChange={() => setImportMode('merge')}
             />
             <div>
-              <div style={{ fontWeight: 600, fontSize: 13 }}>Yhdistä nykyisiin (suositeltu)</div>
-              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              <div className="import-mode-title">Yhdistä nykyisiin (suositeltu)</div>
+              <div className="import-mode-desc">
                 Lisää uudet merkinnät ja päivittää samalla ID:llä olevat; olemassa olevat treenit,
                 aiheet ja tekniikat säilyvät.
               </div>
@@ -473,10 +553,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
               onChange={() => setImportMode('replace')}
             />
             <div>
-              <div style={{ fontWeight: 600, fontSize: 13, color: '#fda4af' }}>Korvaa kaikki</div>
-              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              <div className="import-mode-title import-mode-title-danger">Korvaa kaikki</div>
+              <div className="import-mode-desc">
                 Poistaa nykyiset treenit (
-                {importDiffSummary ? `${importDiffSummary.removedSessionsOnReplace} kpl` : 'kaikki'}
+                {importDiffSummary ? `${importDiffSummary.removedSessionsOnReplace} treeniä` : 'kaikki'}
                 ), omat aiheet ja tekniikat ja korvaa ne tiedostolla
                 {user ? ' myös pilvisynkronoinnissa.' : '.'}
               </div>

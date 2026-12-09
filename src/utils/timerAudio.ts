@@ -130,9 +130,57 @@ export function stopWarningClap(): void {
   }
 }
 
+function scheduleClapperBuffer(ctx: AudioContext, buffer: AudioBuffer): void {
+  const baseTime = ctx.currentTime + 0.01;
+  for (const hit of CLAPPER_HITS) {
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+
+    const gainNode = ctx.createGain();
+    gainNode.gain.setValueAtTime(hit.gain, baseTime + hit.offsetSec);
+
+    source.connect(gainNode);
+    gainNode.connect(ctx.destination);
+    source.start(baseTime + hit.offsetSec);
+
+    activeClapperNodes.push(source);
+  }
+}
+
+function scheduleSynthesizedClapper(ctx: AudioContext): void {
+  const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * 0.055));
+  const noiseBuffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+  const channel = noiseBuffer.getChannelData(0);
+  for (let i = 0; i < sampleCount; i += 1) {
+    const decay = Math.exp(-i / (ctx.sampleRate * 0.012));
+    channel[i] = (Math.random() * 2 - 1) * decay;
+  }
+
+  const baseTime = ctx.currentTime + 0.01;
+  for (const hit of CLAPPER_HITS) {
+    const source = ctx.createBufferSource();
+    source.buffer = noiseBuffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1400, baseTime + hit.offsetSec);
+    filter.Q.setValueAtTime(1.6, baseTime + hit.offsetSec);
+
+    const gainNode = ctx.createGain();
+    gainNode.gain.setValueAtTime(hit.gain * 0.85, baseTime + hit.offsetSec);
+
+    source.connect(filter);
+    filter.connect(gainNode);
+    gainNode.connect(ctx.destination);
+    source.start(baseTime + hit.offsetSec);
+
+    activeClapperNodes.push(source);
+  }
+}
+
 /**
  * Ringside 10-second wooden clapper (three spaced hits: CLACK - CLACK - CLACK)
- * using the recorded single-hit clapper sample.
+ * using the recorded single-hit clapper sample, with a synthesized fallback.
  */
 export function playWarningClap(): void {
   try {
@@ -142,26 +190,22 @@ export function playWarningClap(): void {
     stopWarningClap();
     const runId = activeClapperRunId;
 
+    if (cachedClapperBuffer && cachedClapperBuffer.sampleRate === ctx.sampleRate && ctx.state === 'running') {
+      scheduleClapperBuffer(ctx, cachedClapperBuffer);
+      return;
+    }
+
     void (async () => {
       if (ctx.state === 'suspended') {
         await ctx.resume();
       }
       const buffer = await loadClapperBuffer(ctx);
-      if (!buffer || runId !== activeClapperRunId) return;
+      if (runId !== activeClapperRunId) return;
 
-      const baseTime = ctx.currentTime + 0.01;
-      for (const hit of CLAPPER_HITS) {
-        const source = ctx.createBufferSource();
-        source.buffer = buffer;
-
-        const gainNode = ctx.createGain();
-        gainNode.gain.setValueAtTime(hit.gain, baseTime + hit.offsetSec);
-
-        source.connect(gainNode);
-        gainNode.connect(ctx.destination);
-        source.start(baseTime + hit.offsetSec);
-
-        activeClapperNodes.push(source);
+      if (buffer) {
+        scheduleClapperBuffer(ctx, buffer);
+      } else {
+        scheduleSynthesizedClapper(ctx);
       }
     })().catch(() => {
       // Ignore audio errors in restricted environments

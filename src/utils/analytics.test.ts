@@ -8,9 +8,11 @@ import {
   calculateWeekStreak,
   filterSessionsByPreviousRange,
   filterSessionsByRange,
+  getActiveFocusNote,
   getCurrentWeekProgress,
   getHeatmapData,
   getProficiencyNudges,
+  getSessionLoad,
   getSessionTypeBreakdown,
   getSparringStats,
   getTechniqueStats,
@@ -38,9 +40,10 @@ function makeSession(overrides: Partial<TrainingSession>): TrainingSession {
 describe('analytics', () => {
   const now = new Date(2026, 11, 6); // 2026-12-06 (Sunday)
 
-  it('formats local ISO dates without UTC drift', () => {
+  it('formats local ISO dates without UTC drift and computes session load', () => {
     expect(toISODate(new Date(2026, 0, 5))).toBe('2026-01-05');
     expect(toISODate(now)).toBe('2026-12-06');
+    expect(getSessionLoad(makeSession({ durationMinutes: 75, rpe: 8 }))).toBe(600);
   });
 
   it('filters sessions accurately by range', () => {
@@ -249,5 +252,73 @@ describe('analytics', () => {
     expect(nudges[0].suggestedLevel).toBe('drilling');
 
     expect(getProficiencyNudges(techStats, { 'tech-jab': 'learning' })).toHaveLength(0);
+  });
+
+  it('computes active focus note with staleness, dismissal, and custom override', () => {
+    const s1 = makeSession({
+      id: 's1',
+      date: '2026-12-05',
+      createdAt: '2026-12-05T18:00:00.000Z',
+      nextFocus: 'Pidä etukäsi ylhäällä',
+    });
+
+    // Active when fresh
+    const active = getActiveFocusNote([s1], {}, now);
+    expect(active).toEqual({
+      text: 'Pidä etukäsi ylhäällä',
+      source: 'session',
+      date: '2026-12-05',
+      sessionId: 's1',
+    });
+
+    // Hidden when dismissed
+    expect(getActiveFocusNote([s1], { dismissedFocusSessionId: 's1' }, now)).toBeNull();
+
+    // Hidden when >= 3 newer sessions logged after it
+    const newer = [
+      makeSession({ id: 'n1', date: '2026-12-06', createdAt: '2026-12-06T10:00:00.000Z' }),
+      makeSession({ id: 'n2', date: '2026-12-06', createdAt: '2026-12-06T11:00:00.000Z' }),
+      makeSession({ id: 'n3', date: '2026-12-06', createdAt: '2026-12-06T12:00:00.000Z' }),
+    ];
+    expect(getActiveFocusNote([...newer, s1], {}, now)).toBeNull();
+
+    // Hidden when > 14 days old
+    const oldSession = makeSession({
+      id: 'old',
+      date: '2026-11-15',
+      createdAt: '2026-11-15T18:00:00.000Z',
+      nextFocus: 'Vanha fokus',
+    });
+    expect(getActiveFocusNote([oldSession], {}, now)).toBeNull();
+
+    // Newer custom note overrides older session focus
+    const withCustom = getActiveFocusNote(
+      [s1],
+      {
+        customFocusNote: 'Oma fokus salimatkalta',
+        customFocusUpdatedAt: '2026-12-06T09:00:00.000Z',
+      },
+      now
+    );
+    expect(withCustom?.source).toBe('custom');
+    expect(withCustom?.text).toBe('Oma fokus salimatkalta');
+
+    // Newer session nextFocus overrides older custom note
+    const s2 = makeSession({
+      id: 's2',
+      date: '2026-12-06',
+      createdAt: '2026-12-06T18:00:00.000Z',
+      nextFocus: 'Uusi treenifokus',
+    });
+    const overriddenBySession = getActiveFocusNote(
+      [s1, s2],
+      {
+        customFocusNote: 'Oma fokus salimatkalta',
+        customFocusUpdatedAt: '2026-12-06T09:00:00.000Z',
+      },
+      now
+    );
+    expect(overriddenBySession?.source).toBe('session');
+    expect(overriddenBySession?.text).toBe('Uusi treenifokus');
   });
 });

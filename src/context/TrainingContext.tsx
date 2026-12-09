@@ -414,7 +414,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           },
         };
       });
-      showToast('Treeni tallennettu!');
+      showToast('Treeni tallennettu.');
       return created;
     },
     [commitLocalUpdate, showToast]

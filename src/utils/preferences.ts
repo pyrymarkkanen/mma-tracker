@@ -8,6 +8,8 @@ import {
 
 export const PREFS_STORAGE_KEY = 'matlog_prefs_v1';
 export const MAX_FOCUS_TECHNIQUES = 3;
+export const DEFAULT_SESSION_DURATION = 60;
+export const DEFAULT_SESSION_RPE = 7;
 
 const VALID_SESSION_TYPES = new Set<SessionType>([
   'technique',
@@ -111,6 +113,8 @@ export function createDefaultPreferences(): UserPreferences {
     weeklyGoalMode: 'sessions',
     weeklyGoalSessions: 3,
     weeklyGoalMinutes: 180,
+    defaultDurationMinutes: DEFAULT_SESSION_DURATION,
+    defaultRpe: DEFAULT_SESSION_RPE,
     templates: DEFAULT_TEMPLATES.map((t) => ({
       ...t,
       sessionTypes: [...t.sessionTypes],
@@ -265,15 +269,46 @@ export function sanitizePreferences(raw: unknown): UserPreferences {
     parsed.weeklyGoalMinutes >= 15
       ? Math.min(2400, Math.round(parsed.weeklyGoalMinutes))
       : defaults.weeklyGoalMinutes;
+  const defaultDurationMinutes =
+    typeof parsed.defaultDurationMinutes === 'number' &&
+    Number.isFinite(parsed.defaultDurationMinutes) &&
+    parsed.defaultDurationMinutes > 0
+      ? Math.min(480, Math.max(5, Math.round(parsed.defaultDurationMinutes)))
+      : DEFAULT_SESSION_DURATION;
+  const defaultRpe =
+    typeof parsed.defaultRpe === 'number' &&
+    Number.isFinite(parsed.defaultRpe) &&
+    parsed.defaultRpe >= 1
+      ? Math.min(10, Math.round(parsed.defaultRpe))
+      : DEFAULT_SESSION_RPE;
+
+  const customFocusNote =
+    typeof parsed.customFocusNote === 'string' && parsed.customFocusNote.trim().length > 0
+      ? parsed.customFocusNote.trim().slice(0, 280)
+      : undefined;
+  const customFocusUpdatedAt =
+    customFocusNote && typeof parsed.customFocusUpdatedAt === 'string' && parsed.customFocusUpdatedAt.trim().length > 0
+      ? parsed.customFocusUpdatedAt.trim()
+      : undefined;
+  const dismissedFocusSessionId =
+    typeof parsed.dismissedFocusSessionId === 'string' &&
+    parsed.dismissedFocusSessionId.trim().length > 0
+      ? parsed.dismissedFocusSessionId.trim()
+      : undefined;
 
   return {
     weeklyGoalMode,
     weeklyGoalSessions,
     weeklyGoalMinutes,
+    defaultDurationMinutes,
+    defaultRpe,
     templates: sanitizeTemplates(parsed.templates, defaults.templates),
     focusTechniqueIds: sanitizeStringArray(parsed.focusTechniqueIds).slice(0, MAX_FOCUS_TECHNIQUES),
     customTimerPresets: sanitizeCustomTimerPresets(parsed.customTimerPresets),
     dismissedProficiencyNudges: sanitizeDismissedNudges(parsed.dismissedProficiencyNudges),
+    ...(customFocusNote ? { customFocusNote } : {}),
+    ...(customFocusUpdatedAt ? { customFocusUpdatedAt } : {}),
+    ...(dismissedFocusSessionId ? { dismissedFocusSessionId } : {}),
   };
 }
 

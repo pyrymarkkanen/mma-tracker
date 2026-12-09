@@ -3,8 +3,7 @@ import { Layout, NavTab } from './components/Layout';
 import { AuthProvider } from './context/AuthContext';
 import { TimerProvider } from './context/TimerContext';
 import { TrainingProvider } from './context/TrainingContext';
-import { TrainingSession } from './types/training';
-import type { QuickLogPreselect } from './views/DashboardView';
+import { QuickLogPreselect, TrainingSession } from './types/training';
 
 const DashboardView = lazy(() => import('./views/DashboardView'));
 const QuickLogView = lazy(() => import('./views/QuickLogView'));
@@ -19,13 +18,26 @@ const AuthModal = lazy(() =>
 const VALID_TABS = new Set<NavTab>(['dashboard', 'log', 'techniques', 'timer', 'history', 'settings']);
 
 const TAB_TITLES: Record<NavTab, string> = {
-  dashboard: 'Statistiikat — Reflexion',
+  dashboard: 'Tilastot — Reflexion',
   log: 'Kirjaa treeni — Reflexion',
   techniques: 'Tekniikkakirjasto — Reflexion',
   timer: 'Eräajastin — Reflexion',
   history: 'Treenihistoria — Reflexion',
   settings: 'Asetukset — Reflexion',
 };
+
+const ViewSkeleton: React.FC = () => (
+  <div className="view-skeleton" aria-busy="true" aria-label="Ladataan näkymää">
+    <div className="skeleton-header" />
+    <div className="kpi-grid">
+      <div className="skeleton-card" />
+      <div className="skeleton-card" />
+      <div className="skeleton-card" />
+      <div className="skeleton-card" />
+    </div>
+    <div className="skeleton-card skeleton-card-tall" />
+  </div>
+);
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -42,11 +54,11 @@ class ViewErrorBoundary extends Component<{ children: React.ReactNode }, ErrorBo
     if (this.state.hasError) {
       return (
         <div className="card empty-state" role="alert">
-          <p style={{ margin: '0 0 12px', fontWeight: 600, color: 'var(--text-primary)' }}>
+          <p className="error-boundary-title">
             Jokin meni pieleen näkymää ladattaessa.
           </p>
-          <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--text-muted)' }}>
-            Treenitietosi ovat tallessa. Lataa sovellus uudelleen jatkaaksesi.
+          <p className="error-boundary-desc">
+            Treenitietosi ovat tallessa. Lataa sovellus uudelleen tai vaihda näkymää jatkaaksesi.
           </p>
           <button
             type="button"
@@ -159,8 +171,8 @@ const AppContent: React.FC = () => {
         onOpenAuth={openAuthModal}
         onOpenSyncSettings={handleOpenSettings}
       >
-        <ViewErrorBoundary>
-          <Suspense fallback={<div className="card empty-state">Ladataan näkymää…</div>}>
+        <ViewErrorBoundary key={activeTab}>
+          <Suspense fallback={<ViewSkeleton />}>
             {activeTab === 'dashboard' && (
               <DashboardView
                 onQuickLog={handleOpenQuickLog}

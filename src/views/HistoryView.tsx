@@ -1,24 +1,31 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   ChevronDown,
-  Copy,
-  Edit3,
+  CloudOff,
   PlusCircle,
   RefreshCw,
   Search,
-  Trash2,
   X,
 } from 'lucide-react';
+import { SessionCard } from '../components/SessionCard';
 import { useAuth } from '../context/AuthContext';
 import { useTraining } from '../context/TrainingContext';
 import {
+  QuickLogPreselect,
   SESSION_TYPE_COLORS,
   SESSION_TYPE_LABELS,
   SessionType,
   TrainingSession,
 } from '../types/training';
-import { diffDays, groupSessionsByWeek, parseISODate, toISODate } from '../utils/analytics';
-import type { QuickLogPreselect } from './DashboardView';
+import {
+  addDays,
+  diffDays,
+  formatDurationHours,
+  groupSessionsByWeek,
+  parseISODate,
+  toISODate,
+} from '../utils/analytics';
 
 interface HistoryViewProps {
   onEditSession: (session: TrainingSession) => void;
@@ -41,7 +48,13 @@ function loadSavedHistoryState(): SavedHistoryState {
   try {
     const raw = window.sessionStorage.getItem(HISTORY_STATE_KEY);
     if (!raw) {
-      return { search: '', topicFilter: 'all', typeFilter: 'all', quickRange: 'all', visibleLimit: PAGE_SIZE };
+      return {
+        search: '',
+        topicFilter: 'all',
+        typeFilter: 'all',
+        quickRange: 'all',
+        visibleLimit: PAGE_SIZE,
+      };
     }
     const parsed = JSON.parse(raw) as Partial<SavedHistoryState>;
     return {
@@ -58,11 +71,17 @@ function loadSavedHistoryState(): SavedHistoryState {
           : PAGE_SIZE,
     };
   } catch {
-    return { search: '', topicFilter: 'all', typeFilter: 'all', quickRange: 'all', visibleLimit: PAGE_SIZE };
+    return {
+      search: '',
+      topicFilter: 'all',
+      typeFilter: 'all',
+      quickRange: 'all',
+      visibleLimit: PAGE_SIZE,
+    };
   }
 }
 
-function formatSessionDate(dateStr: string): string {
+function formatSearchDate(dateStr: string): string {
   return parseISODate(dateStr).toLocaleDateString('fi-FI', {
     weekday: 'short',
     day: 'numeric',
@@ -77,13 +96,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   onOpenSettings,
 }) => {
   const { user } = useAuth();
-  const {
-    data,
-    deleteSession,
-    syncStatus,
-    hasPendingChanges,
-    syncNow,
-  } = useTraining();
+  const { data, deleteSession, syncStatus, hasPendingChanges, syncNow } = useTraining();
 
   const initialFilters = useMemo(() => loadSavedHistoryState(), []);
   const [search, setSearch] = useState(initialFilters.search);
@@ -94,6 +107,11 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   const [expandedSessionIds, setExpandedSessionIds] = useState<Set<string>>(() => new Set());
   const [collapsedWeeks, setCollapsedWeeks] = useState<Set<string>>(() => new Set());
 
+  const toggleRefs = useRef<Map<string, HTMLButtonElement | null>>(new Map());
+  const todayStr = useMemo(() => toISODate(new Date()), []);
+  const yesterdayStr = useMemo(() => toISODate(addDays(new Date(), -1)), []);
+  const currentYear = useMemo(() => new Date().getFullYear(), []);
+
   const toggleSetEntry = (setter: React.Dispatch<React.SetStateAction<Set<string>>>, key: string) => {
     setter((prev) => {
       const next = new Set(prev);
@@ -103,8 +121,14 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     });
   };
 
-  const toggleSessionExpanded = (id: string) => toggleSetEntry(setExpandedSessionIds, id);
-  const toggleWeekCollapsed = (weekStart: string) => toggleSetEntry(setCollapsedWeeks, weekStart);
+  const toggleSessionExpanded = useCallback(
+    (id: string) => toggleSetEntry(setExpandedSessionIds, id),
+    []
+  );
+  const toggleWeekCollapsed = useCallback(
+    (weekStart: string) => toggleSetEntry(setCollapsedWeeks, weekStart),
+    []
+  );
 
   const filterKeyRef = useRef(`${search}|${topicFilter}|${typeFilter}|${quickRange}`);
 
@@ -145,6 +169,16 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     setVisibleLimit(PAGE_SIZE);
   };
 
+  const dateLabelCache = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const s of data.sessions) {
+      if (!map.has(s.date)) {
+        map.set(s.date, formatSearchDate(s.date).toLowerCase());
+      }
+    }
+    return map;
+  }, [data.sessions]);
+
   const filteredSessions = useMemo(() => {
     const q = search.trim().toLowerCase();
     const now = new Date();
@@ -169,7 +203,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             .map((st) => SESSION_TYPE_LABELS[st] ?? '')
             .join(' ')
             .toLowerCase();
-          const formattedDate = formatSessionDate(s.date).toLowerCase();
+          const formattedDate = dateLabelCache.get(s.date) ?? '';
           const hay = `${s.notes.toLowerCase()} ${(s.nextFocus ?? '').toLowerCase()} ${topicNames} ${techNames} ${typeNames} ${s.date} ${formattedDate}`;
           if (!hay.includes(q)) return false;
         }
@@ -178,7 +212,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       .sort((a, b) =>
         b.date !== a.date ? b.date.localeCompare(a.date) : b.createdAt.localeCompare(a.createdAt)
       );
-  }, [data.sessions, search, topicFilter, typeFilter, quickRange, topicMap, techMap]);
+  }, [data.sessions, search, topicFilter, typeFilter, quickRange, topicMap, techMap, dateLabelCache]);
 
   const allWeeklyGroups = useMemo(
     () => groupSessionsByWeek(filteredSessions),
@@ -198,50 +232,84 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
   const remainingCount = Math.max(0, filteredSessions.length - visibleSessionCount);
 
-  const handleRepeatSession = (session: TrainingSession) => {
-    onQuickLog({
-      date: toISODate(new Date()),
-      durationMinutes: session.durationMinutes,
-      rpe: session.rpe,
-      sessionTypes: session.sessionTypes,
-      topicIds: session.topicIds,
-      techniqueIds: session.techniqueIds,
-      sparringRounds: session.sparringRounds,
-      roundDurationMinutes: session.roundDurationMinutes,
-    });
-  };
+  const visibleOrderIds = useMemo(
+    () =>
+      weeklyGroups.flatMap((g) =>
+        collapsedWeeks.has(g.weekStart) ? [] : g.sessions.map((s) => s.id)
+      ),
+    [weeklyGroups, collapsedWeeks]
+  );
+
+  const handleRepeatSession = useCallback(
+    (session: TrainingSession) => {
+      onQuickLog({
+        date: toISODate(new Date()),
+        durationMinutes: session.durationMinutes,
+        rpe: session.rpe,
+        sessionTypes: session.sessionTypes,
+        topicIds: session.topicIds,
+        techniqueIds: session.techniqueIds,
+        sparringRounds: session.sparringRounds,
+        roundDurationMinutes: session.roundDurationMinutes,
+      });
+    },
+    [onQuickLog]
+  );
+
+  const handleDeleteSession = useCallback(
+    (sessionId: string) => {
+      const idx = visibleOrderIds.indexOf(sessionId);
+      const nextTargetId =
+        idx !== -1 ? visibleOrderIds[idx + 1] ?? visibleOrderIds[idx - 1] ?? null : null;
+
+      deleteSession(sessionId);
+
+      requestAnimationFrame(() => {
+        if (nextTargetId && toggleRefs.current.get(nextTargetId)) {
+          toggleRefs.current.get(nextTargetId)?.focus();
+        } else {
+          document.getElementById('main-content')?.focus();
+        }
+      });
+    },
+    [visibleOrderIds, deleteSession]
+  );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div className="page-header" style={{ marginBottom: 4 }}>
+    <div className="stack-md">
+      <div className="page-header page-header-tight">
         <div>
           <h1 className="page-title">Historia</h1>
-          <p className="page-subtitle">
-            {data.sessions.length === 1
-              ? '1 harjoitus'
-              : `${data.sessions.length} harjoitusta`}
+          <p className="page-subtitle tabular-nums">
+            {hasActiveFilters
+              ? `${filteredSessions.length} / ${data.sessions.length} treeniä`
+              : data.sessions.length === 1
+                ? '1 treeni'
+                : `${data.sessions.length} treeniä`}
           </p>
         </div>
       </div>
 
       {user && (syncStatus === 'error' || syncStatus === 'offline' || hasPendingChanges) && (
         <div
-          className="card"
-          style={{
-            padding: '10px 14px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
-            flexWrap: 'wrap',
-          }}
+          role="status"
+          className={`card sync-banner ${
+            syncStatus === 'error' ? 'sync-banner--error' : 'sync-banner--warn'
+          }`}
         >
-          <span style={{ fontSize: 13, color: syncStatus === 'error' ? '#fda4af' : '#fbbf24' }}>
-            {syncStatus === 'error'
-              ? 'Pilvisynkronoinnissa tapahtui virhe.'
-              : syncStatus === 'offline'
-                ? 'Offline-tila — muutokset synkronoidaan yhteyden palattua.'
-                : 'Paikallisia muutoksia odottaa synkronointia.'}
+          <span className="sync-banner-text">
+            {syncStatus === 'error' ? (
+              <AlertCircle size={15} />
+            ) : (
+              <CloudOff size={15} />
+            )}
+            <span>
+              {syncStatus === 'error'
+                ? 'Pilvisynkronoinnissa tapahtui virhe.'
+                : syncStatus === 'offline'
+                  ? 'Offline-tila — muutokset synkronoidaan yhteyden palattua.'
+                  : 'Paikallisia muutoksia odottaa synkronointia.'}
+            </span>
           </span>
           <div className="inline-row">
             <button
@@ -253,304 +321,177 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               <RefreshCw size={14} className={syncStatus === 'syncing' ? 'spin' : ''} />
               Synkronoi
             </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={onOpenSettings}
-            >
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenSettings}>
               Asetukset
             </button>
           </div>
         </div>
       )}
 
-          {/* Filters */}
-          <div className="card">
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div className="inline-row">
-                <div className="input-clear-wrap" style={{ flex: '1 1 200px' }}>
-                  <Search
-                    size={15}
-                    style={{
-                      position: 'absolute',
-                      left: 12,
-                      top: '50%',
-                      transform: 'translateY(-50%)',
-                      color: 'var(--text-muted)',
-                      pointerEvents: 'none',
-                    }}
-                  />
-                  <input
-                    type="text"
-                    className="input"
-                    style={{ paddingLeft: 36, paddingRight: search ? 38 : 12 }}
-                    placeholder="Hae muistiinpanoista, aiheista, tekniikoista tai päivästä..."
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                  {search && (
-                    <button
-                      type="button"
-                      className="input-clear-btn"
-                      aria-label="Tyhjennä haku"
-                      onClick={() => setSearch('')}
-                    >
-                      <X size={15} />
-                    </button>
-                  )}
-                </div>
-
-                <select
-                  className="select filter-select"
-                  aria-label="Suodata aihealueen mukaan"
-                  value={topicFilter}
-                  onChange={(e) => setTopicFilter(e.target.value)}
-                >
-                  <option value="all">Kaikki aiheet</option>
-                  {data.topics.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="inline-row" style={{ justifyContent: 'space-between' }}>
-                <div className="pill-group">
-                  {(Object.keys(SESSION_TYPE_LABELS) as SessionType[]).map((type) => (
-                    <button
-                      key={type}
-                      type="button"
-                      aria-pressed={typeFilter === type}
-                      className={`pill-btn pill-btn-type ${typeFilter === type ? 'active' : ''}`}
-                      style={{ '--pill-color': SESSION_TYPE_COLORS[type] } as React.CSSProperties}
-                      onClick={() => setTypeFilter((prev) => (prev === type ? 'all' : type))}
-                    >
-                      {SESSION_TYPE_LABELS[type]}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    aria-pressed={quickRange === '30d'}
-                    className={`pill-btn ${quickRange === '30d' ? 'active' : ''}`}
-                    onClick={() => setQuickRange((prev) => (prev === '30d' ? 'all' : '30d'))}
-                  >
-                    Viimeiset 30 pv
-                  </button>
-                </div>
-
-                {hasActiveFilters && (
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={clearFilters}>
-                    <X size={14} />
-                    Tyhjennä suodattimet
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Grouped Session List */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-            {weeklyGroups.map((group) => {
-              const isWeekCollapsed = collapsedWeeks.has(group.weekStart);
-
-              return (
-                <section
-                  key={group.weekStart}
-                  style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
-                >
-                  <button
-                    type="button"
-                    className="week-group-header"
-                    aria-expanded={!isWeekCollapsed}
-                    onClick={() => toggleWeekCollapsed(group.weekStart)}
-                  >
-                    <span className="week-group-title">
-                      <ChevronDown
-                        size={15}
-                        className={`week-group-chevron ${isWeekCollapsed ? 'collapsed' : ''}`}
-                      />
-                      <span>Viikko {group.weekNumber}</span>
-                    </span>
-                    <span className="week-group-count tabular-nums">
-                      {group.sessions.length === 1 ? '1 treeni' : `${group.sessions.length} treeniä`}
-                    </span>
-                  </button>
-
-                  {!isWeekCollapsed &&
-                    group.sessions.map((session) => {
-                      const validTechNames = session.techniqueIds
-                        .map((id) => techMap.get(id)?.name)
-                        .filter((name): name is string => Boolean(name));
-                      const isExpanded = expandedSessionIds.has(session.id);
-
-                      return (
-                        <article
-                          key={session.id}
-                          className={`session-item ${isExpanded ? 'expanded' : ''}`}
-                          onClick={(e) => {
-                            if ((e.target as HTMLElement).closest('button, a')) return;
-                            toggleSessionExpanded(session.id);
-                          }}
-                        >
-                          <div className="session-item-header">
-                            <button
-                              type="button"
-                              className="session-item-toggle"
-                              aria-expanded={isExpanded}
-                              aria-label={`${formatSessionDate(session.date)}, ${session.durationMinutes} min — ${
-                                isExpanded ? 'piilota tiedot' : 'näytä tiedot'
-                              }`}
-                              onClick={() => toggleSessionExpanded(session.id)}
-                            >
-                              <ChevronDown
-                                size={16}
-                                className={`session-chevron ${isExpanded ? 'open' : ''}`}
-                              />
-                              <span className="session-date">{formatSessionDate(session.date)}</span>
-                              <span className="session-duration tabular-nums">
-                                {session.durationMinutes} min
-                              </span>
-                            </button>
-
-                            <div className="session-item-actions">
-                              <button
-                                type="button"
-                                className="btn btn-ghost btn-sm"
-                                aria-label="Kopioi treeni tänään"
-                                title="Kirjaa samanlainen treeni tänään"
-                                onClick={() => handleRepeatSession(session)}
-                              >
-                                <Copy size={14} />
-                                Kopioi
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-ghost btn-sm"
-                                aria-label="Muokkaa treeniä"
-                                onClick={() => onEditSession(session)}
-                              >
-                                <Edit3 size={15} />
-                                Muokkaa
-                              </button>
-                            </div>
-                          </div>
-
-                          <div className="inline-row" style={{ gap: 6 }}>
-                            {session.sessionTypes.map((st) => (
-                              <span
-                                key={st}
-                                className="badge badge-tinted"
-                                style={{ '--pill-color': SESSION_TYPE_COLORS[st] } as React.CSSProperties}
-                              >
-                                {SESSION_TYPE_LABELS[st]}
-                              </span>
-                            ))}
-                            {session.topicIds.map((tid) => {
-                              const topic = topicMap.get(tid);
-                              if (!topic) return null;
-                              return (
-                                <span
-                                  key={tid}
-                                  className="badge badge-tinted"
-                                  style={{ '--pill-color': topic.color } as React.CSSProperties}
-                                >
-                                  {topic.name}
-                                </span>
-                              );
-                            })}
-                          </div>
-
-                          {isExpanded && (
-                            <div className="session-item-details">
-                              <div className="session-details-metrics tabular-nums">
-                                <span className="badge">RPE {session.rpe}/10</span>
-                                <span className="badge">
-                                  Kuorma {(session.durationMinutes * session.rpe).toLocaleString('fi-FI')}
-                                </span>
-                                {session.sparringRounds && (
-                                  <span
-                                    className="badge badge-tinted"
-                                    style={{
-                                      '--pill-color': SESSION_TYPE_COLORS.sparring,
-                                    } as React.CSSProperties}
-                                  >
-                                    {session.sparringRounds}
-                                    {session.roundDurationMinutes
-                                      ? ` × ${session.roundDurationMinutes} min sparria`
-                                      : ' sparrierää'}
-                                  </span>
-                                )}
-                              </div>
-
-                              {validTechNames.length > 0 && (
-                                <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-                                  <strong style={{ color: 'var(--text-primary)' }}>Tekniikat:</strong>{' '}
-                                  {validTechNames.join(', ')}
-                                </div>
-                              )}
-
-                              {session.notes && <p className="session-notes">{session.notes}</p>}
-
-                              {session.nextFocus && (
-                                <div className="session-next-focus">
-                                  <strong>Seuraava fokus:</strong> {session.nextFocus}
-                                </div>
-                              )}
-
-                              <div className="session-details-footer">
-                                <button
-                                  type="button"
-                                  className="btn btn-ghost-danger btn-sm"
-                                  aria-label="Poista treeni"
-                                  onClick={() => deleteSession(session.id)}
-                                >
-                                  <Trash2 size={14} />
-                                  Poista
-                                </button>
-                              </div>
-                            </div>
-                          )}
-                        </article>
-                      );
-                    })}
-                </section>
-              );
-            })}
-
-            {remainingCount > 0 && (
-              <div style={{ display: 'flex', justifyContent: 'center' }}>
+      {/* Filters */}
+      <div className="card">
+        <div className="stack-sm">
+          <div className="inline-row">
+            <div className="input-clear-wrap flex-1-wide">
+              <Search size={15} className="input-search-icon" />
+              <input
+                type="text"
+                className="input input-has-search-icon"
+                aria-label="Hae treeneistä"
+                placeholder="Hae muistiinpanoista, aiheista, tekniikoista tai päivästä..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              {search && (
                 <button
                   type="button"
-                  className="btn btn-secondary"
-                  onClick={() => setVisibleLimit((prev) => prev + PAGE_SIZE)}
+                  className="input-clear-btn"
+                  aria-label="Tyhjennä haku"
+                  onClick={() => setSearch('')}
                 >
-                  Näytä lisää treenejä ({remainingCount} jäljellä)
+                  <X size={15} />
                 </button>
-              </div>
-            )}
+              )}
+            </div>
 
-            {filteredSessions.length === 0 && (
-              <div className="card empty-state">
-                <p style={{ margin: '0 0 14px' }}>
-                  {data.sessions.length === 0
-                    ? 'Et ole vielä kirjannut yhtään treeniä.'
-                    : 'Ei hakuehtoja vastaavia treenejä.'}
-                </p>
-                {data.sessions.length === 0 ? (
-                  <button type="button" className="btn btn-primary btn-sm" onClick={() => onQuickLog()}>
-                    <PlusCircle size={15} />
-                    Kirjaa ensimmäinen treeni
-                  </button>
-                ) : (
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={clearFilters}>
-                    <X size={14} />
-                    Tyhjennä suodattimet
-                  </button>
-                )}
-              </div>
+            <select
+              className="select filter-select"
+              aria-label="Suodata aihealueen mukaan"
+              value={topicFilter}
+              onChange={(e) => setTopicFilter(e.target.value)}
+            >
+              <option value="all">Kaikki aihealueet</option>
+              {data.topics.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="inline-row row-between">
+            <div className="pill-group pill-row-scroll">
+              {(Object.keys(SESSION_TYPE_LABELS) as SessionType[]).map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  aria-pressed={typeFilter === type}
+                  className={`pill-btn pill-btn-type ${typeFilter === type ? 'active' : ''}`}
+                  style={{ '--pill-color': SESSION_TYPE_COLORS[type] } as React.CSSProperties}
+                  onClick={() => setTypeFilter((prev) => (prev === type ? 'all' : type))}
+                >
+                  {SESSION_TYPE_LABELS[type]}
+                </button>
+              ))}
+              <button
+                type="button"
+                aria-pressed={quickRange === '30d'}
+                className={`pill-btn ${quickRange === '30d' ? 'active' : ''}`}
+                onClick={() => setQuickRange((prev) => (prev === '30d' ? 'all' : '30d'))}
+              >
+                Viimeiset 30 pv
+              </button>
+            </div>
+
+            {hasActiveFilters && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={clearFilters}>
+                <X size={14} />
+                Tyhjennä suodattimet
+              </button>
             )}
           </div>
+        </div>
+      </div>
+
+      {/* Grouped Session List */}
+      <div className="stack-lg">
+        {weeklyGroups.map((group) => {
+          const isWeekCollapsed = collapsedWeeks.has(group.weekStart);
+          const groupYear = parseISODate(group.weekStart).getFullYear();
+          const yearSuffix = groupYear !== currentYear ? ` ${groupYear}` : '';
+
+          return (
+            <section key={group.weekStart} className="stack-sm">
+              <button
+                type="button"
+                className="week-group-header"
+                aria-expanded={!isWeekCollapsed}
+                onClick={() => toggleWeekCollapsed(group.weekStart)}
+              >
+                <span className="week-group-title">
+                  <ChevronDown
+                    size={15}
+                    className={`week-group-chevron ${isWeekCollapsed ? 'collapsed' : ''}`}
+                  />
+                  <span>
+                    Vko {group.weekNumber} &bull; {group.rangeLabel}
+                    {yearSuffix}
+                  </span>
+                </span>
+                <span className="week-group-count tabular-nums">
+                  {group.sessions.length === 1 ? '1 treeni' : `${group.sessions.length} treeniä`} &bull;{' '}
+                  {formatDurationHours(group.totalMinutes)}
+                </span>
+              </button>
+
+              {!isWeekCollapsed &&
+                group.sessions.map((session) => (
+                  <SessionCard
+                    key={session.id}
+                    session={session}
+                    topicMap={topicMap}
+                    techMap={techMap}
+                    isExpanded={expandedSessionIds.has(session.id)}
+                    todayStr={todayStr}
+                    yesterdayStr={yesterdayStr}
+                    currentYear={currentYear}
+                    toggleBtnRef={(el) => {
+                      if (el) toggleRefs.current.set(session.id, el);
+                      else toggleRefs.current.delete(session.id);
+                    }}
+                    onToggleExpand={toggleSessionExpanded}
+                    onRepeat={handleRepeatSession}
+                    onEdit={onEditSession}
+                    onDelete={handleDeleteSession}
+                  />
+                ))}
+            </section>
+          );
+        })}
+
+        {remainingCount > 0 && (
+          <div className="center-row">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setVisibleLimit((prev) => prev + PAGE_SIZE)}
+            >
+              Näytä lisää treenejä ({remainingCount} jäljellä)
+            </button>
+          </div>
+        )}
+
+        {filteredSessions.length === 0 && (
+          <div className="card empty-state">
+            <p className="empty-state-text">
+              {data.sessions.length === 0
+                ? 'Et ole vielä kirjannut yhtään treeniä.'
+                : 'Ei hakuehtoja vastaavia treenejä.'}
+            </p>
+            {data.sessions.length === 0 ? (
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => onQuickLog()}>
+                <PlusCircle size={15} />
+                Kirjaa ensimmäinen treeni
+              </button>
+            ) : (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={clearFilters}>
+                <X size={14} />
+                Tyhjennä suodattimet
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 };

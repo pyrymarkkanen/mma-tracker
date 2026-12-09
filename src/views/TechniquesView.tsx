@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -9,6 +9,7 @@ import {
   Plus,
   PlusCircle,
   Search,
+  Sparkles,
   Target,
   Trash2,
   X,
@@ -20,19 +21,22 @@ import {
   PROFICIENCY_LABELS,
   PROFICIENCY_ORDER,
   ProficiencyLevel,
+  QuickLogPreselect,
+  TOPIC_COLOR_NAMES,
   TOPIC_COLOR_PRESETS,
   Technique,
   Topic,
   TopicCategory,
 } from '../types/training';
 import { getTechniqueStats } from '../utils/analytics';
-import type { QuickLogPreselect } from './DashboardView';
 
 interface TechniquesViewProps {
   onQuickLog: (preselect?: QuickLogPreselect) => void;
 }
 
-type SortKey = 'rusty' | 'unpracticed' | 'most' | 'proficiency' | 'name';
+type SortKey = 'rusty' | 'most' | 'proficiency' | 'name';
+
+const TECHNIQUES_STATE_KEY = 'matlog_techniques_filters_v1';
 
 const PROFICIENCY_LEVELS: ProficiencyLevel[] = [
   'learning',
@@ -41,9 +45,58 @@ const PROFICIENCY_LEVELS: ProficiencyLevel[] = [
   'go_to',
 ];
 
-function nextProficiency(current: ProficiencyLevel): ProficiencyLevel {
-  const idx = PROFICIENCY_LEVELS.indexOf(current);
-  return PROFICIENCY_LEVELS[(idx + 1) % PROFICIENCY_LEVELS.length];
+interface SavedTechniquesState {
+  search: string;
+  topicFilter: string;
+  proficiencyFilter: ProficiencyLevel | 'all';
+  onlyRusty: boolean;
+  onlyUnpracticed: boolean;
+  sortBy: SortKey;
+}
+
+function loadSavedTechniquesState(): SavedTechniquesState {
+  try {
+    const raw = window.sessionStorage.getItem(TECHNIQUES_STATE_KEY);
+    if (!raw) {
+      return {
+        search: '',
+        topicFilter: 'all',
+        proficiencyFilter: 'all',
+        onlyRusty: false,
+        onlyUnpracticed: false,
+        sortBy: 'rusty',
+      };
+    }
+    const parsed = JSON.parse(raw) as Partial<SavedTechniquesState>;
+    const sortBy: SortKey =
+      parsed.sortBy === 'most' ||
+      parsed.sortBy === 'proficiency' ||
+      parsed.sortBy === 'name' ||
+      parsed.sortBy === 'rusty'
+        ? parsed.sortBy
+        : 'rusty';
+    const proficiencyFilter: ProficiencyLevel | 'all' =
+      parsed.proficiencyFilter && parsed.proficiencyFilter in PROFICIENCY_LABELS
+        ? (parsed.proficiencyFilter as ProficiencyLevel)
+        : 'all';
+    return {
+      search: typeof parsed.search === 'string' ? parsed.search : '',
+      topicFilter: typeof parsed.topicFilter === 'string' ? parsed.topicFilter : 'all',
+      proficiencyFilter,
+      onlyRusty: Boolean(parsed.onlyRusty),
+      onlyUnpracticed: Boolean(parsed.onlyUnpracticed),
+      sortBy,
+    };
+  } catch {
+    return {
+      search: '',
+      topicFilter: 'all',
+      proficiencyFilter: 'all',
+      onlyRusty: false,
+      onlyUnpracticed: false,
+      sortBy: 'rusty',
+    };
+  }
 }
 
 export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) => {
@@ -51,20 +104,22 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
     data,
     preferences,
     addTechnique,
-    updateTechnique,
     deleteTechnique,
     toggleFocusTechnique,
     addTopic,
     updateTopic,
     deleteTopic,
-    showToast,
   } = useTraining();
 
-  const [search, setSearch] = useState('');
-  const [topicFilter, setTopicFilter] = useState<string>('all');
-  const [proficiencyFilter, setProficiencyFilter] = useState<ProficiencyLevel | 'all'>('all');
-  const [onlyRusty, setOnlyRusty] = useState(false);
-  const [sortBy, setSortBy] = useState<SortKey>('rusty');
+  const initialFilters = useMemo(() => loadSavedTechniquesState(), []);
+  const [search, setSearch] = useState(initialFilters.search);
+  const [topicFilter, setTopicFilter] = useState<string>(initialFilters.topicFilter);
+  const [proficiencyFilter, setProficiencyFilter] = useState<ProficiencyLevel | 'all'>(
+    initialFilters.proficiencyFilter
+  );
+  const [onlyRusty, setOnlyRusty] = useState(initialFilters.onlyRusty);
+  const [onlyUnpracticed, setOnlyUnpracticed] = useState(initialFilters.onlyUnpracticed);
+  const [sortBy, setSortBy] = useState<SortKey>(initialFilters.sortBy);
 
   // Add technique form
   const [showAddTech, setShowAddTech] = useState(false);
@@ -93,6 +148,22 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
   // Technique detail modal
   const [detailTechId, setDetailTechId] = useState<string | null>(null);
 
+  useEffect(() => {
+    try {
+      const payload: SavedTechniquesState = {
+        search,
+        topicFilter,
+        proficiencyFilter,
+        onlyRusty,
+        onlyUnpracticed,
+        sortBy,
+      };
+      window.sessionStorage.setItem(TECHNIQUES_STATE_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [search, topicFilter, proficiencyFilter, onlyRusty, onlyUnpracticed, sortBy]);
+
   const stats = useMemo(
     () => getTechniqueStats(data.sessions, data.sessions, data.techniques, data.topics),
     [data.sessions, data.techniques, data.topics]
@@ -109,6 +180,10 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
   }, [data.techniques]);
 
   const rustyCount = useMemo(() => stats.filter((s) => s.isRusty).length, [stats]);
+  const unpracticedCount = useMemo(
+    () => stats.filter((s) => s.daysSinceLastPracticed === null).length,
+    [stats]
+  );
 
   const detailTechnique = useMemo(
     () => (detailTechId ? techMap.get(detailTechId) ?? null : null),
@@ -116,13 +191,18 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
   );
 
   const hasActiveFilters =
-    search.trim() !== '' || topicFilter !== 'all' || proficiencyFilter !== 'all' || onlyRusty;
+    search.trim() !== '' ||
+    topicFilter !== 'all' ||
+    proficiencyFilter !== 'all' ||
+    onlyRusty ||
+    onlyUnpracticed;
 
   const clearFilters = () => {
     setSearch('');
     setTopicFilter('all');
     setProficiencyFilter('all');
     setOnlyRusty(false);
+    setOnlyUnpracticed(false);
   };
 
   const filteredStats = useMemo(() => {
@@ -133,7 +213,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
         return false;
       }
       if (onlyRusty && !item.isRusty) return false;
-      if (sortBy === 'unpracticed' && item.daysSinceLastPracticed !== null) return false;
+      if (onlyUnpracticed && item.daysSinceLastPracticed !== null) return false;
       if (q) {
         const hay = `${item.technique.name} ${item.technique.positionTag ?? ''} ${item.technique.notes}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -148,14 +228,14 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
       if (sortBy === 'proficiency') {
         return b.proficiencyScore - a.proficiencyScore || b.totalCount - a.totalCount;
       }
-      if (sortBy === 'name' || sortBy === 'unpracticed') {
+      if (sortBy === 'name') {
         return a.technique.name.localeCompare(b.technique.name, 'fi');
       }
       const aDays = a.daysSinceLastPracticed ?? -1;
       const bDays = b.daysSinceLastPracticed ?? -1;
       return bDays - aDays || b.totalCount - a.totalCount;
     });
-  }, [stats, search, topicFilter, proficiencyFilter, onlyRusty, sortBy]);
+  }, [stats, search, topicFilter, proficiencyFilter, onlyRusty, onlyUnpracticed, sortBy]);
 
   const topicDeleteImpact = useMemo(() => {
     if (!topicToDelete) return { techCount: 0, sessionCount: 0, alternatives: [] as Topic[] };
@@ -254,8 +334,8 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
   };
 
   return (
-    <div>
-      <div className="page-header">
+    <div className="stack-md">
+      <div className="page-header page-header-tight">
         <div>
           <h1 className="page-title">Tekniikat &amp; Aihealueet</h1>
         </div>
@@ -281,20 +361,17 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
       </div>
 
       {showAddTopic && (
-        <div className="card" style={{ marginBottom: 16 }}>
+        <div className="card">
           <div className="card-header">
             <h2 className="card-title">Hallitse aihealueita ja lajeja</h2>
           </div>
 
-          <form
-            onSubmit={handleAddTopic}
-            style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}
-          >
+          <form onSubmit={handleAddTopic} className="stack-sm mb-md">
             <div className="inline-row">
               <input
                 type="text"
-                className="input"
-                style={{ flex: '1 1 180px', minWidth: 0 }}
+                className="input flex-1-wide min-w-0"
+                aria-label="Uuden aihealueen nimi"
                 placeholder="Uusi aihe tai laji (esim. Juoksu, Sali, Lukkopaini)"
                 value={newTopicName}
                 onChange={(e) => setNewTopicName(e.target.value)}
@@ -302,6 +379,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
               />
               <select
                 className="select filter-select"
+                aria-label="Uuden aihealueen kategoria"
                 value={newTopicCategory}
                 onChange={(e) => setNewTopicCategory(e.target.value as TopicCategory)}
               >
@@ -309,13 +387,13 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
                 <option value="other">Muu urheilu</option>
               </select>
             </div>
-            <div className="inline-row" style={{ justifyContent: 'space-between' }}>
+            <div className="inline-row row-between">
               <div className="inline-row">
                 {TOPIC_COLOR_PRESETS.map((c) => (
                   <button
                     key={c}
                     type="button"
-                    aria-label={`Väri ${c}`}
+                    aria-label={`Väri: ${TOPIC_COLOR_NAMES[c] ?? c}`}
                     aria-pressed={newTopicColor === c}
                     className={`color-swatch-btn ${newTopicColor === c ? 'active' : ''}`}
                     onClick={() => setNewTopicColor(c)}
@@ -332,24 +410,12 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
           </form>
 
           {editingTopic && (
-            <form
-              onSubmit={handleSaveEditTopic}
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 10,
-                marginBottom: 16,
-                padding: 12,
-                borderRadius: 'var(--radius-md)',
-                background: 'var(--bg-elevated)',
-              }}
-            >
+            <form onSubmit={handleSaveEditTopic} className="inline-create-panel mb-md">
               <div className="inline-row">
                 <input
                   type="text"
-                  className="input"
+                  className="input flex-1-wide min-w-0"
                   aria-label="Aihealueen nimi"
-                  style={{ flex: '1 1 180px', minWidth: 0 }}
                   value={editTopicName}
                   onChange={(e) => setEditTopicName(e.target.value)}
                   required
@@ -364,13 +430,13 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
                   <option value="other">Muu urheilu</option>
                 </select>
               </div>
-              <div className="inline-row" style={{ justifyContent: 'space-between' }}>
+              <div className="inline-row row-between">
                 <div className="inline-row">
                   {TOPIC_COLOR_PRESETS.map((c) => (
                     <button
                       key={c}
                       type="button"
-                      aria-label={`Valitse väri ${c}`}
+                      aria-label={`Väri: ${TOPIC_COLOR_NAMES[c] ?? c}`}
                       aria-pressed={editTopicColor === c}
                       className={`color-swatch-btn ${editTopicColor === c ? 'active' : ''}`}
                       onClick={() => setEditTopicColor(c)}
@@ -400,15 +466,15 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
           <div className="cards-grid-2">
             {data.topics.map((topic) => (
               <div key={topic.id} className="topic-manage-row">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                <div className="topic-manage-info">
                   <span className="color-dot" style={{ backgroundColor: topic.color }} />
-                  <span style={{ fontWeight: 600, fontSize: 13 }}>{topic.name}</span>
-                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                  <span className="topic-manage-name">{topic.name}</span>
+                  <span className="topic-manage-meta">
                     {topic.category === 'mma' ? 'MMA' : 'Muu'} &bull;{' '}
-                    {topicTechCounts.get(topic.id) ?? 0} kpl
+                    {topicTechCounts.get(topic.id) ?? 0} tekniikkaa
                   </span>
                 </div>
-                <div className="inline-row" style={{ gap: 4, flexShrink: 0 }}>
+                <div className="inline-row topic-manage-actions">
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
@@ -435,7 +501,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
       )}
 
       {showAddTech && (
-        <form onSubmit={handleAddTechnique} className="card form-stack" style={{ marginBottom: 16 }}>
+        <form onSubmit={handleAddTechnique} className="card form-stack">
           <h2 className="card-title">
             <BookOpen size={17} color="var(--accent)" />
             Lisää uusi tekniikka
@@ -486,6 +552,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
                   className={`pill-btn ${newTechProficiency === lvl ? 'active' : ''}`}
                   onClick={() => setNewTechProficiency(lvl)}
                 >
+                  {newTechProficiency === lvl && <Check size={14} />}
                   {PROFICIENCY_LABELS[lvl]}
                 </button>
               ))}
@@ -506,7 +573,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
             />
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+          <div className="form-actions-end">
             <button
               type="button"
               className="btn btn-secondary btn-sm"
@@ -522,24 +589,14 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
       )}
 
       {/* Search & Filters */}
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div className="inline-row" style={{ marginBottom: 12 }}>
-          <div className="input-clear-wrap" style={{ flex: '1 1 200px' }}>
-            <Search
-              size={15}
-              style={{
-                position: 'absolute',
-                left: 12,
-                top: '50%',
-                transform: 'translateY(-50%)',
-                color: 'var(--text-muted)',
-                pointerEvents: 'none',
-              }}
-            />
+      <div className="card">
+        <div className="inline-row mb-sm">
+          <div className="input-clear-wrap flex-1-wide">
+            <Search size={15} className="input-search-icon" />
             <input
               type="text"
-              className="input"
-              style={{ paddingLeft: 36, paddingRight: search ? 38 : 12 }}
+              className="input input-has-search-icon"
+              aria-label="Hae tekniikkaa"
               placeholder="Hae tekniikkaa nimellä, positiolla tai muistiinpanoilla..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -577,21 +634,23 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
             onChange={(e) => setSortBy(e.target.value as SortKey)}
           >
             <option value="rusty">Kauimmin tauolla</option>
-            <option value="unpracticed">Ei vielä harjoiteltu</option>
             <option value="most">Eniten treenattu</option>
             <option value="proficiency">Taitotaso</option>
             <option value="name">Nimi A–Ö</option>
           </select>
         </div>
 
-        <div className="pill-group">
+        <div className="pill-group pill-row-scroll">
           <button
             type="button"
-            aria-pressed={topicFilter === 'all' && !onlyRusty}
-            className={`pill-btn ${topicFilter === 'all' && !onlyRusty ? 'active' : ''}`}
+            aria-pressed={topicFilter === 'all' && !onlyRusty && !onlyUnpracticed}
+            className={`pill-btn ${
+              topicFilter === 'all' && !onlyRusty && !onlyUnpracticed ? 'active' : ''
+            }`}
             onClick={() => {
               setTopicFilter('all');
               setOnlyRusty(false);
+              setOnlyUnpracticed(false);
             }}
           >
             Kaikki ({data.techniques.length})
@@ -602,8 +661,17 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
             className={`pill-btn ${onlyRusty ? 'active' : ''}`}
             onClick={() => setOnlyRusty((v) => !v)}
           >
-            <AlertTriangle size={13} color="#f59e0b" />
+            <AlertTriangle size={13} color="var(--warning)" />
             Ruostumassa ({rustyCount})
+          </button>
+          <button
+            type="button"
+            aria-pressed={onlyUnpracticed}
+            className={`pill-btn ${onlyUnpracticed ? 'active' : ''}`}
+            onClick={() => setOnlyUnpracticed((v) => !v)}
+          >
+            <Sparkles size={13} color="var(--info)" />
+            Kokeilematta ({unpracticedCount})
           </button>
           {data.topics.map((topic) => (
             <button
@@ -612,7 +680,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
               aria-pressed={topicFilter === topic.id}
               className={`pill-btn pill-btn-topic ${topicFilter === topic.id ? 'active' : ''}`}
               style={{ '--pill-color': topic.color } as React.CSSProperties}
-              onClick={() => setTopicFilter(topic.id)}
+              onClick={() => setTopicFilter((prev) => (prev === topic.id ? 'all' : topic.id))}
             >
               {topic.name} ({topicTechCounts.get(topic.id) ?? 0})
             </button>
@@ -624,6 +692,10 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
             </button>
           )}
         </div>
+
+        <div className="tech-filter-count tabular-nums">
+          Näytetään {filteredStats.length} / {data.techniques.length} tekniikkaa
+        </div>
       </div>
 
       {/* Lightweight Technique Cards */}
@@ -631,6 +703,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
         {filteredStats.map((stat) => {
           const { technique, topic } = stat;
           const relatedCount = technique.relatedTechniqueIds?.length ?? 0;
+          const isFocused = preferences.focusTechniqueIds.includes(technique.id);
           return (
             <article
               key={technique.id}
@@ -642,41 +715,38 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
                 setDetailTechId(technique.id);
               }}
             >
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'flex-start',
-                  gap: 8,
-                }}
-              >
-                <button
-                  type="button"
-                  className="tech-card-title-btn"
-                  onClick={() => setDetailTechId(technique.id)}
-                >
-                  {technique.name}
-                </button>
+              <div className="tech-card-top">
+                <div className="tech-card-heading">
+                  <button
+                    type="button"
+                    className="tech-card-title-btn"
+                    onClick={() => setDetailTechId(technique.id)}
+                  >
+                    {technique.name}
+                  </button>
+                  {topic && (
+                    <div className="tech-card-topic-label">
+                      <span className="color-dot" style={{ backgroundColor: topic.color }} />
+                      <span>{topic.name}</span>
+                    </div>
+                  )}
+                </div>
 
                 <div className="tech-card-corner">
                   <button
                     type="button"
-                    aria-pressed={preferences.focusTechniqueIds.includes(technique.id)}
+                    aria-pressed={isFocused}
                     aria-label={
-                      preferences.focusTechniqueIds.includes(technique.id)
+                      isFocused
                         ? `Poista ${technique.name} treenifokuksesta`
                         : `Kiinnitä ${technique.name} seuraavan treenin fokukseen`
                     }
                     title={
-                      preferences.focusTechniqueIds.includes(technique.id)
+                      isFocused
                         ? 'Kiinnitetty seuraavan treenin fokukseen'
                         : 'Kiinnitä seuraavan treenin fokukseen'
                     }
-                    className={`btn btn-sm ${
-                      preferences.focusTechniqueIds.includes(technique.id)
-                        ? 'btn-primary'
-                        : 'btn-ghost'
-                    }`}
+                    className={`btn btn-sm ${isFocused ? 'btn-primary' : 'btn-ghost'}`}
                     onClick={() => toggleFocusTechnique(technique.id)}
                   >
                     <Target size={14} />
@@ -688,28 +758,13 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
                   >
                     {stat.totalCount}
                   </span>
-                  <button
-                    type="button"
-                    aria-label={`Poista ${technique.name}`}
-                    className="btn btn-ghost-danger btn-sm"
-                    onClick={() => handleRequestDeleteTech(technique)}
-                  >
-                    <Trash2 size={15} />
-                  </button>
                 </div>
               </div>
 
-              <div className="inline-row" style={{ gap: 6 }}>
-                <button
-                  type="button"
+              <div className="inline-row inline-row-tight">
+                <span
                   className={`proficiency-pill proficiency-${technique.proficiency}`}
-                  title="Klikkaa vaihtaaksesi taitotasoa"
-                  aria-label={`Taitotaso ${PROFICIENCY_LABELS[technique.proficiency]} — klikkaa vaihtaaksesi`}
-                  onClick={() => {
-                    const next = nextProficiency(technique.proficiency);
-                    updateTechnique(technique.id, { proficiency: next });
-                    showToast(`${technique.name}: ${PROFICIENCY_LABELS[next]}`, 'info');
-                  }}
+                  title="Taitotaso — avaa kortti muokataksesi"
                 >
                   <span className="proficiency-bars" aria-hidden="true">
                     {[0, 1, 2, 3].map((i) => (
@@ -720,7 +775,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
                     ))}
                   </span>
                   <span>{PROFICIENCY_LABELS[technique.proficiency]}</span>
-                </button>
+                </span>
                 {technique.positionTag && (
                   <span className="badge badge-info">{technique.positionTag}</span>
                 )}
@@ -744,8 +799,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
                     href={technique.videoUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="badge"
-                    style={{ textDecoration: 'none' }}
+                    className="badge badge-link"
                     title="Avaa opetusvideo"
                   >
                     <ExternalLink size={11} />
@@ -754,7 +808,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
                 )}
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 'auto' }}>
+              <div className="tech-card-footer">
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
@@ -776,12 +830,23 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
 
       {filteredStats.length === 0 && (
         <div className="card empty-state">
-          <p style={{ margin: '0 0 10px' }}>Ei hakuehtoja vastaavia tekniikoita.</p>
-          {hasActiveFilters && (
-            <button type="button" className="btn btn-secondary btn-sm" onClick={clearFilters}>
-              <X size={14} />
-              Tyhjennä suodattimet
+          <p className="empty-state-text">
+            {data.techniques.length === 0
+              ? 'Kirjastossa ei ole vielä yhtään tekniikkaa.'
+              : 'Ei hakuehtoja vastaavia tekniikoita.'}
+          </p>
+          {data.techniques.length === 0 ? (
+            <button type="button" className="btn btn-primary btn-sm" onClick={handleToggleAddTech}>
+              <PlusCircle size={14} />
+              Lisää ensimmäinen tekniikka
             </button>
+          ) : (
+            hasActiveFilters && (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={clearFilters}>
+                <X size={14} />
+                Tyhjennä suodattimet
+              </button>
+            )
           )}
         </div>
       )}
@@ -846,6 +911,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
         technique={detailTechnique}
         onClose={() => setDetailTechId(null)}
         onSelectTechnique={(nextId) => setDetailTechId(nextId)}
+        onDelete={handleRequestDeleteTech}
       />
     </div>
   );
