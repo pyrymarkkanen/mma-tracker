@@ -1,4 +1,8 @@
+import clapperSampleUrl from '../assets/clapper.mp3';
+
 let sharedAudioCtx: AudioContext | null = null;
+let cachedClapperBuffer: AudioBuffer | null = null;
+let clapperLoadPromise: Promise<AudioBuffer | null> | null = null;
 
 function getAudioContext(): AudioContext | null {
   try {
@@ -57,6 +61,7 @@ export function unlockAudio(): void {
     source.buffer = buffer;
     source.connect(ctx.destination);
     source.start(0);
+    void loadClapperBuffer(ctx);
   } catch {
     // Ignore audio errors in restricted environments
   }
@@ -74,109 +79,93 @@ export function playBellSound(): void {
   }
 }
 
-let sharedNoiseBuffer: AudioBuffer | null = null;
+let activeClapperNodes: AudioScheduledSourceNode[] = [];
+let activeClapperRunId = 0;
 
-function getNoiseBuffer(ctx: AudioContext): AudioBuffer {
-  if (sharedNoiseBuffer && sharedNoiseBuffer.sampleRate === ctx.sampleRate) {
-    return sharedNoiseBuffer;
+const CLAPPER_HITS: ReadonlyArray<{ offsetSec: number; gain: number }> = [
+  { offsetSec: 0, gain: 0.95 },
+  { offsetSec: 0.24, gain: 1.0 },
+  { offsetSec: 0.48, gain: 1.05 },
+];
+
+async function loadClapperBuffer(ctx: AudioContext): Promise<AudioBuffer | null> {
+  if (cachedClapperBuffer && cachedClapperBuffer.sampleRate === ctx.sampleRate) {
+    return cachedClapperBuffer;
   }
-  const length = Math.max(1, Math.floor(ctx.sampleRate * 0.22));
-  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-  const channel = buffer.getChannelData(0);
-  for (let i = 0; i < length; i += 1) {
-    channel[i] = Math.random() * 2 - 1;
+  if (clapperLoadPromise) {
+    return clapperLoadPromise;
   }
-  sharedNoiseBuffer = buffer;
-  return buffer;
+  clapperLoadPromise = (async () => {
+    try {
+      const response = await fetch(clapperSampleUrl);
+      if (!response.ok) return null;
+      const arrayBuffer = await response.arrayBuffer();
+      const decoded = await ctx.decodeAudioData(arrayBuffer.slice(0));
+      cachedClapperBuffer = decoded;
+      return decoded;
+    } catch {
+      return null;
+    } finally {
+      clapperLoadPromise = null;
+    }
+  })();
+  return clapperLoadPromise;
 }
 
-function playWoodClack(
-  ctx: AudioContext,
-  startOffsetSec: number,
-  bodyFreqHz: number = 370,
-  volume: number = 1
-): void {
-  const now = ctx.currentTime + startOffsetSec;
-
-  // Layer 1: Broad hardwood slap (lower, longer noise burst from two boards meeting)
-  const noise = ctx.createBufferSource();
-  noise.buffer = getNoiseBuffer(ctx);
-
-  const bandpass = ctx.createBiquadFilter();
-  bandpass.type = 'bandpass';
-  bandpass.frequency.setValueAtTime(860, now);
-  bandpass.Q.setValueAtTime(1.35, now);
-
-  const highpass = ctx.createBiquadFilter();
-  highpass.type = 'highpass';
-  highpass.frequency.setValueAtTime(210, now);
-
-  const noiseGain = ctx.createGain();
-  noiseGain.gain.setValueAtTime(0.001, now);
-  noiseGain.gain.exponentialRampToValueAtTime(0.85 * volume, now + 0.0025);
-  noiseGain.gain.exponentialRampToValueAtTime(0.08 * volume, now + 0.055);
-  noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-
-  noise.connect(bandpass);
-  bandpass.connect(highpass);
-  highpass.connect(noiseGain);
-  noiseGain.connect(ctx.destination);
-
-  noise.start(now);
-  noise.stop(now + 0.18);
-
-  // Layer 2: Deep wooden board body resonance
-  const osc = ctx.createOscillator();
-  const bodyLowpass = ctx.createBiquadFilter();
-  const bodyGain = ctx.createGain();
-
-  osc.type = 'triangle';
-  osc.frequency.setValueAtTime(bodyFreqHz, now);
-  osc.frequency.exponentialRampToValueAtTime(bodyFreqHz * 0.68, now + 0.09);
-
-  bodyLowpass.type = 'lowpass';
-  bodyLowpass.frequency.setValueAtTime(1100, now);
-
-  bodyGain.gain.setValueAtTime(0.001, now);
-  bodyGain.gain.exponentialRampToValueAtTime(0.46 * volume, now + 0.0025);
-  bodyGain.gain.exponentialRampToValueAtTime(0.001, now + 0.135);
-
-  osc.connect(bodyLowpass);
-  bodyLowpass.connect(bodyGain);
-  bodyGain.connect(ctx.destination);
-
-  osc.start(now);
-  osc.stop(now + 0.15);
-
-  // Layer 3: Hardwood plank inharmonic overtone
-  const overtoneOsc = ctx.createOscillator();
-  const overtoneGain = ctx.createGain();
-
-  overtoneOsc.type = 'sine';
-  overtoneOsc.frequency.setValueAtTime(bodyFreqHz * 1.78, now);
-  overtoneOsc.frequency.exponentialRampToValueAtTime(bodyFreqHz * 1.48, now + 0.07);
-
-  overtoneGain.gain.setValueAtTime(0.001, now);
-  overtoneGain.gain.exponentialRampToValueAtTime(0.18 * volume, now + 0.002);
-  overtoneGain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
-
-  overtoneOsc.connect(overtoneGain);
-  overtoneGain.connect(ctx.destination);
-
-  overtoneOsc.start(now);
-  overtoneOsc.stop(now + 0.11);
+export function stopWarningClap(): void {
+  activeClapperRunId += 1;
+  const nodes = activeClapperNodes;
+  activeClapperNodes = [];
+  for (const node of nodes) {
+    try {
+      node.stop();
+    } catch {
+      // Ignore already-stopped nodes
+    }
+    try {
+      node.disconnect();
+    } catch {
+      // Ignore disconnect errors
+    }
+  }
 }
 
 /**
- * Ringside 10-second heavy wooden clapper (three spaced slams: CLACK - CLACK - CLACK).
+ * Ringside 10-second wooden clapper (three spaced hits: CLACK - CLACK - CLACK)
+ * using the recorded single-hit clapper sample.
  */
 export function playWarningClap(): void {
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
-    playWoodClack(ctx, 0, 375, 0.95);
-    playWoodClack(ctx, 0.24, 355, 1.0);
-    playWoodClack(ctx, 0.48, 385, 1.05);
+
+    stopWarningClap();
+    const runId = activeClapperRunId;
+
+    void (async () => {
+      if (ctx.state === 'suspended') {
+        await ctx.resume();
+      }
+      const buffer = await loadClapperBuffer(ctx);
+      if (!buffer || runId !== activeClapperRunId) return;
+
+      const baseTime = ctx.currentTime + 0.01;
+      for (const hit of CLAPPER_HITS) {
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+
+        const gainNode = ctx.createGain();
+        gainNode.gain.setValueAtTime(hit.gain, baseTime + hit.offsetSec);
+
+        source.connect(gainNode);
+        gainNode.connect(ctx.destination);
+        source.start(baseTime + hit.offsetSec);
+
+        activeClapperNodes.push(source);
+      }
+    })().catch(() => {
+      // Ignore audio errors in restricted environments
+    });
   } catch {
     // Ignore audio errors
   }

@@ -20,6 +20,7 @@ import {
   playBellSound,
   playCountdownTick,
   playWarningClap,
+  stopWarningClap,
   unlockAudio,
 } from '../utils/timerAudio';
 import type { QuickLogPreselect } from './DashboardView';
@@ -179,11 +180,13 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
     return () => {
       document.removeEventListener('visibilitychange', handleVisibility);
       releaseWakeLock();
+      stopWarningClap();
     };
   }, [running, acquireWakeLock, releaseWakeLock]);
 
   const advancePhase = useCallback(
     (playAudio: boolean, countAsCompleted: boolean = true) => {
+      stopWarningClap();
       const curPhase = phaseRef.current;
       const curRound = roundRef.current;
       lastCueSecondRef.current = null;
@@ -312,6 +315,7 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
     }
 
     if (running) {
+      stopWarningClap();
       if (phaseEndTimeRef.current !== null) {
         const secsLeft = Math.max(1, Math.ceil((phaseEndTimeRef.current - Date.now()) / 1000));
         setRemainingSeconds(secsLeft);
@@ -328,6 +332,7 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
   };
 
   const executeReset = () => {
+    stopWarningClap();
     phaseEndTimeRef.current = null;
     lastCueSecondRef.current = null;
     runningRef.current = false;
@@ -341,6 +346,7 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
   };
 
   const executePreset = (preset: TimerPreset) => {
+    stopWarningClap();
     phaseEndTimeRef.current = null;
     lastCueSecondRef.current = null;
     runningRef.current = false;
@@ -546,7 +552,12 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
           <button
             type="button"
             className="btn btn-secondary btn-sm"
-            onClick={() => setSoundEnabled((v) => !v)}
+            onClick={() =>
+              setSoundEnabled((v) => {
+                if (v) stopWarningClap();
+                return !v;
+              })
+            }
             aria-pressed={soundEnabled}
           >
             {soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}

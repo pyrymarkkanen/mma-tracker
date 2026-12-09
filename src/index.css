@@ -341,12 +341,14 @@ button {
   }
 
   .sidebar-nav-btn.active {
-    background: var(--accent-soft);
-    color: #fff;
+    background: rgba(244, 63, 94, 0.24);
+    color: #ffffff;
+    font-weight: 600;
+    box-shadow: inset 3px 0 0 var(--accent), 0 2px 10px rgba(244, 63, 94, 0.16);
   }
 
   .sidebar-nav-btn.active svg {
-    color: var(--accent);
+    color: #fda4af;
   }
 
   .sidebar-footer {
@@ -419,8 +421,9 @@ button {
 .card-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 16px;
-  font-weight: 600;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -453,36 +456,75 @@ button {
   background: var(--bg-surface);
   border: none;
   border-radius: var(--radius-lg);
-  padding: 16px;
+  padding: 14px 18px;
   min-width: 0;
   max-width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 10px;
 }
 
 .kpi-label {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-height: 20px;
   font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
   color: var(--text-secondary);
-  font-weight: 500;
+  font-weight: 600;
+}
+
+.kpi-value-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .kpi-value {
   font-family: var(--font-display);
-  font-size: 26px;
+  font-size: 36px;
   font-weight: 700;
-  line-height: 1.1;
+  line-height: 1;
+  margin: 0;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.kpi-meta {
-  font-size: 12px;
-  color: var(--text-muted);
+.kpi-missing-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.16);
+  padding: 3px 8px;
+  border-radius: var(--radius-full);
+  white-space: nowrap;
+}
+
+.dashboard-now-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.dashboard-now-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+@media (min-width: 960px) {
+  .dashboard-now-grid {
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+    align-items: start;
+  }
 }
 
 .charts-grid {
@@ -779,11 +821,16 @@ button {
   overflow-x: auto;
   touch-action: pan-x;
   -webkit-overflow-scrolling: touch;
-  padding-bottom: 4px;
+  padding: 3px 3px 6px 2px;
+}
+
+.heatmap-inner {
+  display: inline-flex;
+  flex-direction: column;
 }
 
 .heatmap-grid {
-  display: inline-flex;
+  display: flex;
   gap: 4px;
 }
 
@@ -791,7 +838,9 @@ button {
   display: grid;
   grid-template-rows: repeat(7, var(--hm-cell, 18px));
   gap: 5px;
+  width: 22px;
   margin-right: 6px;
+  flex-shrink: 0;
   font-size: 10px;
   color: var(--text-muted);
   align-items: center;
@@ -815,6 +864,7 @@ button {
 .heatmap-legend .heatmap-cell {
   width: 13px;
   height: 13px;
+  aspect-ratio: auto;
 }
 
 .heatmap-cell-multi::after {
@@ -828,12 +878,6 @@ button {
   left: 50%;
   transform: translate(-50%, -50%);
   box-shadow: 0 0 2px rgba(0, 0, 0, 0.7);
-}
-
-@media (min-width: 768px) {
-  .heatmap-wrapper {
-    --hm-cell: 20px;
-  }
 }
 
 .heatmap-cell:hover {
@@ -1250,13 +1294,13 @@ button {
 
 /* Interactive Heatmap Extensions */
 .heatmap-months {
-  display: inline-flex;
-  gap: 5px;
-  margin-bottom: 5px;
+  display: flex;
+  gap: 4px;
+  margin-bottom: 6px;
 }
 
 .heatmap-weekdays-spacer {
-  width: 18px;
+  width: 22px;
   margin-right: 6px;
   flex-shrink: 0;
 }
@@ -1275,12 +1319,47 @@ button {
 }
 
 .heatmap-cell-today {
-  box-shadow: 0 0 0 1.5px var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 
 .heatmap-future:disabled {
   cursor: default;
   pointer-events: none;
+}
+
+@media (min-width: 768px) {
+  .heatmap-inner {
+    width: 100%;
+  }
+
+  .heatmap-months,
+  .heatmap-grid {
+    display: grid;
+    grid-template-columns: 22px repeat(var(--hm-weeks, 16), minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .heatmap-weekdays-spacer,
+  .heatmap-weekdays {
+    width: auto;
+    margin-right: 0;
+  }
+
+  .heatmap-weekdays,
+  .heatmap-week-col {
+    grid-template-rows: repeat(7, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .heatmap-month-label {
+    width: auto;
+  }
+
+  .heatmap-cell {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+  }
 }
 
 .password-field-wrap {
@@ -1704,12 +1783,12 @@ button {
   }
 
   .kpi-card {
-    padding: 13px;
-    gap: 6px;
+    padding: 13px 14px;
+    gap: 8px;
   }
 
   .kpi-value {
-    font-size: 22px;
+    font-size: 26px;
   }
 
   .page-header .inline-row {
@@ -2043,15 +2122,16 @@ button {
 }
 
 .top-tech-item {
+  position: relative;
+  overflow: hidden;
   width: 100%;
   border: none;
   background: var(--bg-elevated);
   border-radius: var(--radius-md);
-  padding: 9px 12px;
+  padding: 11px 14px;
   text-align: left;
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  align-items: center;
   transition: background-color 0.15s ease;
 }
 
@@ -2059,11 +2139,37 @@ button {
   background: var(--bg-hover);
 }
 
+.top-tech-bar-fill {
+  --bar-color: var(--accent);
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--bar-color) 22%, transparent);
+  pointer-events: none;
+  transition: width 0.3s ease;
+}
+
 .top-tech-header {
+  position: relative;
+  z-index: 1;
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
+}
+
+.top-tech-name-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.top-tech-proficiency {
+  font-size: 11.5px;
+  padding: 3px 9px;
 }
 
 /* Lightweight Technique Cards & Tabbed Detail Modal */
@@ -2176,11 +2282,11 @@ button {
 }
 
 .tech-card .proficiency-pill {
-  background: rgba(0, 0, 0, 0.32);
+  background: rgba(0, 0, 0, 0.4);
 }
 
 .tech-card .proficiency-pill:hover {
-  background: rgba(0, 0, 0, 0.46);
+  background: rgba(0, 0, 0, 0.54);
 }
 
 .proficiency-bars {
@@ -2201,23 +2307,23 @@ button {
 }
 
 .proficiency-learning {
-  background: rgba(161, 161, 170, 0.14);
-  color: #d4d4d8;
+  background: rgba(161, 161, 170, 0.22);
+  color: #f4f4f5;
 }
 
 .proficiency-drilling {
-  background: rgba(56, 189, 248, 0.16);
-  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.22);
+  color: #bae6fd;
 }
 
 .proficiency-sparring_ready {
-  background: rgba(245, 158, 11, 0.16);
-  color: #fbbf24;
+  background: rgba(245, 158, 11, 0.24);
+  color: #fde68a;
 }
 
 .proficiency-go_to {
-  background: rgba(16, 185, 129, 0.18);
-  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.24);
+  color: #a7f3d0;
 }
 
 .topic-manage-row {

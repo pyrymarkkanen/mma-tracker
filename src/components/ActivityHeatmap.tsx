@@ -109,63 +109,68 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
       </div>
 
       <div ref={wrapperRef} className="heatmap-wrapper">
-        <div className="heatmap-months" aria-hidden="true">
-          <span className="heatmap-weekdays-spacer" />
-          {monthLabels.map((label, idx) => (
-            <span key={idx} className="heatmap-month-label">
-              {label}
-            </span>
-          ))}
-        </div>
-
-        <div className="heatmap-grid">
-          <div className="heatmap-weekdays" aria-hidden="true">
-            {WEEKDAY_LABELS.map((label, idx) => (
-              <span key={idx}>{label}</span>
+        <div
+          className="heatmap-inner"
+          style={{ '--hm-weeks': weeks.length } as React.CSSProperties}
+        >
+          <div className="heatmap-months" aria-hidden="true">
+            <span className="heatmap-weekdays-spacer" />
+            {monthLabels.map((label, idx) => (
+              <span key={idx} className="heatmap-month-label">
+                {label}
+              </span>
             ))}
           </div>
 
-          {weeks.map((week) => (
-            <div key={week.weekStart} className="heatmap-week-col">
-              {week.cells.map((cell) => {
-                const isSelected = selectedDate === cell.date;
-                const isToday = cell.date === todayStr;
-                const countLabel = cell.count === 1 ? '1 treeni' : `${cell.count} treeniä`;
-                return (
-                  <button
-                    key={cell.date}
-                    type="button"
-                    disabled={cell.isFuture}
-                    aria-disabled={cell.isFuture || undefined}
-                    aria-label={
-                      cell.isFuture
-                        ? `${cell.date}: tuleva päivä`
-                        : `${cell.date}${isToday ? ' (tänään)' : ''}: ${countLabel}, ${cell.minutes} min, kuorma ${cell.load}`
-                    }
-                    aria-pressed={cell.isFuture ? undefined : isSelected}
-                    className={`heatmap-cell ${
-                      cell.isFuture ? 'heatmap-future' : `heatmap-level-${cell.level}`
-                    } ${isToday ? 'heatmap-cell-today' : ''} ${
-                      isSelected ? 'heatmap-cell-selected' : ''
-                    } ${cell.count >= 2 && !cell.isFuture ? 'heatmap-cell-multi' : ''}`}
-                    style={{ padding: 0 }}
-                    onMouseEnter={() => {
-                      if (!cell.isFuture) setHoveredCell(cell);
-                    }}
-                    onMouseLeave={() => setHoveredCell(null)}
-                    onFocus={() => {
-                      if (!cell.isFuture) setHoveredCell(cell);
-                    }}
-                    onBlur={() => setHoveredCell(null)}
-                    onClick={() => {
-                      if (cell.isFuture) return;
-                      setSelectedDate((prev) => (prev === cell.date ? null : cell.date));
-                    }}
-                  />
-                );
-              })}
+          <div className="heatmap-grid">
+            <div className="heatmap-weekdays" aria-hidden="true">
+              {WEEKDAY_LABELS.map((label, idx) => (
+                <span key={idx}>{label}</span>
+              ))}
             </div>
-          ))}
+
+            {weeks.map((week) => (
+              <div key={week.weekStart} className="heatmap-week-col">
+                {week.cells.map((cell) => {
+                  const isSelected = selectedDate === cell.date;
+                  const isToday = cell.date === todayStr;
+                  const countLabel = cell.count === 1 ? '1 treeni' : `${cell.count} treeniä`;
+                  return (
+                    <button
+                      key={cell.date}
+                      type="button"
+                      disabled={cell.isFuture}
+                      aria-disabled={cell.isFuture || undefined}
+                      aria-label={
+                        cell.isFuture
+                          ? `${cell.date}: tuleva päivä`
+                          : `${cell.date}${isToday ? ' (tänään)' : ''}: ${countLabel}, ${cell.minutes} min, kuorma ${cell.load}`
+                      }
+                      aria-pressed={cell.isFuture ? undefined : isSelected}
+                      className={`heatmap-cell ${
+                        cell.isFuture ? 'heatmap-future' : `heatmap-level-${cell.level}`
+                      } ${isToday ? 'heatmap-cell-today' : ''} ${
+                        isSelected ? 'heatmap-cell-selected' : ''
+                      } ${cell.count >= 2 && !cell.isFuture ? 'heatmap-cell-multi' : ''}`}
+                      style={{ padding: 0 }}
+                      onMouseEnter={() => {
+                        if (!cell.isFuture) setHoveredCell(cell);
+                      }}
+                      onMouseLeave={() => setHoveredCell(null)}
+                      onFocus={() => {
+                        if (!cell.isFuture) setHoveredCell(cell);
+                      }}
+                      onBlur={() => setHoveredCell(null)}
+                      onClick={() => {
+                        if (cell.isFuture) return;
+                        setSelectedDate((prev) => (prev === cell.date ? null : cell.date));
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 

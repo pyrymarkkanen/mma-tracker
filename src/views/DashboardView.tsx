@@ -39,7 +39,6 @@ import { ActivityHeatmap } from '../components/ActivityHeatmap';
 import { useTraining } from '../context/TrainingContext';
 import {
   PROFICIENCY_LABELS,
-  RPE_LABELS,
   SESSION_TYPE_COLORS,
   SESSION_TYPE_LABELS,
   TimeRange,
@@ -51,11 +50,9 @@ import {
   AcwrStatus,
   calculateAcwr,
   calculateKpis,
-  filterSessionsByPreviousRange,
   filterSessionsByRange,
   getCurrentWeekProgress,
   getSessionTypeBreakdown,
-  getSparringStats,
   getTechniqueStats,
   getTopicDistribution,
   getWeeklyLoadTrend,
@@ -90,13 +87,6 @@ const RANGE_OPTIONS: { id: TimeRange; label: string }[] = [
   { id: '90d', label: '90 pv' },
   { id: 'all', label: 'Kaikki' },
 ];
-
-const RANGE_LABELS: Record<TimeRange, string> = {
-  '7d': '7 pv',
-  '30d': '30 pv',
-  '90d': '90 pv',
-  all: 'koko historia',
-};
 
 const GOAL_SESSION_PRESETS = [3, 4, 5, 6];
 const GOAL_MINUTE_PRESETS = [180, 240, 300, 360];
@@ -178,32 +168,6 @@ function loadDashboardState(): {
   }
 }
 
-function renderDeltaBadge(
-  diff: number,
-  unit: string,
-  prevRangeLabel: string,
-  formattedValue?: string
-): React.ReactNode {
-  const tooltip = `Verrattuna edelliseen (${prevRangeLabel})`;
-  if (diff === 0) {
-    return (
-      <span className="kpi-delta kpi-delta-flat" title={tooltip}>
-        ±0
-      </span>
-    );
-  }
-  const sign = diff > 0 ? '+' : '-';
-  const cls = diff > 0 ? 'kpi-delta-up' : 'kpi-delta-down';
-  const text = formattedValue
-    ? `${sign}${formattedValue}`
-    : `${sign}${Math.abs(diff)}${unit ? ` ${unit}` : ''}`;
-  return (
-    <span className={`kpi-delta ${cls}`} title={tooltip}>
-      {text}
-    </span>
-  );
-}
-
 export const DashboardView: React.FC<DashboardViewProps> = ({
   onQuickLog,
   onEditSession,
@@ -242,22 +206,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     [data.sessions, range]
   );
 
-  const prevPeriodSessions = useMemo(
-    () => filterSessionsByPreviousRange(data.sessions, range),
-    [data.sessions, range]
-  );
-
   const kpis = useMemo(
     () => calculateKpis(data.sessions, filteredSessions),
     [data.sessions, filteredSessions]
   );
 
-  const prevKpis = useMemo(
-    () => (prevPeriodSessions ? calculateKpis(data.sessions, prevPeriodSessions) : null),
-    [data.sessions, prevPeriodSessions]
-  );
-
-  const sparringStats = useMemo(() => getSparringStats(filteredSessions), [filteredSessions]);
   const weekProgress = useMemo(() => getCurrentWeekProgress(data.sessions), [data.sessions]);
   const acwr = useMemo(() => calculateAcwr(data.sessions), [data.sessions]);
 
@@ -329,8 +282,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const rawGoalPercent = goalTarget > 0 ? Math.round((goalCurrent / goalTarget) * 100) : 0;
   const goalBarPercent = Math.min(100, rawGoalPercent);
 
-  const avgRpeInfo = kpis.avgRpe > 0 ? RPE_LABELS[Math.round(kpis.avgRpe)] : null;
-
   const acwrNeedlePercent = useMemo(() => {
     if (acwr.ratio === null) return null;
     const clamped = Math.max(0, Math.min(2.0, acwr.ratio));
@@ -395,14 +346,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               ))}
             </div>
           )}
-          <button
-            type="button"
-            className="btn btn-primary btn-sm desktop-only"
-            onClick={() => onQuickLog()}
-          >
-            <PlusCircle size={16} />
-            Kirjaa treeni
-          </button>
         </div>
       </div>
 
@@ -462,76 +405,36 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="kpi-card">
               <div className="kpi-label">
                 <span>Treenit</span>
-                <Trophy size={16} color="var(--accent)" />
+                <Trophy size={18} color="var(--accent)" />
               </div>
               <div className="kpi-value">{kpis.sessionCount}</div>
-              {(prevKpis || sparringStats.totalRounds > 0) && (
-                <div className="kpi-meta" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  {prevKpis && (
-                    <div>
-                      {renderDeltaBadge(
-                        kpis.sessionCount - prevKpis.sessionCount,
-                        '',
-                        RANGE_LABELS[range]
-                      )}
-                    </div>
-                  )}
-                  {sparringStats.totalRounds > 0 && (
-                    <span>{sparringStats.totalRounds} sparrierää</span>
-                  )}
-                </div>
-              )}
             </div>
 
             <div className="kpi-card">
               <div className="kpi-label">
                 <span>Treeniaika</span>
-                <Clock size={16} color="#38bdf8" />
+                <Clock size={18} color="#38bdf8" />
               </div>
               <div className="kpi-value">{formatDurationHours(kpis.totalMinutes)}</div>
-              <div className="kpi-meta" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                {prevKpis && (
-                  <div>
-                    {renderDeltaBadge(
-                      kpis.totalMinutes - prevKpis.totalMinutes,
-                      'min',
-                      RANGE_LABELS[range],
-                      formatDurationHours(Math.abs(kpis.totalMinutes - prevKpis.totalMinutes))
-                    )}
-                  </div>
-                )}
-                <span className="tabular-nums">
-                  Kuorma {kpis.totalLoad.toLocaleString('fi-FI')}
-                </span>
-              </div>
             </div>
 
             <div className="kpi-card">
               <div className="kpi-label">
                 <span>Keskim. RPE</span>
-                <Activity size={16} color="#10b981" />
+                <Activity size={18} color="#10b981" />
               </div>
               <div className="kpi-value">{kpis.avgRpe > 0 ? kpis.avgRpe : '—'}</div>
-              {avgRpeInfo && (
-                <div className="kpi-meta">
-                  <span style={{ color: avgRpeInfo.color, fontWeight: 600 }}>
-                    {avgRpeInfo.label}
-                  </span>
-                </div>
-              )}
             </div>
 
             <div className="kpi-card">
               <div className="kpi-label">
                 <span>Viikkoputki</span>
-                <Flame size={16} color="#f59e0b" />
+                <Flame size={18} color="#f59e0b" />
               </div>
-              <div className="kpi-value">{kpis.currentWeekStreak} vko</div>
-              <div className="kpi-meta">
-                {weekProgress.sessions > 0 ? (
-                  <span style={{ color: '#6ee7b7', fontWeight: 600 }}>Varmistettu ✓</span>
-                ) : (
-                  '1 treeni puuttuu'
+              <div className="kpi-value-row">
+                <div className="kpi-value">{kpis.currentWeekStreak} vko</div>
+                {weekProgress.sessions === 0 && (
+                  <span className="kpi-missing-pill">1 treeni puuttuu</span>
                 )}
               </div>
             </div>
@@ -718,7 +621,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <div className="top-tech-list">
                   {topTechniques.map((item) => {
                     const widthPct = Math.max(
-                      8,
+                      10,
                       Math.round((item.countInRange / maxTopTechCount) * 100)
                     );
                     const color = item.topic?.color ?? '#f43f5e';
@@ -735,23 +638,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         }
                         title={`Kirjaa treeni tekniikalle ${item.technique.name}`}
                       >
+                        <span
+                          className="top-tech-bar-fill"
+                          style={
+                            {
+                              width: `${widthPct}%`,
+                              '--bar-color': color,
+                            } as React.CSSProperties
+                          }
+                          aria-hidden="true"
+                        />
                         <div className="top-tech-header">
-                          <div
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 8,
-                              minWidth: 0,
-                              flexWrap: 'wrap',
-                            }}
-                          >
-                            <span className="color-dot" style={{ backgroundColor: color }} />
-                            <span style={{ fontWeight: 600, fontSize: 13 }}>
+                          <div className="top-tech-name-group">
+                            <span style={{ fontWeight: 600, fontSize: 13.5, color: 'var(--text-primary)' }}>
                               {item.technique.name}
                             </span>
                             <span
-                              className={`badge proficiency-${item.technique.proficiency}`}
-                              style={{ fontSize: 10, padding: '2px 7px' }}
+                              className={`badge top-tech-proficiency proficiency-${item.technique.proficiency}`}
                             >
                               {PROFICIENCY_LABELS[item.technique.proficiency]}
                             </span>
@@ -767,12 +670,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           >
                             {item.countInRange} krt
                           </span>
-                        </div>
-                        <div className="breakdown-track" style={{ height: 6 }}>
-                          <div
-                            className="breakdown-fill"
-                            style={{ width: `${widthPct}%`, backgroundColor: color }}
-                          />
                         </div>
                       </button>
                     );
@@ -893,196 +790,198 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <span>Nyt</span>
           </div>
 
-          {/* Weekly Goal & ACWR */}
-          <div className="cards-grid-2" style={{ marginBottom: 16 }}>
-            <div className="card">
-              <div className="card-header" style={{ marginBottom: 10 }}>
-                <div>
-                  <h2 className="card-title">
-                    <Target size={17} color="var(--accent)" />
-                    Viikkotavoite
-                  </h2>
-                  <p className="card-subtitle tabular-nums">
-                    {weekProgress.sessions} krt &bull; {formatDurationHours(weekProgress.minutes)}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => (editingGoal ? setEditingGoal(false) : handleOpenGoalEditor())}
-                  aria-label={editingGoal ? 'Peruuta viikkotavoitteen muokkaus' : 'Muokkaa viikkotavoitetta'}
-                >
-                  {editingGoal ? (
-                    <>
-                      <X size={14} />
-                      Peruuta
-                    </>
-                  ) : (
-                    <>
-                      <SlidersHorizontal size={14} />
-                      Muokkaa
-                    </>
-                  )}
-                </button>
-              </div>
+          {/* Activity Heatmap + Weekly Goal & ACWR */}
+          <div className="dashboard-now-grid">
+            <ActivityHeatmap
+              sessions={data.sessions}
+              onSelectDayLog={(date) => onQuickLog({ date })}
+              onEditSession={onEditSession}
+            />
 
-              {!editingGoal ? (
-                <div>
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      fontSize: 13,
-                      marginBottom: 8,
-                    }}
+            <div className="dashboard-now-stack">
+              <div className="card">
+                <div className="card-header" style={{ marginBottom: 10 }}>
+                  <div>
+                    <h2 className="card-title">
+                      <Target size={17} color="var(--accent)" />
+                      Viikkotavoite
+                    </h2>
+                    <p className="card-subtitle tabular-nums">
+                      {weekProgress.sessions} krt &bull; {formatDurationHours(weekProgress.minutes)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => (editingGoal ? setEditingGoal(false) : handleOpenGoalEditor())}
+                    aria-label={editingGoal ? 'Peruuta viikkotavoitteen muokkaus' : 'Muokkaa viikkotavoitetta'}
                   >
-                    <span style={{ fontWeight: 600 }} className="tabular-nums">
-                      {prefs.weeklyGoalMode === 'sessions'
-                        ? `${goalCurrent} / ${goalTarget} treeniä`
-                        : `${goalCurrent} / ${goalTarget} min`}
-                    </span>
-                    <span
-                      className={`badge tabular-nums ${rawGoalPercent >= 100 ? 'badge-success' : ''}`}
-                    >
-                      {rawGoalPercent >= 100
-                        ? `Tavoite täynnä (${rawGoalPercent} %)`
-                        : `${rawGoalPercent} %`}
-                    </span>
-                  </div>
-                  <div className="breakdown-track" style={{ height: 10 }}>
+                    {editingGoal ? (
+                      <>
+                        <X size={14} />
+                        Peruuta
+                      </>
+                    ) : (
+                      <>
+                        <SlidersHorizontal size={14} />
+                        Muokkaa
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {!editingGoal ? (
+                  <div>
                     <div
-                      className="breakdown-fill"
                       style={{
-                        width: `${goalBarPercent}%`,
-                        backgroundColor: rawGoalPercent >= 100 ? '#10b981' : 'var(--accent)',
-                      }}
-                    />
-                  </div>
-                </div>
-              ) : (
-                <form
-                  onSubmit={handleSaveGoal}
-                  style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
-                >
-                  <div className="pill-group">
-                    {(goalModeDraft === 'sessions'
-                      ? GOAL_SESSION_PRESETS
-                      : GOAL_MINUTE_PRESETS
-                    ).map((val) => (
-                      <button
-                        key={val}
-                        type="button"
-                        className={`pill-btn ${goalValueDraft === String(val) ? 'active' : ''}`}
-                        onClick={() => setGoalValueDraft(String(val))}
-                      >
-                        {goalModeDraft === 'sessions' ? `${val} krt` : `${val} min`}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="inline-row">
-                    <select
-                      className="select"
-                      aria-label="Tavoitteen yksikkö"
-                      style={{ width: 140 }}
-                      value={goalModeDraft}
-                      onChange={(e) => {
-                        const nextMode = e.target.value as WeeklyGoalMode;
-                        setGoalModeDraft(nextMode);
-                        setGoalValueDraft(
-                          String(
-                            nextMode === 'sessions'
-                              ? prefs.weeklyGoalSessions
-                              : prefs.weeklyGoalMinutes
-                          )
-                        );
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        fontSize: 13,
+                        marginBottom: 8,
                       }}
                     >
-                      <option value="sessions">Treenikerrat</option>
-                      <option value="minutes">Minuutit</option>
-                    </select>
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      className="input tabular-nums"
-                      aria-label="Tavoitemäärä"
-                      style={{ width: 96 }}
-                      min={goalModeDraft === 'sessions' ? 1 : 15}
-                      max={goalModeDraft === 'sessions' ? 21 : 2400}
-                      value={goalValueDraft}
-                      onChange={(e) => setGoalValueDraft(e.target.value)}
-                    />
-                    <button type="submit" className="btn btn-primary btn-sm">
-                      <Check size={14} />
-                      Tallenna
-                    </button>
+                      <span style={{ fontWeight: 600 }} className="tabular-nums">
+                        {prefs.weeklyGoalMode === 'sessions'
+                          ? `${goalCurrent} / ${goalTarget} treeniä`
+                          : `${goalCurrent} / ${goalTarget} min`}
+                      </span>
+                      <span
+                        className={`badge tabular-nums ${rawGoalPercent >= 100 ? 'badge-success' : ''}`}
+                      >
+                        {rawGoalPercent >= 100
+                          ? `Tavoite täynnä (${rawGoalPercent} %)`
+                          : `${rawGoalPercent} %`}
+                      </span>
+                    </div>
+                    <div className="breakdown-track" style={{ height: 10 }}>
+                      <div
+                        className="breakdown-fill"
+                        style={{
+                          width: `${goalBarPercent}%`,
+                          backgroundColor: rawGoalPercent >= 100 ? '#10b981' : 'var(--accent)',
+                        }}
+                      />
+                    </div>
                   </div>
-                </form>
-              )}
-            </div>
-
-            <div className="card">
-              <div className="card-header" style={{ marginBottom: 10 }}>
-                <div>
-                  <h2 className="card-title">
-                    <Gauge size={17} color="#38bdf8" />
-                    Kuormitustasapaino
-                  </h2>
-                  <p className="card-subtitle">7 pv / 28 pv</p>
-                </div>
-                <span className={`badge ${acwrMeta.badgeClass}`}>{acwrMeta.label}</span>
-              </div>
-
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'baseline',
-                  justifyContent: 'space-between',
-                  gap: 12,
-                  flexWrap: 'wrap',
-                }}
-              >
-                <div
-                  style={{ fontFamily: 'var(--font-display)', fontSize: 24, fontWeight: 700 }}
-                  className="tabular-nums"
-                >
-                  {acwr.ratio !== null ? acwr.ratio.toFixed(2) : '—'}
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }} className="tabular-nums">
-                  7 pv: <strong>{acwr.acuteLoad.toLocaleString('fi-FI')}</strong> &bull; 28 pv ka:{' '}
-                  <strong>{acwr.chronicWeeklyLoad.toLocaleString('fi-FI')}</strong> / vko
-                </div>
-              </div>
-
-              <div className="acwr-gauge" aria-hidden="true">
-                <div className="acwr-gauge-track">
-                  <div className="acwr-zone-low" title="< 0.8 Palauttava" />
-                  <div className="acwr-zone-optimal" title="0.8–1.3 Optimaalinen" />
-                  <div className="acwr-zone-elevated" title="1.3–1.5 Kohonnut" />
-                  <div className="acwr-zone-high" title="> 1.5 Ylikuormitusriski" />
-                </div>
-                {acwrNeedlePercent !== null && (
-                  <div className="acwr-needle" style={{ left: `${acwrNeedlePercent}%` }} />
+                ) : (
+                  <form
+                    onSubmit={handleSaveGoal}
+                    style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+                  >
+                    <div className="pill-group">
+                      {(goalModeDraft === 'sessions'
+                        ? GOAL_SESSION_PRESETS
+                        : GOAL_MINUTE_PRESETS
+                      ).map((val) => (
+                        <button
+                          key={val}
+                          type="button"
+                          className={`pill-btn ${goalValueDraft === String(val) ? 'active' : ''}`}
+                          onClick={() => setGoalValueDraft(String(val))}
+                        >
+                          {goalModeDraft === 'sessions' ? `${val} krt` : `${val} min`}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="inline-row">
+                      <select
+                        className="select"
+                        aria-label="Tavoitteen yksikkö"
+                        style={{ width: 140 }}
+                        value={goalModeDraft}
+                        onChange={(e) => {
+                          const nextMode = e.target.value as WeeklyGoalMode;
+                          setGoalModeDraft(nextMode);
+                          setGoalValueDraft(
+                            String(
+                              nextMode === 'sessions'
+                                ? prefs.weeklyGoalSessions
+                                : prefs.weeklyGoalMinutes
+                            )
+                          );
+                        }}
+                      >
+                        <option value="sessions">Treenikerrat</option>
+                        <option value="minutes">Minuutit</option>
+                      </select>
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        className="input tabular-nums"
+                        aria-label="Tavoitemäärä"
+                        style={{ width: 96 }}
+                        min={goalModeDraft === 'sessions' ? 1 : 15}
+                        max={goalModeDraft === 'sessions' ? 21 : 2400}
+                        value={goalValueDraft}
+                        onChange={(e) => setGoalValueDraft(e.target.value)}
+                      />
+                      <button type="submit" className="btn btn-primary btn-sm">
+                        <Check size={14} />
+                        Tallenna
+                      </button>
+                    </div>
+                  </form>
                 )}
-                <div className="acwr-gauge-labels">
-                  <span>0.0</span>
-                  <span>0.8</span>
-                  <span>1.3</span>
-                  <span>1.5</span>
-                  <span>2.0+</span>
-                </div>
               </div>
 
-              <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
-                {acwrMeta.hint}
-              </p>
+              <div className="card">
+                <div className="card-header" style={{ marginBottom: 10 }}>
+                  <div>
+                    <h2 className="card-title">
+                      <Gauge size={17} color="#38bdf8" />
+                      Kuormitustasapaino
+                    </h2>
+                    <p className="card-subtitle">7 pv / 28 pv</p>
+                  </div>
+                  <span className={`badge ${acwrMeta.badgeClass}`}>{acwrMeta.label}</span>
+                </div>
+
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'baseline',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div
+                    style={{ fontFamily: 'var(--font-display)', fontSize: 24, fontWeight: 700 }}
+                    className="tabular-nums"
+                  >
+                    {acwr.ratio !== null ? acwr.ratio.toFixed(2) : '—'}
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }} className="tabular-nums">
+                    7 pv: <strong>{acwr.acuteLoad.toLocaleString('fi-FI')}</strong> &bull; 28 pv ka:{' '}
+                    <strong>{acwr.chronicWeeklyLoad.toLocaleString('fi-FI')}</strong> / vko
+                  </div>
+                </div>
+
+                <div className="acwr-gauge" aria-hidden="true">
+                  <div className="acwr-gauge-track">
+                    <div className="acwr-zone-low" title="< 0.8 Palauttava" />
+                    <div className="acwr-zone-optimal" title="0.8–1.3 Optimaalinen" />
+                    <div className="acwr-zone-elevated" title="1.3–1.5 Kohonnut" />
+                    <div className="acwr-zone-high" title="> 1.5 Ylikuormitusriski" />
+                  </div>
+                  {acwrNeedlePercent !== null && (
+                    <div className="acwr-needle" style={{ left: `${acwrNeedlePercent}%` }} />
+                  )}
+                  <div className="acwr-gauge-labels">
+                    <span>0.0</span>
+                    <span>0.8</span>
+                    <span>1.3</span>
+                    <span>1.5</span>
+                    <span>2.0+</span>
+                  </div>
+                </div>
+
+                <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--text-muted)' }}>
+                  {acwrMeta.hint}
+                </p>
+              </div>
             </div>
           </div>
-
-          <ActivityHeatmap
-            sessions={data.sessions}
-            onSelectDayLog={(date) => onQuickLog({ date })}
-            onEditSession={onEditSession}
-          />
 
           {/* Dedicated Technique Highlights Card */}
           <div className="card" style={{ marginTop: 16 }}>
