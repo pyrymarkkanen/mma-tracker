@@ -7,7 +7,9 @@ import {
   Technique,
   Topic,
   TrainingSession,
+  UserPreferences,
 } from '../types/training';
+import { sanitizePreferences } from './preferences';
 
 export const STORAGE_KEY = 'matlog_data_v1';
 
@@ -150,6 +152,10 @@ export function validateAppData(raw: unknown): AppData {
 
     const sparringRounds = sanitizeSparringRounds(item.sparringRounds);
     const roundDurationMinutes = sanitizeRoundDuration(item.roundDurationMinutes);
+    const nextFocus =
+      typeof item.nextFocus === 'string' && item.nextFocus.trim().length > 0
+        ? item.nextFocus.trim().slice(0, 280)
+        : undefined;
 
     return {
       id: item.id,
@@ -164,17 +170,24 @@ export function validateAppData(raw: unknown): AppData {
         ? item.techniqueIds.filter((id): id is string => typeof id === 'string')
         : [],
       notes: typeof item.notes === 'string' ? item.notes : '',
+      ...(nextFocus ? { nextFocus } : {}),
       createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString(),
       ...(sparringRounds !== undefined ? { sparringRounds } : {}),
       ...(roundDurationMinutes !== undefined ? { roundDurationMinutes } : {}),
     };
   });
 
+  const preferences =
+    raw.preferences !== undefined && raw.preferences !== null
+      ? sanitizePreferences(raw.preferences)
+      : undefined;
+
   return {
     version: 1,
     topics,
     techniques,
     sessions,
+    ...(preferences ? { preferences } : {}),
   };
 }
 
@@ -199,8 +212,16 @@ export function saveAppData(data: AppData): void {
   }
 }
 
-export function exportAppDataJson(data: AppData): string {
-  return JSON.stringify(data, null, 2);
+export function exportAppDataJson(data: AppData, preferences?: UserPreferences): string {
+  const effectivePrefs = preferences ?? data.preferences;
+  const payload: AppData = {
+    version: 1,
+    topics: data.topics,
+    techniques: data.techniques,
+    sessions: data.sessions,
+    ...(effectivePrefs ? { preferences: sanitizePreferences(effectivePrefs) } : {}),
+  };
+  return JSON.stringify(payload, null, 2);
 }
 
 export function importAppDataJson(jsonString: string): AppData {
@@ -236,6 +257,7 @@ export function exportSessionsCsv(data: AppData): string {
     'Aihealueet',
     'Tekniikat',
     'Muistiinpanot',
+    'Seuraava fokus',
   ];
 
   const sorted = [...data.sessions].sort((a, b) =>
@@ -255,6 +277,7 @@ export function exportSessionsCsv(data: AppData): string {
       session.topicIds.map((id) => topicMap.get(id)).filter(Boolean).join(', '),
       session.techniqueIds.map((id) => techMap.get(id)).filter(Boolean).join(', '),
       session.notes ?? '',
+      session.nextFocus ?? '',
     ];
     lines.push(row.map(escapeCsvCell).join(';'));
   }

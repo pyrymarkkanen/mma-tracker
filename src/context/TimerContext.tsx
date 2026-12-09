@@ -1,0 +1,532 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { SessionType, TimerPreset } from '../types/training';
+import { BUILTIN_TIMER_PRESETS } from '../utils/preferences';
+import {
+  playBellSound,
+  playCountdownTick,
+  playWarningClap,
+  stopWarningClap,
+  unlockAudio,
+} from '../utils/timerAudio';
+import type { QuickLogPreselect } from '../views/DashboardView';
+import { useTraining } from './TrainingContext';
+
+export type TimerPhase = 'idle' | 'prep' | 'work' | 'rest' | 'finished';
+
+export function formatClock(totalSeconds: number): string {
+  const s = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(s / 60);
+  const secs = s % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+interface TimerContextValue {
+  allPresets: TimerPreset[];
+  activePresetId: string;
+  rounds: number;
+  workSeconds: number;
+  restSeconds: number;
+  prepSeconds: number;
+  soundEnabled: boolean;
+  phase: TimerPhase;
+  currentRound: number;
+  remainingSeconds: number;
+  running: boolean;
+  completedRounds: number;
+  wakeLockActive: boolean;
+  isSessionInProgress: boolean;
+  totalRemainingWorkoutSeconds: number;
+  nextPhaseText: string;
+  progressPercent: number;
+  phaseLabel: string;
+  phaseClass: string;
+  startOrPause: () => void;
+  advancePhase: (playAudio?: boolean, countAsCompleted?: boolean) => void;
+  reset: () => void;
+  applyPreset: (preset: TimerPreset) => void;
+  setRounds: (val: number) => void;
+  setWorkSeconds: (val: number) => void;
+  setRestSeconds: (val: number) => void;
+  setPrepSeconds: (val: number) => void;
+  toggleSound: () => void;
+  buildQuickLogPreselect: () => QuickLogPreselect;
+}
+
+const TimerContext = createContext<TimerContextValue | null>(null);
+
+export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { data, preferences } = useTraining();
+
+  const [activePresetId, setActivePresetId] = useState<string>('mma');
+  const [rounds, setRoundsState] = useState(5);
+  const [workSeconds, setWorkSecondsState] = useState(300);
+  const [restSeconds, setRestSecondsState] = useState(60);
+  const [prepSeconds, setPrepSecondsState] = useState(5);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+
+  const [phase, setPhase] = useState<TimerPhase>('idle');
+  const [currentRound, setCurrentRound] = useState(1);
+  const [remainingSeconds, setRemainingSeconds] = useState(300);
+  const [running, setRunning] = useState(false);
+  const [completedRounds, setCompletedRounds] = useState(0);
+  const [wakeLockActive, setWakeLockActive] = useState(false);
+
+  const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
+  const soundEnabledRef = useRef(soundEnabled);
+  soundEnabledRef.current = soundEnabled;
+
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+  const roundRef = useRef(currentRound);
+  roundRef.current = currentRound;
+  const runningRef = useRef(running);
+  runningRef.current = running;
+  const phaseEndTimeRef = useRef<number | null>(null);
+  const lastCueSecondRef = useRef<number | null>(null);
+
+  const allPresets = useMemo(
+    () => [...BUILTIN_TIMER_PRESETS, ...preferences.customTimerPresets],
+    [preferences.customTimerPresets]
+  );
+
+  const acquireWakeLock = useCallback(async () => {
+    try {
+      const nav = navigator as unknown as {
+        wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
+      };
+      if (nav.wakeLock && !wakeLockRef.current) {
+        wakeLockRef.current = await nav.wakeLock.request('screen');
+        setWakeLockActive(true);
+      }
+    } catch {
+      setWakeLockActive(false);
+    }
+  }, []);
+
+  const releaseWakeLock = useCallback(() => {
+    try {
+      if (wakeLockRef.current) {
+        void wakeLockRef.current.release();
+        wakeLockRef.current = null;
+      }
+    } catch {
+      wakeLockRef.current = null;
+    } finally {
+      setWakeLockActive(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (running) {
+      void acquireWakeLock();
+    } else {
+      releaseWakeLock();
+    }
+  }, [running, acquireWakeLock, releaseWakeLock]);
+
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && running) {
+        void acquireWakeLock();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      releaseWakeLock();
+      stopWarningClap();
+    };
+  }, [running, acquireWakeLock, releaseWakeLock]);
+
+  const advancePhase = useCallback(
+    (playAudio: boolean = false, countAsCompleted: boolean = true) => {
+      stopWarningClap();
+      const curPhase = phaseRef.current;
+      const curRound = roundRef.current;
+      lastCueSecondRef.current = null;
+
+      const scheduleNext = (seconds: number) => {
+        setRemainingSeconds(seconds);
+        phaseEndTimeRef.current = runningRef.current ? Date.now() + seconds * 1000 : null;
+      };
+
+      if (curPhase === 'prep') {
+        phaseRef.current = 'work';
+        setPhase('work');
+        scheduleNext(workSeconds);
+        if (playAudio && soundEnabledRef.current) playBellSound();
+        return;
+      }
+
+      if (curPhase === 'work') {
+        if (countAsCompleted) {
+          setCompletedRounds((prev) => Math.max(prev, curRound));
+        }
+        if (curRound >= rounds) {
+          phaseRef.current = 'finished';
+          phaseEndTimeRef.current = null;
+          runningRef.current = false;
+          setPhase('finished');
+          setRemainingSeconds(0);
+          setRunning(false);
+          if (playAudio && soundEnabledRef.current) playBellSound();
+          return;
+        }
+        if (restSeconds > 0) {
+          phaseRef.current = 'rest';
+          setPhase('rest');
+          scheduleNext(restSeconds);
+          if (playAudio && soundEnabledRef.current) playBellSound();
+        } else {
+          roundRef.current = curRound + 1;
+          phaseRef.current = 'work';
+          setCurrentRound(curRound + 1);
+          setPhase('work');
+          scheduleNext(workSeconds);
+          if (playAudio && soundEnabledRef.current) playBellSound();
+        }
+        return;
+      }
+
+      if (curPhase === 'rest') {
+        roundRef.current = curRound + 1;
+        phaseRef.current = 'work';
+        setCurrentRound(curRound + 1);
+        setPhase('work');
+        scheduleNext(workSeconds);
+        if (playAudio && soundEnabledRef.current) playBellSound();
+      }
+    },
+    [rounds, workSeconds, restSeconds]
+  );
+
+  useEffect(() => {
+    if (!running) return;
+
+    const tick = () => {
+      const end = phaseEndTimeRef.current;
+      if (end === null) return;
+      const msLeft = end - Date.now();
+      const secsLeft = Math.max(0, Math.ceil(msLeft / 1000));
+
+      if (secsLeft <= 0) {
+        advancePhase(true, true);
+        return;
+      }
+
+      setRemainingSeconds((prev) => (prev === secsLeft ? prev : secsLeft));
+
+      if (soundEnabledRef.current && lastCueSecondRef.current !== secsLeft) {
+        lastCueSecondRef.current = secsLeft;
+        if (phaseRef.current === 'work' && workSeconds > 15 && secsLeft === 10) {
+          playWarningClap();
+        } else if (secsLeft > 0 && secsLeft <= 3) {
+          playCountdownTick();
+        }
+      }
+    };
+
+    tick();
+    const interval = window.setInterval(tick, 250);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        tick();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [running, advancePhase, workSeconds]);
+
+  const startOrPause = useCallback(() => {
+    if (soundEnabledRef.current) {
+      unlockAudio();
+    }
+
+    const curPhase = phaseRef.current;
+    if (curPhase === 'idle' || curPhase === 'finished') {
+      setCompletedRounds(0);
+      roundRef.current = 1;
+      setCurrentRound(1);
+      lastCueSecondRef.current = null;
+      runningRef.current = true;
+      if (prepSeconds > 0) {
+        phaseRef.current = 'prep';
+        setPhase('prep');
+        setRemainingSeconds(prepSeconds);
+        phaseEndTimeRef.current = Date.now() + prepSeconds * 1000;
+      } else {
+        phaseRef.current = 'work';
+        setPhase('work');
+        setRemainingSeconds(workSeconds);
+        phaseEndTimeRef.current = Date.now() + workSeconds * 1000;
+        if (soundEnabledRef.current) playBellSound();
+      }
+      setRunning(true);
+      return;
+    }
+
+    if (runningRef.current) {
+      stopWarningClap();
+      if (phaseEndTimeRef.current !== null) {
+        const secsLeft = Math.max(1, Math.ceil((phaseEndTimeRef.current - Date.now()) / 1000));
+        setRemainingSeconds(secsLeft);
+      }
+      phaseEndTimeRef.current = null;
+      runningRef.current = false;
+      setRunning(false);
+    } else {
+      phaseEndTimeRef.current = Date.now() + remainingSeconds * 1000;
+      lastCueSecondRef.current = null;
+      runningRef.current = true;
+      setRunning(true);
+    }
+  }, [prepSeconds, workSeconds, remainingSeconds]);
+
+  const reset = useCallback(() => {
+    stopWarningClap();
+    phaseEndTimeRef.current = null;
+    lastCueSecondRef.current = null;
+    runningRef.current = false;
+    phaseRef.current = 'idle';
+    roundRef.current = 1;
+    setRunning(false);
+    setPhase('idle');
+    setCurrentRound(1);
+    setCompletedRounds(0);
+    setRemainingSeconds(workSeconds);
+  }, [workSeconds]);
+
+  const applyPreset = useCallback((preset: TimerPreset) => {
+    stopWarningClap();
+    phaseEndTimeRef.current = null;
+    lastCueSecondRef.current = null;
+    runningRef.current = false;
+    phaseRef.current = 'idle';
+    roundRef.current = 1;
+    setRunning(false);
+    setPhase('idle');
+    setCurrentRound(1);
+    setCompletedRounds(0);
+    setActivePresetId(preset.id);
+    setRoundsState(preset.rounds);
+    setWorkSecondsState(preset.workSeconds);
+    setRestSecondsState(preset.restSeconds);
+    if (preset.prepSeconds !== undefined) {
+      setPrepSecondsState(preset.prepSeconds);
+    }
+    setRemainingSeconds(preset.workSeconds);
+  }, []);
+
+  const setRounds = useCallback((val: number) => {
+    const clamped = Math.max(1, Math.min(30, Math.round(val)));
+    setRoundsState(clamped);
+    setActivePresetId('custom');
+  }, []);
+
+  const setWorkSeconds = useCallback((val: number) => {
+    const clamped = Math.max(5, Math.min(900, Math.round(val)));
+    setWorkSecondsState(clamped);
+    setActivePresetId('custom');
+    if (phaseRef.current === 'idle') {
+      setRemainingSeconds(clamped);
+    }
+  }, []);
+
+  const setRestSeconds = useCallback((val: number) => {
+    const clamped = Math.max(0, Math.min(300, Math.round(val)));
+    setRestSecondsState(clamped);
+    setActivePresetId('custom');
+  }, []);
+
+  const setPrepSeconds = useCallback((val: number) => {
+    const clamped = Math.max(0, Math.min(30, Math.round(val)));
+    setPrepSecondsState(clamped);
+  }, []);
+
+  const toggleSound = useCallback(() => {
+    setSoundEnabled((prev) => {
+      if (prev) stopWarningClap();
+      return !prev;
+    });
+  }, []);
+
+  const buildQuickLogPreselect = useCallback((): QuickLogPreselect => {
+    const loggedRounds = completedRounds > 0 ? completedRounds : rounds;
+    const totalSecs = loggedRounds * workSeconds + Math.max(0, loggedRounds - 1) * restSeconds;
+    const durationMinutes = Math.max(5, Math.round(totalSecs / 60));
+    const roundDurationMinutes = Math.max(0.5, Math.round((workSeconds / 60) * 10) / 10);
+
+    const matchedPreset = allPresets.find((p) => p.id === activePresetId);
+    const isConditioning = matchedPreset
+      ? matchedPreset.sessionTypes.includes('conditioning')
+      : workSeconds <= 45;
+    const sessionTypes: SessionType[] = matchedPreset?.sessionTypes.length
+      ? matchedPreset.sessionTypes
+      : isConditioning
+        ? ['conditioning']
+        : ['sparring'];
+
+    const preferredTopicId = matchedPreset?.suggestedTopicId
+      ? matchedPreset.suggestedTopicId
+      : isConditioning
+        ? 'topic-conditioning'
+        : 'topic-boxing';
+
+    const resolvedTopic =
+      data.topics.find((t) => t.id === preferredTopicId) ??
+      data.topics.find((t) => (isConditioning ? t.category === 'other' : t.category === 'mma')) ??
+      data.topics[0];
+
+    const validFocusTechs = preferences.focusTechniqueIds
+      .map((id) => data.techniques.find((t) => t.id === id))
+      .filter((t): t is NonNullable<typeof t> => Boolean(t));
+
+    const topicIdSet = new Set<string>();
+    if (resolvedTopic) topicIdSet.add(resolvedTopic.id);
+    for (const tech of validFocusTechs) {
+      topicIdSet.add(tech.topicId);
+    }
+
+    const topicIds = Array.from(topicIdSet);
+    const techniqueIds = validFocusTechs.map((t) => t.id);
+
+    return {
+      durationMinutes,
+      sessionTypes,
+      ...(topicIds.length > 0 ? { topicIds } : {}),
+      ...(techniqueIds.length > 0 ? { techniqueIds } : {}),
+      ...(isConditioning
+        ? {}
+        : {
+            sparringRounds: loggedRounds,
+            roundDurationMinutes,
+          }),
+    };
+  }, [
+    completedRounds,
+    rounds,
+    workSeconds,
+    restSeconds,
+    allPresets,
+    activePresetId,
+    data.topics,
+    data.techniques,
+    preferences.focusTechniqueIds,
+  ]);
+
+  const isSessionInProgress = phase !== 'idle' && phase !== 'finished';
+
+  const totalRemainingWorkoutSeconds = useMemo(() => {
+    if (phase === 'finished') return 0;
+    if (phase === 'idle') {
+      return prepSeconds + rounds * workSeconds + Math.max(0, rounds - 1) * restSeconds;
+    }
+    const futureRounds = Math.max(0, rounds - currentRound);
+    if (phase === 'prep') {
+      return remainingSeconds + rounds * workSeconds + Math.max(0, rounds - 1) * restSeconds;
+    }
+    if (phase === 'work') {
+      return remainingSeconds + futureRounds * (workSeconds + restSeconds);
+    }
+    return remainingSeconds + futureRounds * workSeconds + Math.max(0, futureRounds - 1) * restSeconds;
+  }, [phase, prepSeconds, rounds, currentRound, workSeconds, restSeconds, remainingSeconds]);
+
+  const nextPhaseText = useMemo(() => {
+    if (phase === 'idle') return prepSeconds > 0 ? `Valmistautuminen ${prepSeconds} s` : 'Erä 1';
+    if (phase === 'prep') return `Erä 1 (${formatClock(workSeconds)})`;
+    if (phase === 'work') {
+      if (currentRound >= rounds) return 'Harjoitus valmis';
+      return restSeconds > 0 ? `Tauko (${formatClock(restSeconds)})` : `Erä ${currentRound + 1}`;
+    }
+    if (phase === 'rest') return `Erä ${currentRound + 1} (${formatClock(workSeconds)})`;
+    return 'Valmis';
+  }, [phase, prepSeconds, workSeconds, restSeconds, currentRound, rounds]);
+
+  const phaseTotalSeconds =
+    phase === 'prep' ? prepSeconds : phase === 'rest' ? restSeconds : workSeconds;
+  const progressPercent =
+    phase === 'idle'
+      ? 0
+      : phase === 'finished'
+        ? 100
+        : phaseTotalSeconds > 0
+          ? Math.min(
+              100,
+              Math.round(((phaseTotalSeconds - remainingSeconds) / phaseTotalSeconds) * 100)
+            )
+          : 0;
+
+  const phaseLabel =
+    phase === 'idle'
+      ? 'Valmis aloittamaan'
+      : phase === 'prep'
+        ? 'Valmistaudu'
+        : phase === 'work'
+          ? workSeconds > 15 && remainingSeconds <= 10 && remainingSeconds > 0
+            ? `Erä ${currentRound} / ${rounds} • 10 s!`
+            : `Erä ${currentRound} / ${rounds}`
+          : phase === 'rest'
+            ? `Tauko (seuraavaksi erä ${currentRound + 1})`
+            : 'Harjoitus valmis!';
+
+  const phaseClass =
+    phase === 'work'
+      ? 'timer-phase-work'
+      : phase === 'rest'
+        ? 'timer-phase-rest'
+        : phase === 'prep'
+          ? 'timer-phase-prep'
+          : phase === 'finished'
+            ? 'timer-phase-finished'
+            : '';
+
+  return (
+    <TimerContext.Provider
+      value={{
+        allPresets,
+        activePresetId,
+        rounds,
+        workSeconds,
+        restSeconds,
+        prepSeconds,
+        soundEnabled,
+        phase,
+        currentRound,
+        remainingSeconds,
+        running,
+        completedRounds,
+        wakeLockActive,
+        isSessionInProgress,
+        totalRemainingWorkoutSeconds,
+        nextPhaseText,
+        progressPercent,
+        phaseLabel,
+        phaseClass,
+        startOrPause,
+        advancePhase,
+        reset,
+        applyPreset,
+        setRounds,
+        setWorkSeconds,
+        setRestSeconds,
+        setPrepSeconds,
+        toggleSound,
+        buildQuickLogPreselect,
+      }}
+    >
+      {children}
+    </TimerContext.Provider>
+  );
+};
+
+export function useTimer(): TimerContextValue {
+  const ctx = useContext(TimerContext);
+  if (!ctx) {
+    throw new Error('useTimer must be used within TimerProvider');
+  }
+  return ctx;
+}

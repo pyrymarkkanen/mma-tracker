@@ -24,8 +24,8 @@ Kaikki laskenta on eristetty puhtaisiin, `now: Date`-parametrilla testattaviin f
 
 1. Paikallinen päivämääräkäsittely: `toISODate`, `parseISODate`, `addDays`, `diffDays`, `getWeekStartMonday` (`src/utils/analytics.ts:12-43`).
 2. Aikavälisuodatus: `filterSessionsByRange(sessions, range, now)` (`src/utils/analytics.ts:45-56`).
-3. KPI & viikkoputki: `calculateKpis` + `calculateWeekStreak` (`src/utils/analytics.ts:66-130`); kuormitus on aina `durationMinutes * rpe`.
-4. Jakaumat & trendit: `getTopicDistribution` (`141-172`), `getTechniqueStats` (`185-231`, `RUSTY_THRESHOLD_DAYS = 21`), `getWeeklyLoadTrend` (`246-287`, 8 viikkoa), `getSessionTypeBreakdown` (`295-320`).
+3. KPI, vertailudeltat & viikkoputki: `calculateKpis`, `calculateKpiDeltas` + `calculateWeekStreak` (`src/utils/analytics.ts`); kuormitus on aina `durationMinutes * rpe`.
+4. Jakaumat, trendit & kehitysehdotukset: `getTopicDistribution` (jakaa keston tasan treenin kelvollisten aihealueiden kesken), `getTechniqueStats` (`RUSTY_THRESHOLD_DAYS = 21`), `getProficiencyNudges`, `getWeeklyLoadTrend`, `getSessionTypeBreakdown`.
 5. Heatmap: `getHeatmapData(sessions, 16, now)` luokittelee päivät tasoille 0–4 kuorman (`>= 900`, `>= 550`, `>= 300`, `> 0`) tai määrän (`>= 2` treeniä → taso 4) mukaan (`src/utils/analytics.ts:336-387`).
 6. ACWR, viikkotavoite, sparrierät & viikkoryhmittely: `calculateAcwr`, `getCurrentWeekProgress`, `getSparringStats`, `groupSessionsByWeek` (`src/utils/analytics.ts`).
 

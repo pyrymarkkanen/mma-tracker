@@ -124,4 +124,57 @@ describe('MatLog App integration', () => {
   },
     15000
   );
+
+  it(
+    'surfaces nextFocus on Dashboard & History and preserves running timer across tabs with mini bar',
+    async () => {
+      render(<App />);
+
+      expect(
+        await screen.findByText('Treenistatistiikat', {}, { timeout: 10000 })
+      ).toBeInTheDocument();
+
+      // Log a session with nextFocus
+      fireEvent.click(screen.getAllByRole('button', { name: /Kirjaa/i })[0]);
+      expect(
+        await screen.findByLabelText(/Seuraavan treenin fokus/i, {}, { timeout: 5000 })
+      ).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Nyrkkeily' }));
+      fireEvent.change(screen.getByLabelText(/Seuraavan treenin fokus/i), {
+        target: { value: 'Pidä suojaus ylhäällä koukkuja vastaan' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /Tallenna treeni/i }));
+
+      // Verify Dashboard "Seuraava treeni" brief card displays nextFocus
+      expect(
+        await screen.findByText('Pidä suojaus ylhäällä koukkuja vastaan', {}, { timeout: 5000 })
+      ).toBeInTheDocument();
+      expect(screen.getByText('Seuraava treeni')).toBeInTheDocument();
+
+      // Verify History also shows nextFocus
+      fireEvent.click(screen.getAllByRole('button', { name: /Historia/i })[0]);
+      const expandBtn = await screen.findByRole('button', { name: /näytä tiedot/i }, { timeout: 5000 });
+      fireEvent.click(expandBtn);
+      expect(screen.getByText('Pidä suojaus ylhäällä koukkuja vastaan')).toBeInTheDocument();
+
+      // Start Timer, switch to Techniques, verify TimerMiniBar appears and state persists
+      fireEvent.click(screen.getAllByRole('button', { name: /Ajastin/i })[0]);
+      const startBtn = await screen.findByRole('button', { name: 'Käynnistä' }, { timeout: 5000 });
+      fireEvent.click(startBtn);
+
+      fireEvent.click(screen.getAllByRole('button', { name: /Tekniikat/i })[0]);
+      expect(
+        await screen.findByRole('region', { name: 'Käynnissä oleva eräajastin' }, { timeout: 5000 })
+      ).toBeInTheDocument();
+
+      // Pause from mini bar and return to TimerView
+      fireEvent.click(screen.getByRole('button', { name: 'Pysäytä ajastin' }));
+      expect(screen.getByRole('button', { name: 'Jatka ajastinta' })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Avaa ajastinnäkymä' }));
+      expect(await screen.findByRole('button', { name: 'Jatka' }, { timeout: 5000 })).toBeInTheDocument();
+    },
+    15000
+  );
 });

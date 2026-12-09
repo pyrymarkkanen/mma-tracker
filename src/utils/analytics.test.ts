@@ -3,11 +3,14 @@ import { createDemoAppData, DEFAULT_TECHNIQUES, DEFAULT_TOPICS } from '../data/d
 import { TrainingSession } from '../types/training';
 import {
   calculateAcwr,
+  calculateKpiDeltas,
   calculateKpis,
   calculateWeekStreak,
+  filterSessionsByPreviousRange,
   filterSessionsByRange,
   getCurrentWeekProgress,
   getHeatmapData,
+  getProficiencyNudges,
   getSessionTypeBreakdown,
   getSparringStats,
   getTechniqueStats,
@@ -201,5 +204,50 @@ describe('analytics', () => {
     expect(groups[0].sessions).toHaveLength(2);
     expect(groups[1].weekStart).toBe('2026-11-23');
     expect(groups[1].totalMinutes).toBe(75);
+  });
+
+  it('splits session minutes equally across selected topics in getTopicDistribution', () => {
+    const topics = DEFAULT_TOPICS.slice(0, 3);
+    const sessions = [
+      makeSession({
+        id: 'multi',
+        durationMinutes: 90,
+        topicIds: topics.map((t) => t.id),
+      }),
+    ];
+
+    const dist = getTopicDistribution(sessions, topics);
+    expect(dist.map((d) => d.sessionCount)).toEqual([1, 1, 1]);
+    expect(dist.map((d) => d.minutes)).toEqual([30, 30, 30]);
+  });
+
+  it('calculates KPI deltas against previous range and detects proficiency nudges', () => {
+    const sessions = [
+      makeSession({ id: 'cur-1', date: '2026-12-06', durationMinutes: 90, rpe: 8, techniqueIds: ['tech-jab'] }),
+      makeSession({ id: 'cur-2', date: '2026-12-04', durationMinutes: 60, rpe: 8, techniqueIds: ['tech-jab'] }),
+      makeSession({ id: 'cur-3', date: '2026-12-02', durationMinutes: 60, rpe: 7, techniqueIds: ['tech-jab'] }),
+      makeSession({ id: 'cur-4', date: '2026-12-01', durationMinutes: 30, rpe: 5, techniqueIds: ['tech-jab'] }),
+      makeSession({ id: 'prev-1', date: '2026-11-26', durationMinutes: 60, rpe: 6, techniqueIds: ['tech-jab'] }),
+      makeSession({ id: 'prev-2', date: '2026-11-24', durationMinutes: 60, rpe: 6, techniqueIds: ['tech-jab'] }),
+    ];
+
+    const curFiltered = filterSessionsByRange(sessions, '7d', now);
+    const prevFiltered = filterSessionsByPreviousRange(sessions, '7d', now);
+    const curKpi = calculateKpis(sessions, curFiltered, now);
+    const prevKpi = prevFiltered ? calculateKpis(sessions, prevFiltered, now) : null;
+
+    const deltas = calculateKpiDeltas(curKpi, prevKpi);
+    expect(deltas).not.toBeNull();
+    expect(deltas?.sessionCountPct).toBe(100);
+    expect(deltas?.totalMinutesPct).toBe(100);
+    expect(deltas?.avgRpeDiff).toBe(1);
+
+    const jabTech = { ...DEFAULT_TECHNIQUES[0], id: 'tech-jab', proficiency: 'learning' as const };
+    const techStats = getTechniqueStats(sessions, curFiltered, [jabTech], DEFAULT_TOPICS, now);
+    const nudges = getProficiencyNudges(techStats, {});
+    expect(nudges).toHaveLength(1);
+    expect(nudges[0].suggestedLevel).toBe('drilling');
+
+    expect(getProficiencyNudges(techStats, { 'tech-jab': 'learning' })).toHaveLength(0);
   });
 });

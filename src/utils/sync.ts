@@ -7,7 +7,9 @@ import {
   Topic,
   TopicCategory,
   TrainingSession,
+  UserPreferences,
 } from '../types/training';
+import { sanitizePreferences } from './preferences';
 import { sanitizeSafeUrl } from './storage';
 
 export const SYNC_META_KEY = 'matlog_sync_meta_v1';
@@ -22,6 +24,7 @@ export interface SyncMeta {
   deletedTopics: Record<string, string>;
   deletedTechniques: Record<string, string>;
   deletedSessions: Record<string, string>;
+  preferencesUpdatedAt: string | null;
   hasPendingChanges: boolean;
   lastSyncedAt: string | null;
   lastSyncedUserId: string | null;
@@ -63,6 +66,7 @@ export interface RemoteSessionRow {
   topic_ids: string[];
   technique_ids: string[];
   notes: string;
+  next_focus?: string;
   sparring_rounds?: number | null;
   round_duration_minutes?: number | null;
   created_at: string;
@@ -70,10 +74,23 @@ export interface RemoteSessionRow {
   deleted_at: string | null;
 }
 
+export interface RemotePreferencesRow {
+  user_id: string;
+  weekly_goal_mode: string;
+  weekly_goal_sessions: number;
+  weekly_goal_minutes: number;
+  focus_technique_ids: string[];
+  templates: unknown;
+  custom_timer_presets: unknown;
+  dismissed_proficiency_nudges: unknown;
+  updated_at: string;
+}
+
 export interface RemoteDataset {
   topics: RemoteTopicRow[];
   techniques: RemoteTechniqueRow[];
   sessions: RemoteSessionRow[];
+  preferences?: RemotePreferencesRow | null;
 }
 
 export interface SoftDeleteOp {
@@ -88,12 +105,14 @@ export interface SyncPushPlan {
   topicsToSoftDelete: SoftDeleteOp[];
   techniquesToSoftDelete: SoftDeleteOp[];
   sessionsToSoftDelete: SoftDeleteOp[];
+  preferencesToUpsert?: RemotePreferencesRow | null;
 }
 
 export interface MergeResult {
   data: AppData;
   meta: SyncMeta;
   pushPlan: SyncPushPlan;
+  preferences?: UserPreferences;
 }
 
 const VALID_SESSION_TYPES = new Set<SessionType>([
@@ -119,6 +138,7 @@ export function createEmptySyncMeta(): SyncMeta {
     deletedTopics: {},
     deletedTechniques: {},
     deletedSessions: {},
+    preferencesUpdatedAt: null,
     hasPendingChanges: false,
     lastSyncedAt: null,
     lastSyncedUserId: null,
@@ -155,6 +175,8 @@ export function loadSyncMeta(): SyncMeta {
       deletedTopics: sanitizeStringRecord(parsed.deletedTopics),
       deletedTechniques: sanitizeStringRecord(parsed.deletedTechniques),
       deletedSessions: sanitizeStringRecord(parsed.deletedSessions),
+      preferencesUpdatedAt:
+        typeof parsed.preferencesUpdatedAt === 'string' ? parsed.preferencesUpdatedAt : null,
       hasPendingChanges: Boolean(parsed.hasPendingChanges),
       lastSyncedAt: typeof parsed.lastSyncedAt === 'string' ? parsed.lastSyncedAt : null,
       lastSyncedUserId: typeof parsed.lastSyncedUserId === 'string' ? parsed.lastSyncedUserId : null,
@@ -226,6 +248,7 @@ export function buildMetaAfterFullReplace(
     deletedTopics,
     deletedTechniques,
     deletedSessions,
+    preferencesUpdatedAt: nextData.preferences ? now : prevMeta.preferencesUpdatedAt,
     hasPendingChanges: true,
     lastSyncedAt: prevMeta.lastSyncedAt,
     lastSyncedUserId: prevMeta.lastSyncedUserId,
@@ -313,6 +336,10 @@ function sanitizeSessionFromRemote(row: RemoteSessionRow): TrainingSession {
     row.round_duration_minutes <= 60
       ? Math.round(row.round_duration_minutes * 10) / 10
       : undefined;
+  const nextFocus =
+    typeof row.next_focus === 'string' && row.next_focus.trim().length > 0
+      ? row.next_focus.trim().slice(0, 280)
+      : undefined;
 
   return {
     id: row.id,
@@ -327,9 +354,40 @@ function sanitizeSessionFromRemote(row: RemoteSessionRow): TrainingSession {
       ? row.technique_ids.filter((id): id is string => typeof id === 'string')
       : [],
     notes: row.notes ?? '',
+    ...(nextFocus ? { nextFocus } : {}),
     createdAt: row.created_at,
     ...(sparringRounds !== undefined ? { sparringRounds } : {}),
     ...(roundDurationMinutes !== undefined ? { roundDurationMinutes } : {}),
+  };
+}
+
+function sanitizePreferencesFromRemote(row: RemotePreferencesRow): UserPreferences {
+  return sanitizePreferences({
+    weeklyGoalMode: row.weekly_goal_mode,
+    weeklyGoalSessions: row.weekly_goal_sessions,
+    weeklyGoalMinutes: row.weekly_goal_minutes,
+    focusTechniqueIds: row.focus_technique_ids,
+    templates: row.templates,
+    customTimerPresets: row.custom_timer_presets,
+    dismissedProficiencyNudges: row.dismissed_proficiency_nudges,
+  });
+}
+
+function toRemotePreferences(
+  prefs: UserPreferences,
+  userId: string,
+  updatedAt: string
+): RemotePreferencesRow {
+  return {
+    user_id: userId,
+    weekly_goal_mode: prefs.weeklyGoalMode,
+    weekly_goal_sessions: prefs.weeklyGoalSessions,
+    weekly_goal_minutes: prefs.weeklyGoalMinutes,
+    focus_technique_ids: prefs.focusTechniqueIds,
+    templates: prefs.templates,
+    custom_timer_presets: prefs.customTimerPresets,
+    dismissed_proficiency_nudges: prefs.dismissedProficiencyNudges,
+    updated_at: updatedAt,
   };
 }
 
@@ -346,6 +404,8 @@ interface MergeCollectionOptions<TLocal extends { id: string }, TRemote extends 
   remoteRows: TRemote[];
   toRemote: (item: TLocal, updatedAt: string) => TRemote;
   fromRemote: (row: TRemote) => TLocal;
+  isDeltaPull?: boolean;
+  lastSyncedMs?: number;
 }
 
 interface MergeCollectionResult<TLocal, TRemote> {
@@ -373,6 +433,7 @@ function mergeEntityCollection<TLocal extends { id: string }, TRemote extends Re
   const deleted: Record<string, string> = {};
   const toUpsert: TRemote[] = [];
   const toSoftDelete: SoftDeleteOp[] = [];
+  const lastSyncedMs = opts.lastSyncedMs ?? 0;
 
   for (const id of allIds) {
     const localTombstone = opts.localDeleted[id];
@@ -393,12 +454,18 @@ function mergeEntityCollection<TLocal extends { id: string }, TRemote extends Re
       : null;
 
     if (localState && !remoteState) {
+      const shouldPush = !opts.isDeltaPull || toMs(localState.ts) > lastSyncedMs;
       if (!localState.deleted) {
         items.push(localState.item);
         updatedAt[id] = localState.ts;
-        toUpsert.push(opts.toRemote(localState.item, localState.ts));
+        if (shouldPush) {
+          toUpsert.push(opts.toRemote(localState.item, localState.ts));
+        }
       } else {
         deleted[id] = localState.ts;
+        if (opts.isDeltaPull && shouldPush) {
+          toSoftDelete.push({ id, deletedAt: localState.ts });
+        }
       }
       continue;
     }
@@ -447,8 +514,13 @@ export function mergeAppDataWithRemote(
   localMeta: SyncMeta,
   remote: RemoteDataset,
   userId: string,
-  now: string = new Date().toISOString()
+  now: string = new Date().toISOString(),
+  localPreferences?: UserPreferences,
+  options?: { isDeltaPull?: boolean }
 ): MergeResult {
+  const isDeltaPull = Boolean(options?.isDeltaPull);
+  const lastSyncedMs = toMs(localMeta.lastSyncedAt);
+
   const localTopicIndex = new Map(localData.topics.map((t, index) => [t.id, index]));
   const remoteTopicOrder = new Map(remote.topics.map((r) => [r.id, r.sort_order]));
 
@@ -468,6 +540,8 @@ export function mergeAppDataWithRemote(
       deleted_at: null,
     }),
     fromRemote: sanitizeTopicFromRemote,
+    isDeltaPull,
+    lastSyncedMs,
   });
 
   topicMerge.items.sort((a, b) => {
@@ -499,6 +573,8 @@ export function mergeAppDataWithRemote(
       deleted_at: null,
     }),
     fromRemote: sanitizeTechniqueFromRemote,
+    isDeltaPull,
+    lastSyncedMs,
   });
 
   techniqueMerge.items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -518,6 +594,7 @@ export function mergeAppDataWithRemote(
       topic_ids: session.topicIds,
       technique_ids: session.techniqueIds,
       notes: session.notes,
+      next_focus: session.nextFocus ?? '',
       sparring_rounds: session.sparringRounds ?? null,
       round_duration_minutes: session.roundDurationMinutes ?? null,
       created_at: session.createdAt,
@@ -525,6 +602,8 @@ export function mergeAppDataWithRemote(
       deleted_at: null,
     }),
     fromRemote: sanitizeSessionFromRemote,
+    isDeltaPull,
+    lastSyncedMs,
   });
 
   sessionMerge.items.sort((a, b) =>
@@ -532,6 +611,38 @@ export function mergeAppDataWithRemote(
       ? b.date.localeCompare(a.date)
       : b.createdAt.localeCompare(a.createdAt)
   );
+
+  let mergedPreferences: UserPreferences | undefined;
+  let mergedPreferencesUpdatedAt = localMeta.preferencesUpdatedAt;
+  let preferencesToUpsert: RemotePreferencesRow | null = null;
+
+  if (localPreferences) {
+    const cleanLocal = sanitizePreferences(localPreferences);
+    const localPrefsMs = toMs(localMeta.preferencesUpdatedAt);
+    const remotePrefs = remote.preferences ?? null;
+    const remotePrefsMs = remotePrefs ? toMs(remotePrefs.updated_at) : 0;
+
+    if (remotePrefs && remotePrefsMs >= localPrefsMs) {
+      mergedPreferences = sanitizePreferencesFromRemote(remotePrefs);
+      mergedPreferencesUpdatedAt = remotePrefs.updated_at;
+    } else if (remotePrefs && localPrefsMs > remotePrefsMs) {
+      mergedPreferences = cleanLocal;
+      mergedPreferencesUpdatedAt = localMeta.preferencesUpdatedAt;
+      preferencesToUpsert = toRemotePreferences(
+        cleanLocal,
+        userId,
+        localMeta.preferencesUpdatedAt ?? now
+      );
+    } else {
+      mergedPreferences = cleanLocal;
+      const shouldPushPrefs = !isDeltaPull || localPrefsMs > lastSyncedMs;
+      if (shouldPushPrefs) {
+        const ts = localMeta.preferencesUpdatedAt ?? SEED_EPOCH;
+        mergedPreferencesUpdatedAt = ts;
+        preferencesToUpsert = toRemotePreferences(cleanLocal, userId, ts);
+      }
+    }
+  }
 
   return {
     data: {
@@ -547,6 +658,7 @@ export function mergeAppDataWithRemote(
       deletedTopics: topicMerge.deleted,
       deletedTechniques: techniqueMerge.deleted,
       deletedSessions: sessionMerge.deleted,
+      preferencesUpdatedAt: mergedPreferencesUpdatedAt,
       hasPendingChanges: false,
       lastSyncedAt: now,
       lastSyncedUserId: userId,
@@ -558,28 +670,45 @@ export function mergeAppDataWithRemote(
       topicsToSoftDelete: topicMerge.toSoftDelete,
       techniquesToSoftDelete: techniqueMerge.toSoftDelete,
       sessionsToSoftDelete: sessionMerge.toSoftDelete,
+      preferencesToUpsert,
     },
+    ...(mergedPreferences ? { preferences: mergedPreferences } : {}),
   };
 }
 
 const PAGE_SIZE = 1000;
 const SOFT_DELETE_CHUNK_SIZE = 200;
+const DELTA_CLOCK_SKEW_MS = 60_000;
+
+function isMissingTableOrColumnError(error: { code?: string; message?: string }): boolean {
+  return (
+    error.code === 'PGRST204' ||
+    error.code === 'PGRST205' ||
+    error.code === '42703' ||
+    error.code === '42P01' ||
+    /column|relation|schema cache/i.test(error.message ?? '')
+  );
+}
 
 async function fetchAllUserRows<T>(
   client: SupabaseClient,
   table: 'topics' | 'techniques' | 'training_sessions',
   userId: string,
-  errorPrefix: string
+  errorPrefix: string,
+  watermark?: string | null
 ): Promise<T[]> {
   const rows: T[] = [];
   let from = 0;
 
   while (true) {
-    const query = client
-      .from(table)
-      .select('*')
-      .eq('user_id', userId)
-      .order('id', { ascending: true });
+    let baseQuery = client.from(table).select('*').eq('user_id', userId);
+    if (watermark && typeof (baseQuery as { gte?: unknown }).gte === 'function') {
+      baseQuery = (baseQuery as typeof baseQuery & { gte: (col: string, val: string) => typeof baseQuery }).gte(
+        'updated_at',
+        watermark
+      );
+    }
+    const query = baseQuery.order('id', { ascending: true });
 
     const { data, error } =
       typeof query.range === 'function'
@@ -601,27 +730,69 @@ async function fetchAllUserRows<T>(
   return rows;
 }
 
-export async function pullRemoteDataset(
+async function fetchRemotePreferences(
   client: SupabaseClient,
   userId: string
+): Promise<RemotePreferencesRow | null> {
+  const query = client
+    .from('user_preferences')
+    .select('*')
+    .eq('user_id', userId)
+    .order('user_id', { ascending: true });
+
+  const { data, error } =
+    typeof query.range === 'function'
+      ? await query.range(0, 0)
+      : await (query as unknown as Promise<{
+          data: RemotePreferencesRow[] | null;
+          error: { code?: string; message?: string } | null;
+        }>);
+
+  if (error) {
+    if (isMissingTableOrColumnError(error)) {
+      return null;
+    }
+    throw new Error(`Asetusten haku epäonnistui: ${error.message}`);
+  }
+
+  return (data?.[0] as RemotePreferencesRow | undefined) ?? null;
+}
+
+export async function pullRemoteDataset(
+  client: SupabaseClient,
+  userId: string,
+  since?: string | null
 ): Promise<RemoteDataset> {
-  const [topics, techniques, sessions] = await Promise.all([
-    fetchAllUserRows<RemoteTopicRow>(client, 'topics', userId, 'Aihealueiden haku epäonnistui'),
+  const sinceMs = toMs(since);
+  const watermark =
+    since && sinceMs > 0 ? new Date(Math.max(0, sinceMs - DELTA_CLOCK_SKEW_MS)).toISOString() : null;
+
+  const [topics, techniques, sessions, preferences] = await Promise.all([
+    fetchAllUserRows<RemoteTopicRow>(
+      client,
+      'topics',
+      userId,
+      'Aihealueiden haku epäonnistui',
+      watermark
+    ),
     fetchAllUserRows<RemoteTechniqueRow>(
       client,
       'techniques',
       userId,
-      'Tekniikoiden haku epäonnistui'
+      'Tekniikoiden haku epäonnistui',
+      watermark
     ),
     fetchAllUserRows<RemoteSessionRow>(
       client,
       'training_sessions',
       userId,
-      'Treenien haku epäonnistui'
+      'Treenien haku epäonnistui',
+      watermark
     ),
+    fetchRemotePreferences(client, userId),
   ]);
 
-  return { topics, techniques, sessions };
+  return { topics, techniques, sessions, preferences };
 }
 
 export async function applySoftDeletes(
@@ -654,14 +825,6 @@ export async function applySoftDeletes(
   }
 }
 
-function isMissingColumnError(error: { code?: string; message?: string }): boolean {
-  return (
-    error.code === 'PGRST204' ||
-    error.code === '42703' ||
-    /column/i.test(error.message ?? '')
-  );
-}
-
 export async function pushSyncPlan(
   client: SupabaseClient,
   userId: string,
@@ -681,7 +844,7 @@ export async function pushSyncPlan(
       .from('techniques')
       .upsert(plan.techniquesToUpsert, { onConflict: 'user_id,id' });
     if (error) {
-      if (isMissingColumnError(error)) {
+      if (isMissingTableOrColumnError(error)) {
         const legacyRows = plan.techniquesToUpsert.map(
           ({ video_url: _v, position_tag: _p, related_technique_ids: _r, ...rest }) => rest
         );
@@ -702,19 +865,43 @@ export async function pushSyncPlan(
       .from('training_sessions')
       .upsert(plan.sessionsToUpsert, { onConflict: 'user_id,id' });
     if (error) {
-      if (isMissingColumnError(error)) {
-        const legacyRows = plan.sessionsToUpsert.map(
-          ({ sparring_rounds: _sr, round_duration_minutes: _rd, ...rest }) => rest
-        );
-        const retry = await client
+      if (isMissingTableOrColumnError(error)) {
+        const withoutNextFocus = plan.sessionsToUpsert.map(({ next_focus: _nf, ...rest }) => rest);
+        const retryNextFocus = await client
           .from('training_sessions')
-          .upsert(legacyRows, { onConflict: 'user_id,id' });
-        if (retry.error) {
-          throw new Error(`Treenien tallennus epäonnistui: ${retry.error.message}`);
+          .upsert(withoutNextFocus, { onConflict: 'user_id,id' });
+        if (retryNextFocus.error) {
+          if (isMissingTableOrColumnError(retryNextFocus.error)) {
+            const legacyRows = plan.sessionsToUpsert.map(
+              ({
+                next_focus: _nf,
+                sparring_rounds: _sr,
+                round_duration_minutes: _rd,
+                ...rest
+              }) => rest
+            );
+            const retryLegacy = await client
+              .from('training_sessions')
+              .upsert(legacyRows, { onConflict: 'user_id,id' });
+            if (retryLegacy.error) {
+              throw new Error(`Treenien tallennus epäonnistui: ${retryLegacy.error.message}`);
+            }
+          } else {
+            throw new Error(`Treenien tallennus epäonnistui: ${retryNextFocus.error.message}`);
+          }
         }
       } else {
         throw new Error(`Treenien tallennus epäonnistui: ${error.message}`);
       }
+    }
+  }
+
+  if (plan.preferencesToUpsert) {
+    const { error } = await client
+      .from('user_preferences')
+      .upsert(plan.preferencesToUpsert, { onConflict: 'user_id' });
+    if (error && !isMissingTableOrColumnError(error)) {
+      throw new Error(`Asetusten tallennus epäonnistui: ${error.message}`);
     }
   }
 
@@ -729,11 +916,30 @@ export async function syncWithSupabase(
   client: SupabaseClient,
   userId: string,
   localData: AppData,
-  localMeta: SyncMeta
-): Promise<{ data: AppData; meta: SyncMeta }> {
-  const remote = await pullRemoteDataset(client, userId);
+  localMeta: SyncMeta,
+  localPreferences?: UserPreferences,
+  options?: { forceFull?: boolean }
+): Promise<{ data: AppData; meta: SyncMeta; preferences?: UserPreferences }> {
+  const useDelta =
+    !options?.forceFull &&
+    Boolean(localMeta.lastSyncedAt) &&
+    localMeta.lastSyncedUserId === userId;
+
+  const remote = await pullRemoteDataset(client, userId, useDelta ? localMeta.lastSyncedAt : null);
   const now = new Date().toISOString();
-  const merged = mergeAppDataWithRemote(localData, localMeta, remote, userId, now);
+  const merged = mergeAppDataWithRemote(
+    localData,
+    localMeta,
+    remote,
+    userId,
+    now,
+    localPreferences,
+    { isDeltaPull: useDelta }
+  );
   await pushSyncPlan(client, userId, merged.pushPlan);
-  return { data: merged.data, meta: merged.meta };
+  return {
+    data: merged.data,
+    meta: merged.meta,
+    ...(merged.preferences ? { preferences: merged.preferences } : {}),
+  };
 }

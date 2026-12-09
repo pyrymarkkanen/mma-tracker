@@ -1,6 +1,81 @@
-import { UserPreferences, TrainingTemplate } from '../types/training';
+import {
+  ProficiencyLevel,
+  SessionType,
+  TimerPreset,
+  TrainingTemplate,
+  UserPreferences,
+} from '../types/training';
 
 export const PREFS_STORAGE_KEY = 'matlog_prefs_v1';
+export const MAX_FOCUS_TECHNIQUES = 3;
+
+const VALID_SESSION_TYPES = new Set<SessionType>([
+  'technique',
+  'drill',
+  'sparring',
+  'conditioning',
+  'other',
+]);
+
+const VALID_PROFICIENCIES = new Set<ProficiencyLevel>([
+  'learning',
+  'drilling',
+  'sparring_ready',
+  'go_to',
+]);
+
+export const BUILTIN_TIMER_PRESETS: TimerPreset[] = [
+  {
+    id: 'mma',
+    label: 'MMA (5 × 5:00)',
+    rounds: 5,
+    workSeconds: 300,
+    restSeconds: 60,
+    prepSeconds: 5,
+    sessionTypes: ['sparring'],
+    suggestedTopicId: 'topic-boxing',
+  },
+  {
+    id: 'boxing',
+    label: 'Nyrkkeily (6 × 3:00)',
+    rounds: 6,
+    workSeconds: 180,
+    restSeconds: 60,
+    prepSeconds: 5,
+    sessionTypes: ['sparring'],
+    suggestedTopicId: 'topic-boxing',
+  },
+  {
+    id: 'bjj',
+    label: 'BJJ / Paini (6 × 6:00)',
+    rounds: 6,
+    workSeconds: 360,
+    restSeconds: 60,
+    prepSeconds: 5,
+    sessionTypes: ['sparring'],
+    suggestedTopicId: 'topic-ground',
+  },
+  {
+    id: 'alactic',
+    label: 'Alactic (4 × 8s, 90s lepo)',
+    rounds: 4,
+    workSeconds: 8,
+    restSeconds: 90,
+    prepSeconds: 5,
+    sessionTypes: ['conditioning'],
+    suggestedTopicId: 'topic-conditioning',
+  },
+  {
+    id: 'lactic',
+    label: 'Lactic (6 × 60s, 60s lepo)',
+    rounds: 6,
+    workSeconds: 60,
+    restSeconds: 60,
+    prepSeconds: 5,
+    sessionTypes: ['conditioning'],
+    suggestedTopicId: 'topic-conditioning',
+  },
+];
 
 export const DEFAULT_TEMPLATES: TrainingTemplate[] = [
   {
@@ -41,56 +116,180 @@ export function createDefaultPreferences(): UserPreferences {
       sessionTypes: [...t.sessionTypes],
       topicIds: [...t.topicIds],
     })),
+    focusTechniqueIds: [],
+    customTimerPresets: [],
+    dismissedProficiencyNudges: {},
+  };
+}
+
+function sanitizeStringArray(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return Array.from(
+    new Set(
+      raw
+        .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+        .map((item) => item.trim())
+    )
+  );
+}
+
+function sanitizeSessionTypes(raw: unknown, fallback: SessionType[] = ['technique']): SessionType[] {
+  if (!Array.isArray(raw)) return fallback;
+  const filtered = raw.filter((item): item is SessionType =>
+    VALID_SESSION_TYPES.has(item as SessionType)
+  );
+  return filtered.length > 0 ? Array.from(new Set(filtered)) : fallback;
+}
+
+function sanitizeTemplates(raw: unknown, fallback: TrainingTemplate[]): TrainingTemplate[] {
+  if (!Array.isArray(raw)) return fallback;
+  const result: TrainingTemplate[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const t = item as Record<string, unknown>;
+    if (
+      typeof t.id !== 'string' ||
+      !t.id.trim() ||
+      typeof t.name !== 'string' ||
+      !t.name.trim() ||
+      typeof t.durationMinutes !== 'number' ||
+      !Number.isFinite(t.durationMinutes) ||
+      typeof t.rpe !== 'number' ||
+      !Number.isFinite(t.rpe)
+    ) {
+      continue;
+    }
+    const techniqueIds = sanitizeStringArray(t.techniqueIds);
+    const sparringRounds =
+      typeof t.sparringRounds === 'number' &&
+      Number.isFinite(t.sparringRounds) &&
+      t.sparringRounds >= 1 &&
+      t.sparringRounds <= 100
+        ? Math.round(t.sparringRounds)
+        : undefined;
+    const roundDurationMinutes =
+      typeof t.roundDurationMinutes === 'number' &&
+      Number.isFinite(t.roundDurationMinutes) &&
+      t.roundDurationMinutes >= 0.5 &&
+      t.roundDurationMinutes <= 60
+        ? Math.round(t.roundDurationMinutes * 10) / 10
+        : undefined;
+
+    result.push({
+      id: t.id.trim(),
+      name: t.name.trim(),
+      durationMinutes: Math.min(480, Math.max(5, Math.round(t.durationMinutes))),
+      rpe: Math.min(10, Math.max(1, Math.round(t.rpe))),
+      sessionTypes: sanitizeSessionTypes(t.sessionTypes),
+      topicIds: sanitizeStringArray(t.topicIds),
+      ...(techniqueIds.length > 0 ? { techniqueIds } : {}),
+      ...(sparringRounds !== undefined ? { sparringRounds } : {}),
+      ...(roundDurationMinutes !== undefined ? { roundDurationMinutes } : {}),
+    });
+  }
+  return result;
+}
+
+function sanitizeCustomTimerPresets(raw: unknown): TimerPreset[] {
+  if (!Array.isArray(raw)) return [];
+  const result: TimerPreset[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const p = item as Record<string, unknown>;
+    if (
+      typeof p.id !== 'string' ||
+      !p.id.trim() ||
+      typeof p.label !== 'string' ||
+      !p.label.trim() ||
+      typeof p.rounds !== 'number' ||
+      !Number.isFinite(p.rounds) ||
+      typeof p.workSeconds !== 'number' ||
+      !Number.isFinite(p.workSeconds) ||
+      typeof p.restSeconds !== 'number' ||
+      !Number.isFinite(p.restSeconds)
+    ) {
+      continue;
+    }
+    const prepSeconds =
+      typeof p.prepSeconds === 'number' && Number.isFinite(p.prepSeconds)
+        ? Math.min(30, Math.max(0, Math.round(p.prepSeconds)))
+        : 5;
+    const suggestedTopicId =
+      typeof p.suggestedTopicId === 'string' && p.suggestedTopicId.trim()
+        ? p.suggestedTopicId.trim()
+        : undefined;
+
+    result.push({
+      id: p.id.trim(),
+      label: p.label.trim().slice(0, 60),
+      rounds: Math.min(30, Math.max(1, Math.round(p.rounds))),
+      workSeconds: Math.min(900, Math.max(5, Math.round(p.workSeconds))),
+      restSeconds: Math.min(300, Math.max(0, Math.round(p.restSeconds))),
+      prepSeconds,
+      sessionTypes: sanitizeSessionTypes(p.sessionTypes, ['sparring']),
+      ...(suggestedTopicId ? { suggestedTopicId } : {}),
+      isCustom: true,
+    });
+  }
+  return result;
+}
+
+function sanitizeDismissedNudges(raw: unknown): Record<string, ProficiencyLevel> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: Record<string, ProficiencyLevel> = {};
+  for (const [techId, level] of Object.entries(raw as Record<string, unknown>)) {
+    if (techId && VALID_PROFICIENCIES.has(level as ProficiencyLevel)) {
+      result[techId] = level as ProficiencyLevel;
+    }
+  }
+  return result;
+}
+
+export function sanitizePreferences(raw: unknown): UserPreferences {
+  const defaults = createDefaultPreferences();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return defaults;
+  }
+
+  const parsed = raw as Partial<UserPreferences>;
+  const weeklyGoalMode = parsed.weeklyGoalMode === 'minutes' ? 'minutes' : 'sessions';
+  const weeklyGoalSessions =
+    typeof parsed.weeklyGoalSessions === 'number' &&
+    Number.isFinite(parsed.weeklyGoalSessions) &&
+    parsed.weeklyGoalSessions >= 1
+      ? Math.min(21, Math.round(parsed.weeklyGoalSessions))
+      : defaults.weeklyGoalSessions;
+  const weeklyGoalMinutes =
+    typeof parsed.weeklyGoalMinutes === 'number' &&
+    Number.isFinite(parsed.weeklyGoalMinutes) &&
+    parsed.weeklyGoalMinutes >= 15
+      ? Math.min(2400, Math.round(parsed.weeklyGoalMinutes))
+      : defaults.weeklyGoalMinutes;
+
+  return {
+    weeklyGoalMode,
+    weeklyGoalSessions,
+    weeklyGoalMinutes,
+    templates: sanitizeTemplates(parsed.templates, defaults.templates),
+    focusTechniqueIds: sanitizeStringArray(parsed.focusTechniqueIds).slice(0, MAX_FOCUS_TECHNIQUES),
+    customTimerPresets: sanitizeCustomTimerPresets(parsed.customTimerPresets),
+    dismissedProficiencyNudges: sanitizeDismissedNudges(parsed.dismissedProficiencyNudges),
   };
 }
 
 export function loadPreferences(): UserPreferences {
-  const defaults = createDefaultPreferences();
   try {
     const raw = window.localStorage.getItem(PREFS_STORAGE_KEY);
-    if (!raw) return defaults;
-    const parsed = JSON.parse(raw) as Partial<UserPreferences> | null;
-    if (!parsed || typeof parsed !== 'object') return defaults;
-
-    const weeklyGoalMode = parsed.weeklyGoalMode === 'minutes' ? 'minutes' : 'sessions';
-    const weeklyGoalSessions =
-      typeof parsed.weeklyGoalSessions === 'number' && parsed.weeklyGoalSessions >= 1
-        ? Math.min(21, Math.round(parsed.weeklyGoalSessions))
-        : defaults.weeklyGoalSessions;
-    const weeklyGoalMinutes =
-      typeof parsed.weeklyGoalMinutes === 'number' && parsed.weeklyGoalMinutes >= 15
-        ? Math.min(2400, Math.round(parsed.weeklyGoalMinutes))
-        : defaults.weeklyGoalMinutes;
-
-    const templates = Array.isArray(parsed.templates)
-      ? parsed.templates.filter(
-          (t): t is TrainingTemplate =>
-            Boolean(t) &&
-            typeof t === 'object' &&
-            typeof t.id === 'string' &&
-            typeof t.name === 'string' &&
-            t.name.trim().length > 0 &&
-            typeof t.durationMinutes === 'number' &&
-            typeof t.rpe === 'number' &&
-            Array.isArray(t.sessionTypes) &&
-            Array.isArray(t.topicIds)
-        )
-      : defaults.templates;
-
-    return {
-      weeklyGoalMode,
-      weeklyGoalSessions,
-      weeklyGoalMinutes,
-      templates,
-    };
+    if (!raw) return createDefaultPreferences();
+    return sanitizePreferences(JSON.parse(raw));
   } catch {
-    return defaults;
+    return createDefaultPreferences();
   }
 }
 
 export function savePreferences(prefs: UserPreferences): void {
   try {
-    window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
+    window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(sanitizePreferences(prefs)));
   } catch {
     // Ignore storage quota errors in restricted browser modes
   }

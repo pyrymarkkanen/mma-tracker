@@ -34,6 +34,7 @@ export interface TrainingSession {
   topicIds: string[];
   techniqueIds: string[];
   notes: string;
+  nextFocus?: string;
   createdAt: string;
   sparringRounds?: number;
   roundDurationMinutes?: number;
@@ -46,8 +47,21 @@ export interface TrainingTemplate {
   rpe: number;
   sessionTypes: SessionType[];
   topicIds: string[];
+  techniqueIds?: string[];
   sparringRounds?: number;
   roundDurationMinutes?: number;
+}
+
+export interface TimerPreset {
+  id: string;
+  label: string;
+  rounds: number;
+  workSeconds: number;
+  restSeconds: number;
+  prepSeconds?: number;
+  sessionTypes: SessionType[];
+  suggestedTopicId?: string;
+  isCustom?: boolean;
 }
 
 export type WeeklyGoalMode = 'sessions' | 'minutes';
@@ -57,6 +71,9 @@ export interface UserPreferences {
   weeklyGoalSessions: number;
   weeklyGoalMinutes: number;
   templates: TrainingTemplate[];
+  focusTechniqueIds: string[];
+  customTimerPresets: TimerPreset[];
+  dismissedProficiencyNudges: Record<string, ProficiencyLevel>;
 }
 
 export interface AppData {
@@ -64,6 +81,7 @@ export interface AppData {
   topics: Topic[];
   techniques: Technique[];
   sessions: TrainingSession[];
+  preferences?: UserPreferences;
 }
 
 export const SESSION_TYPE_LABELS: Record<SessionType, string> = {

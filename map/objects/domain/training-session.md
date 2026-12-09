@@ -21,7 +21,7 @@ Yksittäinen kirjattu harjoitus (`TrainingSession` koodissa, "Treeni" käyttöli
 
 - `id: string`, `date: string` (`YYYY-MM-DD`), `durationMinutes: number` (> 0), `rpe: number` (1–10)
 - `sessionTypes: SessionType[]` (`'technique' | 'drill' | 'sparring' | 'conditioning' | 'other'`)
-- `topicIds: string[]`, `techniqueIds: string[]`, `notes: string`, `createdAt: string` (ISO-8601)
+- `topicIds: string[]`, `techniqueIds: string[]`, `notes: string`, `nextFocus?: string`, `createdAt: string` (ISO-8601)
 - Valinnaiset sparri-/erätiedot: `sparringRounds?: number` (1–100), `roundDurationMinutes?: number` (0.5–60)
 - UI-vakiot: `SESSION_TYPE_LABELS`, `SESSION_TYPE_COLORS`, `RPE_LABELS`
 
@@ -45,7 +45,7 @@ Citations: `src/types/training.ts:1`, `src/types/training.ts:25-35`, `src/types/
 | :--- | :--- |
 | `TrainingContext` | reads / writes (`addSession`, `updateSession`, `deleteSession`) |
 | `QuickLogView` | writes (luonti, pohjat, luonnoksen tallennus ja muokkaus) |
-| `TimerView` | syöttää kuluneet sparrierät ja keston `QuickLogView`-esivalinnaksi |
+| `TimerView` | syöttää kuluneet sparrierät, keston ja fokustekniikat `QuickLogView`-esivalinnaksi |
 | `HistoryView` | reads / deletes (listaus, haku, suodatus, muokkauslaukaisu) |
 | `DashboardView`, `ActivityHeatmap` | reads (KPI, kaaviot, heatmap, ruostuminen) |
 

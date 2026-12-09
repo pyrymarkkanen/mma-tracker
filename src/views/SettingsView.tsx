@@ -37,6 +37,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
   const { user, isConfigured, signOut } = useAuth();
   const {
     data,
+    preferences,
     loadDemoData,
     importData,
     resetData,
@@ -91,7 +92,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
   }, [pendingImport, data.sessions, data.techniques, data.topics]);
 
   const handleExportJson = () => {
-    const json = exportAppDataJson(data);
+    const json = exportAppDataJson(data, preferences);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -229,7 +230,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={() => void syncNow()}
+                onClick={() => void syncNow({ forceFull: true })}
                 disabled={syncStatus === 'syncing'}
               >
                 <RefreshCw size={15} className={syncStatus === 'syncing' ? 'spin' : ''} />
@@ -286,7 +287,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  onClick={() => void syncNow()}
+                  onClick={() => void syncNow({ forceFull: true })}
                 >
                   Yritä uudelleen
                 </button>

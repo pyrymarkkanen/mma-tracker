@@ -20,6 +20,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useTraining } from '../context/TrainingContext';
 import { ReflexionLogo } from './ReflexionLogo';
+import { TimerMiniBar } from './TimerMiniBar';
 
 export type NavTab = 'dashboard' | 'log' | 'techniques' | 'timer' | 'history' | 'settings';
 
@@ -328,6 +329,8 @@ export const Layout: React.FC<LayoutProps> = ({
       </header>
 
       <main className="main-content">{children}</main>
+
+      <TimerMiniBar activeTab={activeTab} onOpenTimer={() => onTabChange('timer')} />
 
       <nav className="bottom-nav" aria-label="Mobiilinavigaatio">
         {MOBILE_NAV_ITEMS.map((item) => {

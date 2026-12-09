@@ -22,7 +22,7 @@ Jos JSON-tuonti tai datan nollaus vain korvaisi `AppData`:n päivittämättä `S
 
 ## Steps
 
-1. **Vienti:** `SettingsView.handleExportJson` kutsuu `exportAppDataJson(data)` ja lataa `reflexion-varmuuskopio-YYYY-MM-DD.json`.
+1. **Vienti:** `SettingsView.handleExportJson` kutsuu `exportAppDataJson(data, preferences)` ja lataa `reflexion-varmuuskopio-YYYY-MM-DD.json` (sisältäen myös viikkotavoitteen, treenipohjat, ajastinpohjat ja fokustekniikat).
 2. **Tuonti:** `SettingsView.handleImportFile` lukee tiedoston ja kutsuu `TrainingContext.importData(text, importMode)`, joka ajaa `importAppDataJson` → `validateAppData` (`src/utils/storage.ts:33-156`).
 3. **Esimerkkidata / Nollaus:** `loadDemoData()` kutsuu `createDemoAppData(new Date())` ja `resetData()` kutsuu `createInitialAppData()` (`src/context/TrainingContext.tsx:543-571`).
 4. Jokainen täysi korvaus kutsuu `commitLocalUpdate` + `buildMetaAfterFullReplace(prevData, prevMeta, nextData, now)` (`src/utils/sync.ts:169-227`).

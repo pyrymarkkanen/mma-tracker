@@ -1,6 +1,7 @@
 import React, { Component, Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { Layout, NavTab } from './components/Layout';
 import { AuthProvider } from './context/AuthContext';
+import { TimerProvider } from './context/TimerContext';
 import { TrainingProvider } from './context/TrainingContext';
 import { TrainingSession } from './types/training';
 import type { QuickLogPreselect } from './views/DashboardView';
@@ -203,7 +204,9 @@ const AppContent: React.FC = () => {
 export const App: React.FC = () => (
   <AuthProvider>
     <TrainingProvider>
-      <AppContent />
+      <TimerProvider>
+        <AppContent />
+      </TimerProvider>
     </TrainingProvider>
   </AuthProvider>
 );

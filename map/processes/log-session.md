@@ -22,7 +22,7 @@ Jos näkymä kirjoittaisi suoraan `localStorage`:en tai ohittaisi `commitLocalUp
 
 ## Steps
 
-1. Käyttäjä täyttää lomakkeen `src/views/QuickLogView.tsx:140-163` (vaatii vähintään yhden aiheen tai tekniikan; tekniikan valinta lisää sen aiheen automaattisesti `topicIds`-listaan riveillä `95-103`).
+1. Käyttäjä täyttää lomakkeen `src/views/QuickLogView.tsx` (vaatii vähintään yhden aiheen tai tekniikan; tekniikan valinta lisää sen aiheen automaattisesti `topicIds`-listaan; valinnainen `nextFocus` nousee etusivun `Seuraava treeni` -korttiin).
 2. `QuickLogView` kutsuu `addSession(payload)` tai `updateSession(id, payload)` (`src/context/TrainingContext.tsx:292-342`); poisto kulkee `HistoryView` → `deleteSession(id)` (`src/context/TrainingContext.tsx:344-365`).
 3. `commitLocalUpdate` päivittää `dataRef`, `metaRef`, `mutationVersionRef`, `data`- ja `syncMeta`-tilat sekä `mutationTick`-laskurin (`src/context/TrainingContext.tsx:134-152`).
 4. `useEffect`-hookit tallentavat `AppData`:n (`matlog_data_v1`) ja `SyncMeta`:n (`matlog_sync_meta_v1`) `localStorage`:en (`src/context/TrainingContext.tsx:113-119`).

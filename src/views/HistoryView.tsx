@@ -170,7 +170,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             .join(' ')
             .toLowerCase();
           const formattedDate = formatSessionDate(s.date).toLowerCase();
-          const hay = `${s.notes.toLowerCase()} ${topicNames} ${techNames} ${typeNames} ${s.date} ${formattedDate}`;
+          const hay = `${s.notes.toLowerCase()} ${(s.nextFocus ?? '').toLowerCase()} ${topicNames} ${techNames} ${typeNames} ${s.date} ${formattedDate}`;
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -491,6 +491,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                               )}
 
                               {session.notes && <p className="session-notes">{session.notes}</p>}
+
+                              {session.nextFocus && (
+                                <div className="session-next-focus">
+                                  <strong>Seuraava fokus:</strong> {session.nextFocus}
+                                </div>
+                              )}
 
                               <div className="session-details-footer">
                                 <button

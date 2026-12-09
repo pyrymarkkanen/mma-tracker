@@ -3,12 +3,14 @@ import {
   Activity,
   AlertTriangle,
   ArrowRight,
+  ArrowUpRight,
   BarChart3,
   Check,
   Clock,
   Flame,
   Gauge,
   Hash,
+  Plus,
   PlusCircle,
   Radar as RadarIcon,
   SlidersHorizontal,
@@ -49,15 +51,20 @@ import {
 import {
   AcwrStatus,
   calculateAcwr,
+  calculateKpiDeltas,
   calculateKpis,
+  filterSessionsByPreviousRange,
   filterSessionsByRange,
   getCurrentWeekProgress,
+  getProficiencyNudges,
   getSessionTypeBreakdown,
+  getSparringStats,
   getTechniqueStats,
   getTopicDistribution,
   getWeeklyLoadTrend,
+  parseISODate,
 } from '../utils/analytics';
-import { loadPreferences, savePreferences } from '../utils/preferences';
+import { MAX_FOCUS_TECHNIQUES } from '../utils/preferences';
 
 export interface QuickLogPreselect {
   topicId?: string;
@@ -173,7 +180,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onEditSession,
   onOpenTechniques,
 }) => {
-  const { data, loadDemoData, showToast } = useTraining();
+  const {
+    data,
+    preferences,
+    updatePreferences,
+    toggleFocusTechnique,
+    dismissProficiencyNudge,
+    updateTechnique,
+    loadDemoData,
+    showToast,
+  } = useTraining();
   const initialState = useMemo(() => loadDashboardState(), []);
   const [range, setRange] = useState<TimeRange>(initialState.range);
   const [topicChartMode, setTopicChartMode] = useState<'radar' | 'bar'>(
@@ -181,12 +197,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   );
   const [topicMetric, setTopicMetric] = useState<'sessions' | 'minutes'>(initialState.topicMetric);
   const [techTab, setTechTab] = useState<'rusty' | 'unpracticed'>('rusty');
-  const [prefs, setPrefs] = useState<UserPreferences>(() => loadPreferences());
+  const [showFocusPicker, setShowFocusPicker] = useState(false);
   const [editingGoal, setEditingGoal] = useState(false);
-  const [goalModeDraft, setGoalModeDraft] = useState<WeeklyGoalMode>(prefs.weeklyGoalMode);
+  const [goalModeDraft, setGoalModeDraft] = useState<WeeklyGoalMode>(preferences.weeklyGoalMode);
   const [goalValueDraft, setGoalValueDraft] = useState<string>(() =>
     String(
-      prefs.weeklyGoalMode === 'sessions' ? prefs.weeklyGoalSessions : prefs.weeklyGoalMinutes
+      preferences.weeklyGoalMode === 'sessions'
+        ? preferences.weeklyGoalSessions
+        : preferences.weeklyGoalMinutes
     )
   );
 
@@ -209,6 +227,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const kpis = useMemo(
     () => calculateKpis(data.sessions, filteredSessions),
     [data.sessions, filteredSessions]
+  );
+
+  const previousSessions = useMemo(
+    () => filterSessionsByPreviousRange(data.sessions, range),
+    [data.sessions, range]
+  );
+
+  const previousKpis = useMemo(
+    () => (previousSessions ? calculateKpis(data.sessions, previousSessions) : null),
+    [data.sessions, previousSessions]
+  );
+
+  const kpiDeltas = useMemo(
+    () => calculateKpiDeltas(kpis, previousKpis),
+    [kpis, previousKpis]
+  );
+
+  const sparringStats = useMemo(
+    () => getSparringStats(filteredSessions),
+    [filteredSessions]
   );
 
   const weekProgress = useMemo(() => getCurrentWeekProgress(data.sessions), [data.sessions]);
@@ -255,6 +293,38 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     [allUnpracticedTechniques]
   );
 
+  const proficiencyNudges = useMemo(
+    () => getProficiencyNudges(techStats, preferences.dismissedProficiencyNudges),
+    [techStats, preferences.dismissedProficiencyNudges]
+  );
+
+  const topicMap = useMemo(() => new Map(data.topics.map((t) => [t.id, t])), [data.topics]);
+  const techMap = useMemo(() => new Map(data.techniques.map((t) => [t.id, t])), [data.techniques]);
+
+  const focusTechniques = useMemo(
+    () =>
+      preferences.focusTechniqueIds
+        .map((id) => techMap.get(id))
+        .filter((t): t is NonNullable<typeof t> => Boolean(t)),
+    [preferences.focusTechniqueIds, techMap]
+  );
+
+  const latestNextFocus = useMemo(() => {
+    const sorted = [...data.sessions]
+      .filter((s) => Boolean(s.nextFocus && s.nextFocus.trim().length > 0))
+      .sort((a, b) =>
+        b.date !== a.date ? b.date.localeCompare(a.date) : b.createdAt.localeCompare(a.createdAt)
+      );
+    const hit = sorted[0];
+    if (!hit || !hit.nextFocus) return null;
+    return { text: hit.nextFocus, date: hit.date };
+  }, [data.sessions]);
+
+  const availableFocusCandidates = useMemo(() => {
+    const pinnedSet = new Set(preferences.focusTechniqueIds);
+    return data.techniques.filter((t) => !pinnedSet.has(t.id));
+  }, [data.techniques, preferences.focusTechniqueIds]);
+
   const trendWeeks = range === 'all' ? 16 : range === '90d' ? 13 : 8;
   const weeklyTrend = useMemo(
     () => getWeeklyLoadTrend(data.sessions, trendWeeks),
@@ -276,9 +346,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const useBarForTopics = topicChartMode === 'bar' || topicDist.length < 3;
 
   const goalTarget =
-    prefs.weeklyGoalMode === 'sessions' ? prefs.weeklyGoalSessions : prefs.weeklyGoalMinutes;
+    preferences.weeklyGoalMode === 'sessions'
+      ? preferences.weeklyGoalSessions
+      : preferences.weeklyGoalMinutes;
   const goalCurrent =
-    prefs.weeklyGoalMode === 'sessions' ? weekProgress.sessions : weekProgress.minutes;
+    preferences.weeklyGoalMode === 'sessions' ? weekProgress.sessions : weekProgress.minutes;
   const rawGoalPercent = goalTarget > 0 ? Math.round((goalCurrent / goalTarget) * 100) : 0;
   const goalBarPercent = Math.min(100, rawGoalPercent);
 
@@ -289,10 +361,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   }, [acwr.ratio]);
 
   const handleOpenGoalEditor = () => {
-    setGoalModeDraft(prefs.weeklyGoalMode);
+    setGoalModeDraft(preferences.weeklyGoalMode);
     setGoalValueDraft(
       String(
-        prefs.weeklyGoalMode === 'sessions' ? prefs.weeklyGoalSessions : prefs.weeklyGoalMinutes
+        preferences.weeklyGoalMode === 'sessions'
+          ? preferences.weeklyGoalSessions
+          : preferences.weeklyGoalMinutes
       )
     );
     setEditingGoal(true);
@@ -301,20 +375,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const handleSaveGoal = (e: React.FormEvent) => {
     e.preventDefault();
     const parsed = Number(goalValueDraft);
-    const nextPrefs: UserPreferences = {
-      ...prefs,
+    const patch: Partial<UserPreferences> = {
       weeklyGoalMode: goalModeDraft,
       weeklyGoalSessions:
         goalModeDraft === 'sessions'
           ? Math.max(1, Math.min(21, Math.round(parsed) || 3))
-          : prefs.weeklyGoalSessions,
+          : preferences.weeklyGoalSessions,
       weeklyGoalMinutes:
         goalModeDraft === 'minutes'
           ? Math.max(15, Math.min(2400, Math.round(parsed) || 180))
-          : prefs.weeklyGoalMinutes,
+          : preferences.weeklyGoalMinutes,
     };
-    savePreferences(nextPrefs);
-    setPrefs(nextPrefs);
+    updatePreferences(patch);
     setEditingGoal(false);
     showToast('Viikkotavoite päivitetty.');
   };
@@ -400,6 +472,174 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </>
       ) : (
         <>
+          {(hasAnySessions || focusTechniques.length > 0) && (
+            <section className="card focus-brief-card" aria-label="Seuraava treeni">
+              <div className="card-header" style={{ marginBottom: 10 }}>
+                <div>
+                  <h2 className="card-title">
+                    <Target size={18} color="var(--accent)" />
+                    Seuraava treeni
+                  </h2>
+                  <p className="card-subtitle">
+                    Edellisen treenin huomio ja kiinnitetyt fokustekniikat (max {MAX_FOCUS_TECHNIQUES})
+                  </p>
+                </div>
+                <div className="inline-row">
+                  {focusTechniques.length < MAX_FOCUS_TECHNIQUES && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => setShowFocusPicker((v) => !v)}
+                    >
+                      <Plus size={14} />
+                      Lisää fokus
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      const focusTopicIds = Array.from(
+                        new Set(focusTechniques.map((t) => t.topicId))
+                      );
+                      const focusTechIds = focusTechniques.map((t) => t.id);
+                      onQuickLog({
+                        ...(focusTopicIds.length > 0 ? { topicIds: focusTopicIds } : {}),
+                        ...(focusTechIds.length > 0 ? { techniqueIds: focusTechIds } : {}),
+                      });
+                    }}
+                  >
+                    <PlusCircle size={15} />
+                    Kirjaa fokus-treeni
+                  </button>
+                </div>
+              </div>
+
+              {latestNextFocus && (
+                <div className="focus-quote-box">
+                  <span className="focus-quote-label">
+                    Fokus ({parseISODate(latestNextFocus.date).toLocaleDateString('fi-FI')}):
+                  </span>{' '}
+                  <span>{latestNextFocus.text}</span>
+                </div>
+              )}
+
+              {focusTechniques.length > 0 ? (
+                <div className="pill-group" style={{ marginTop: latestNextFocus ? 10 : 0 }}>
+                  {focusTechniques.map((tech) => {
+                    const topic = topicMap.get(tech.topicId);
+                    return (
+                      <div key={tech.id} className="focus-tech-chip">
+                        <span
+                          className="color-dot"
+                          style={{ backgroundColor: topic?.color ?? '#94a3b8' }}
+                        />
+                        <span>{tech.name}</span>
+                        <button
+                          type="button"
+                          className="focus-tech-chip-remove"
+                          aria-label={`Poista fokustekniikka ${tech.name}`}
+                          onClick={() => toggleFocusTechnique(tech.id)}
+                        >
+                          <X size={12} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                !latestNextFocus && (
+                  <p className="card-subtitle" style={{ margin: 0 }}>
+                    Kiinnitä 1–3 tekniikkaa tai kirjaa treenille &ldquo;Seuraavan treenin fokus&rdquo;,
+                    niin ne nousevat tähän ennen seuraavaa harjoitusta.
+                  </p>
+                )
+              )}
+
+              {focusTechniques.length === 0 && rustyTechniques.length > 0 && (
+                <div className="inline-row" style={{ marginTop: 10 }}>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Ehdotus:</span>
+                  {rustyTechniques.slice(0, 2).map((item) => (
+                    <button
+                      key={item.technique.id}
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => toggleFocusTechnique(item.technique.id)}
+                    >
+                      <Plus size={13} />
+                      Kiinnitä {item.technique.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {showFocusPicker && availableFocusCandidates.length > 0 && (
+                <div style={{ marginTop: 10 }}>
+                  <select
+                    className="select"
+                    aria-label="Valitse kiinnitettävä fokustekniikka"
+                    value=""
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        toggleFocusTechnique(e.target.value);
+                        if (preferences.focusTechniqueIds.length + 1 >= MAX_FOCUS_TECHNIQUES) {
+                          setShowFocusPicker(false);
+                        }
+                      }
+                    }}
+                  >
+                    <option value="">Valitse tekniikka kiinnitettäväksi...</option>
+                    {availableFocusCandidates.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name} ({topicMap.get(t.topicId)?.name ?? ''})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </section>
+          )}
+
+          {proficiencyNudges.length > 0 && (
+            <div className="nudge-stack" style={{ marginBottom: 16 }}>
+              {proficiencyNudges.map((nudge) => (
+                <div key={nudge.technique.id} className="nudge-banner" role="status">
+                  <div className="nudge-banner-text">
+                    <ArrowUpRight size={16} color="#10b981" />
+                    <span>
+                      <strong>{nudge.technique.name}</strong>: {nudge.totalCount} treeniä tasolla{' '}
+                      {PROFICIENCY_LABELS[nudge.currentLevel]} — nostetaanko tasolle{' '}
+                      <strong>{PROFICIENCY_LABELS[nudge.suggestedLevel]}</strong>?
+                    </span>
+                  </div>
+                  <div className="inline-row">
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => {
+                        updateTechnique(nudge.technique.id, { proficiency: nudge.suggestedLevel });
+                        showToast(
+                          `${nudge.technique.name}: ${PROFICIENCY_LABELS[nudge.suggestedLevel]}`
+                        );
+                      }}
+                    >
+                      Nosta tasolle {PROFICIENCY_LABELS[nudge.suggestedLevel]}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() =>
+                        dismissProficiencyNudge(nudge.technique.id, nudge.currentLevel)
+                      }
+                    >
+                      Ohita
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
           {/* Section 1: Selected Range Analysis */}
           <div className="kpi-grid">
             <div className="kpi-card">
@@ -407,7 +647,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <span>Treenit</span>
                 <Trophy size={18} color="var(--accent)" />
               </div>
-              <div className="kpi-value">{kpis.sessionCount}</div>
+              <div className="kpi-value-row">
+                <div className="kpi-value">{kpis.sessionCount}</div>
+                {kpiDeltas?.sessionCountPct !== null && kpiDeltas?.sessionCountPct !== undefined && (
+                  <span
+                    className={`kpi-delta ${
+                      kpiDeltas.sessionCountPct >= 0 ? 'kpi-delta-up' : 'kpi-delta-down'
+                    }`}
+                  >
+                    {kpiDeltas.sessionCountPct >= 0
+                      ? `+${kpiDeltas.sessionCountPct} %`
+                      : `${kpiDeltas.sessionCountPct} %`}
+                  </span>
+                )}
+              </div>
+              {sparringStats.totalRounds > 0 && (
+                <div className="kpi-submeta tabular-nums">{sparringStats.totalRounds} sparrierää</div>
+              )}
             </div>
 
             <div className="kpi-card">
@@ -415,7 +671,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <span>Treeniaika</span>
                 <Clock size={18} color="#38bdf8" />
               </div>
-              <div className="kpi-value">{formatDurationHours(kpis.totalMinutes)}</div>
+              <div className="kpi-value-row">
+                <div className="kpi-value">{formatDurationHours(kpis.totalMinutes)}</div>
+                {kpiDeltas?.totalMinutesPct !== null &&
+                  kpiDeltas?.totalMinutesPct !== undefined && (
+                    <span
+                      className={`kpi-delta ${
+                        kpiDeltas.totalMinutesPct >= 0 ? 'kpi-delta-up' : 'kpi-delta-down'
+                      }`}
+                    >
+                      {kpiDeltas.totalMinutesPct >= 0
+                        ? `+${kpiDeltas.totalMinutesPct} %`
+                        : `${kpiDeltas.totalMinutesPct} %`}
+                    </span>
+                  )}
+              </div>
             </div>
 
             <div className="kpi-card">
@@ -423,7 +693,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <span>Keskim. RPE</span>
                 <Activity size={18} color="#10b981" />
               </div>
-              <div className="kpi-value">{kpis.avgRpe > 0 ? kpis.avgRpe : '—'}</div>
+              <div className="kpi-value-row">
+                <div className="kpi-value">{kpis.avgRpe > 0 ? kpis.avgRpe : '—'}</div>
+                {kpiDeltas?.avgRpeDiff !== null && kpiDeltas?.avgRpeDiff !== undefined && (
+                  <span className="kpi-delta">
+                    {kpiDeltas.avgRpeDiff >= 0
+                      ? `+${kpiDeltas.avgRpeDiff}`
+                      : `${kpiDeltas.avgRpeDiff}`}
+                  </span>
+                )}
+              </div>
             </div>
 
             <div className="kpi-card">
@@ -592,10 +871,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <p className="chart-caption">
                     {!useBarForTopics
                       ? topicMetric === 'minutes'
-                        ? 'Säde kuvaa harjoitusaikaa minuutteina — paina tai osoita osa-aluetta nähdäksesi tarkan ajan.'
+                        ? 'Säde kuvaa harjoitusaikaa minuutteina (jaettu tasan treenin aihealueiden kesken).'
                         : 'Säde kuvaa treenikertojen määrää (kpl) — paina tai osoita osa-aluetta nähdäksesi tarkan määrän.'
                       : topicMetric === 'minutes'
-                        ? 'Palkin pituus kuvaa harjoitusaikaa minuutteina (min) valitulla aikavälillä.'
+                        ? 'Palkin pituus kuvaa harjoitusaikaa minuutteina (jaettu tasan treenin aihealueiden kesken).'
                         : 'Palkin pituus kuvaa treenikertojen määrää (kpl) valitulla aikavälillä.'}
                   </p>
                 </>
@@ -649,27 +928,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           aria-hidden="true"
                         />
                         <div className="top-tech-header">
-                          <div className="top-tech-name-group">
-                            <span style={{ fontWeight: 600, fontSize: 13.5, color: 'var(--text-primary)' }}>
-                              {item.technique.name}
-                            </span>
+                          <span className="top-tech-name">{item.technique.name}</span>
+                          <div className="top-tech-meta">
                             <span
                               className={`badge top-tech-proficiency proficiency-${item.technique.proficiency}`}
                             >
                               {PROFICIENCY_LABELS[item.technique.proficiency]}
                             </span>
+                            <span className="top-tech-count tabular-nums">
+                              {item.countInRange} krt
+                            </span>
                           </div>
-                          <span
-                            style={{
-                              fontWeight: 700,
-                              fontSize: 13,
-                              color: 'var(--text-primary)',
-                              flexShrink: 0,
-                            }}
-                            className="tabular-nums"
-                          >
-                            {item.countInRange} krt
-                          </span>
                         </div>
                       </button>
                     );
@@ -841,7 +1110,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       }}
                     >
                       <span style={{ fontWeight: 600 }} className="tabular-nums">
-                        {prefs.weeklyGoalMode === 'sessions'
+                        {preferences.weeklyGoalMode === 'sessions'
                           ? `${goalCurrent} / ${goalTarget} treeniä`
                           : `${goalCurrent} / ${goalTarget} min`}
                       </span>
@@ -895,8 +1164,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           setGoalValueDraft(
                             String(
                               nextMode === 'sessions'
-                                ? prefs.weeklyGoalSessions
-                                : prefs.weeklyGoalMinutes
+                                ? preferences.weeklyGoalSessions
+                                : preferences.weeklyGoalMinutes
                             )
                           );
                         }}

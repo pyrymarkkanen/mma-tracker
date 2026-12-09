@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDemoAppData } from '../data/defaultSeed';
+import { createDefaultPreferences } from './preferences';
 import { exportAppDataJson, exportSessionsCsv, importAppDataJson, sanitizeSafeUrl } from './storage';
 
 describe('storage JSON export/import', () => {
@@ -64,6 +65,7 @@ describe('storage JSON export/import', () => {
           topicIds: ['t1'],
           techniqueIds: ['tech-1'],
           notes: 'Hyvä; "kova" erä',
+          nextFocus: 'Pidä kädet ylhäällä irtautuessa',
           createdAt: '2026-12-06T18:00:00.000Z',
           sparringRounds: 5,
           roundDurationMinutes: 5,
@@ -77,16 +79,51 @@ describe('storage JSON export/import', () => {
     expect(imported.techniques[0].relatedTechniqueIds).toEqual(['tech-2']);
     expect(imported.sessions[0].sparringRounds).toBe(5);
     expect(imported.sessions[0].roundDurationMinutes).toBe(5);
+    expect(imported.sessions[0].nextFocus).toBe('Pidä kädet ylhäällä irtautuessa');
+    expect(imported.preferences).toBeUndefined();
 
     const csv = exportSessionsCsv(imported);
     expect(csv.startsWith('\uFEFF')).toBe(true);
     expect(csv).toContain('Päivämäärä;Kesto (min);RPE;Kuorma;Sparrierät');
+    expect(csv).toContain('Seuraava fokus');
     expect(csv).toContain('"Hyvä; ""kova"" erä"');
+    expect(csv).toContain('Pidä kädet ylhäällä irtautuessa');
 
     const formulaCsv = exportSessionsCsv({
       ...imported,
       sessions: [{ ...imported.sessions[0], notes: '=SUM(A1:A2)' }],
     });
     expect(formulaCsv).toContain("'=SUM(A1:A2)");
+  });
+
+  it('round-trips preferences in JSON backups while keeping legacy backups compatible', () => {
+    const demo = createDemoAppData(new Date(2026, 11, 6));
+    const prefs = {
+      ...createDefaultPreferences(),
+      weeklyGoalMode: 'minutes' as const,
+      weeklyGoalMinutes: 300,
+      focusTechniqueIds: ['tech-jab', 'tech-double-leg'],
+      customTimerPresets: [
+        {
+          id: 'timer-1',
+          label: 'Kevyt sparri',
+          rounds: 4,
+          workSeconds: 180,
+          restSeconds: 60,
+          prepSeconds: 5,
+          sessionTypes: ['sparring' as const],
+          isCustom: true,
+        },
+      ],
+    };
+
+    const json = exportAppDataJson(demo, prefs);
+    const imported = importAppDataJson(json);
+
+    expect(imported.preferences?.weeklyGoalMode).toBe('minutes');
+    expect(imported.preferences?.weeklyGoalMinutes).toBe(300);
+    expect(imported.preferences?.focusTechniqueIds).toEqual(['tech-jab', 'tech-double-leg']);
+    expect(imported.preferences?.customTimerPresets).toHaveLength(1);
+    expect(imported.preferences?.customTimerPresets[0].label).toBe('Kevyt sparri');
   });
 });

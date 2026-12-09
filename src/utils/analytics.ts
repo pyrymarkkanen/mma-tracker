@@ -1,5 +1,6 @@
 import {
   PROFICIENCY_ORDER,
+  ProficiencyLevel,
   SessionType,
   Technique,
   TimeRange,
@@ -161,12 +162,14 @@ export function getTopicDistribution(
   }
 
   for (const session of sessions) {
-    const uniqueTopics = new Set(session.topicIds);
-    for (const tid of uniqueTopics) {
+    const validTopicIds = Array.from(new Set(session.topicIds)).filter((tid) => counts.has(tid));
+    if (validTopicIds.length === 0) continue;
+    const sharedMinutes = session.durationMinutes / validTopicIds.length;
+    for (const tid of validTopicIds) {
       const entry = counts.get(tid);
       if (entry) {
         entry.sessionCount += 1;
-        entry.minutes += session.durationMinutes;
+        entry.minutes += sharedMinutes;
       }
     }
   }
@@ -179,9 +182,84 @@ export function getTopicDistribution(
       color: t.color,
       category: t.category,
       sessionCount: entry.sessionCount,
-      minutes: entry.minutes,
+      minutes: Math.round(entry.minutes),
     };
   });
+}
+
+export interface KpiDeltas {
+  sessionCountPct: number | null;
+  totalMinutesPct: number | null;
+  avgRpeDiff: number | null;
+  previousSessionCount: number;
+}
+
+export function calculateKpiDeltas(
+  current: KpiStats,
+  previous: KpiStats | null
+): KpiDeltas | null {
+  if (!previous || previous.sessionCount === 0) {
+    return null;
+  }
+
+  const sessionCountPct = Math.round(
+    ((current.sessionCount - previous.sessionCount) / previous.sessionCount) * 100
+  );
+  const totalMinutesPct =
+    previous.totalMinutes > 0
+      ? Math.round(((current.totalMinutes - previous.totalMinutes) / previous.totalMinutes) * 100)
+      : null;
+  const avgRpeDiff =
+    current.avgRpe > 0 && previous.avgRpe > 0
+      ? Math.round((current.avgRpe - previous.avgRpe) * 10) / 10
+      : null;
+
+  return {
+    sessionCountPct,
+    totalMinutesPct,
+    avgRpeDiff,
+    previousSessionCount: previous.sessionCount,
+  };
+}
+
+export interface ProficiencyNudge {
+  technique: Technique;
+  topic: Topic | undefined;
+  currentLevel: ProficiencyLevel;
+  suggestedLevel: ProficiencyLevel;
+  totalCount: number;
+}
+
+const NEXT_PROFICIENCY_THRESHOLD: Partial<
+  Record<ProficiencyLevel, { next: ProficiencyLevel; minSessions: number }>
+> = {
+  learning: { next: 'drilling', minSessions: 5 },
+  drilling: { next: 'sparring_ready', minSessions: 12 },
+  sparring_ready: { next: 'go_to', minSessions: 25 },
+};
+
+export function getProficiencyNudges(
+  techStats: TechniqueStat[],
+  dismissed: Record<string, ProficiencyLevel> = {}
+): ProficiencyNudge[] {
+  const nudges: ProficiencyNudge[] = [];
+
+  for (const stat of techStats) {
+    const rule = NEXT_PROFICIENCY_THRESHOLD[stat.technique.proficiency];
+    if (!rule) continue;
+    if (stat.totalCount < rule.minSessions) continue;
+    if (dismissed[stat.technique.id] === stat.technique.proficiency) continue;
+
+    nudges.push({
+      technique: stat.technique,
+      topic: stat.topic,
+      currentLevel: stat.technique.proficiency,
+      suggestedLevel: rule.next,
+      totalCount: stat.totalCount,
+    });
+  }
+
+  return nudges.sort((a, b) => b.totalCount - a.totalCount).slice(0, 2);
 }
 
 export interface TechniqueStat {

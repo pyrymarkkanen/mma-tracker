@@ -2,12 +2,14 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
 import { createInitialAppData } from '../data/defaultSeed';
 import { AppData, TrainingSession } from '../types/training';
+import { createDefaultPreferences } from './preferences';
 import {
   applySoftDeletes,
   buildMetaAfterFullReplace,
   createEmptySyncMeta,
   mergeAppDataWithRemote,
   pullRemoteDataset,
+  pushSyncPlan,
   RemoteDataset,
   SEED_EPOCH,
 } from './sync';
@@ -414,5 +416,168 @@ describe('sync merge engine', () => {
       { id: 's-2', deletedAt: '2026-12-06T12:00:00.000Z' },
     ]);
     expect(inSpy).toHaveBeenCalledWith('id', ['s-1', 's-2']);
+  });
+
+  it('uses watermark filter on delta pull and avoids re-upserting unchanged local rows', async () => {
+    const gteCalls: Array<[string, string]> = [];
+    const mockClient = {
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            gte: (col: string, val: string) => {
+              gteCalls.push([col, val]);
+              return {
+                order: () => ({
+                  range: () => Promise.resolve({ data: [], error: null }),
+                }),
+              };
+            },
+            order: () => ({
+              range: () => Promise.resolve({ data: [], error: null }),
+            }),
+          }),
+        }),
+      }),
+    } as unknown as SupabaseClient;
+
+    await pullRemoteDataset(mockClient, USER_ID, '2026-12-06T12:00:00.000Z');
+    expect(gteCalls).toHaveLength(3);
+    expect(gteCalls[0]).toEqual(['updated_at', '2026-12-06T11:59:00.000Z']);
+
+    const localData: AppData = {
+      version: 1,
+      topics: [],
+      techniques: [],
+      sessions: [
+        makeSession('s-unchanged', '2026-12-05', 'Vanha'),
+        {
+          ...makeSession('s-edited', '2026-12-06', 'Muokattu offline'),
+          nextFocus: 'Fokus pystyotteluun',
+        },
+      ],
+    };
+    const localMeta = createEmptySyncMeta();
+    localMeta.lastSyncedAt = '2026-12-06T12:00:00.000Z';
+    localMeta.lastSyncedUserId = USER_ID;
+    localMeta.sessionUpdatedAt['s-unchanged'] = '2026-12-05T18:00:00.000Z';
+    localMeta.sessionUpdatedAt['s-edited'] = '2026-12-06T13:00:00.000Z';
+
+    const result = mergeAppDataWithRemote(
+      localData,
+      localMeta,
+      { topics: [], techniques: [], sessions: [], preferences: null },
+      USER_ID,
+      '2026-12-06T14:00:00.000Z',
+      createDefaultPreferences(),
+      { isDeltaPull: true }
+    );
+
+    expect(result.data.sessions).toHaveLength(2);
+    expect(result.pushPlan.sessionsToUpsert).toHaveLength(1);
+    expect(result.pushPlan.sessionsToUpsert[0].id).toBe('s-edited');
+    expect(result.pushPlan.sessionsToUpsert[0].next_focus).toBe('Fokus pystyotteluun');
+    expect(result.pushPlan.preferencesToUpsert).toBeNull();
+  });
+
+  it('merges user_preferences via LWW and gracefully falls back when schema lacks new table/column', async () => {
+    const localData: AppData = { version: 1, topics: [], techniques: [], sessions: [] };
+    const localMeta = createEmptySyncMeta();
+    localMeta.preferencesUpdatedAt = '2026-12-06T10:00:00.000Z';
+    const localPrefs = createDefaultPreferences();
+
+    const remote: RemoteDataset = {
+      topics: [],
+      techniques: [],
+      sessions: [],
+      preferences: {
+        user_id: USER_ID,
+        weekly_goal_mode: 'minutes',
+        weekly_goal_sessions: 4,
+        weekly_goal_minutes: 240,
+        focus_technique_ids: ['tech-jab'],
+        templates: [],
+        custom_timer_presets: [],
+        dismissed_proficiency_nudges: {},
+        updated_at: '2026-12-06T12:00:00.000Z',
+      },
+    };
+
+    const merged = mergeAppDataWithRemote(
+      localData,
+      localMeta,
+      remote,
+      USER_ID,
+      '2026-12-06T13:00:00.000Z',
+      localPrefs
+    );
+    expect(merged.preferences?.weeklyGoalMode).toBe('minutes');
+    expect(merged.preferences?.weeklyGoalMinutes).toBe(240);
+    expect(merged.preferences?.focusTechniqueIds).toEqual(['tech-jab']);
+    expect(merged.meta.preferencesUpdatedAt).toBe('2026-12-06T12:00:00.000Z');
+
+    // Fallback when user_preferences table or next_focus column does not exist yet
+    const sessionUpsertCalls: Array<Record<string, unknown>> = [];
+    const fallbackClient = {
+      from: (table: string) => ({
+        upsert: (rows: unknown) => {
+          if (table === 'user_preferences') {
+            return Promise.resolve({
+              error: { code: 'PGRST205', message: 'Could not find table user_preferences' },
+            });
+          }
+          if (table === 'training_sessions') {
+            const first = (rows as Array<Record<string, unknown>>)[0];
+            sessionUpsertCalls.push(first);
+            if ('next_focus' in first) {
+              return Promise.resolve({
+                error: { code: 'PGRST204', message: 'Could not find column next_focus' },
+              });
+            }
+          }
+          return Promise.resolve({ error: null });
+        },
+      }),
+    } as unknown as SupabaseClient;
+
+    await expect(
+      pushSyncPlan(fallbackClient, USER_ID, {
+        topicsToUpsert: [],
+        techniquesToUpsert: [],
+        sessionsToUpsert: [
+          {
+            user_id: USER_ID,
+            id: 's1',
+            date: '2026-12-06',
+            duration_minutes: 60,
+            rpe: 7,
+            session_types: ['technique'],
+            topic_ids: [],
+            technique_ids: [],
+            notes: '',
+            next_focus: 'Etukäsi',
+            created_at: '2026-12-06T12:00:00.000Z',
+            updated_at: '2026-12-06T12:00:00.000Z',
+            deleted_at: null,
+          },
+        ],
+        topicsToSoftDelete: [],
+        techniquesToSoftDelete: [],
+        sessionsToSoftDelete: [],
+        preferencesToUpsert: {
+          user_id: USER_ID,
+          weekly_goal_mode: 'sessions',
+          weekly_goal_sessions: 3,
+          weekly_goal_minutes: 180,
+          focus_technique_ids: [],
+          templates: [],
+          custom_timer_presets: [],
+          dismissed_proficiency_nudges: {},
+          updated_at: '2026-12-06T12:00:00.000Z',
+        },
+      })
+    ).resolves.toBeUndefined();
+
+    expect(sessionUpsertCalls).toHaveLength(2);
+    expect('next_focus' in sessionUpsertCalls[1]).toBe(false);
   });
 });

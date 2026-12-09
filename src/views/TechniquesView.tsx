@@ -9,6 +9,7 @@ import {
   Plus,
   PlusCircle,
   Search,
+  Target,
   Trash2,
   X,
 } from 'lucide-react';
@@ -48,9 +49,11 @@ function nextProficiency(current: ProficiencyLevel): ProficiencyLevel {
 export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) => {
   const {
     data,
+    preferences,
     addTechnique,
     updateTechnique,
     deleteTechnique,
+    toggleFocusTechnique,
     addTopic,
     updateTopic,
     deleteTopic,
@@ -656,6 +659,28 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
                 </button>
 
                 <div className="tech-card-corner">
+                  <button
+                    type="button"
+                    aria-pressed={preferences.focusTechniqueIds.includes(technique.id)}
+                    aria-label={
+                      preferences.focusTechniqueIds.includes(technique.id)
+                        ? `Poista ${technique.name} treenifokuksesta`
+                        : `Kiinnitä ${technique.name} seuraavan treenin fokukseen`
+                    }
+                    title={
+                      preferences.focusTechniqueIds.includes(technique.id)
+                        ? 'Kiinnitetty seuraavan treenin fokukseen'
+                        : 'Kiinnitä seuraavan treenin fokukseen'
+                    }
+                    className={`btn btn-sm ${
+                      preferences.focusTechniqueIds.includes(technique.id)
+                        ? 'btn-primary'
+                        : 'btn-ghost'
+                    }`}
+                    onClick={() => toggleFocusTechnique(technique.id)}
+                  >
+                    <Target size={14} />
+                  </button>
                   <span
                     className="tech-count-badge tabular-nums"
                     title={stat.totalCount === 1 ? '1 treeni' : `${stat.totalCount} treeniä`}

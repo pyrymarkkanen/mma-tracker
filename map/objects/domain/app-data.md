@@ -19,8 +19,8 @@ Yksi versioitu juurirakenne pitää `localStorage`-tallennuksen, JSON-varmuuskop
 
 ## Shape
 
-- `version: 1`, `topics: Topic[]`, `techniques: Technique[]`, `sessions: TrainingSession[]`
-- `STORAGE_KEY = 'matlog_data_v1'` (rinnalla `PREFS_STORAGE_KEY = 'matlog_prefs_v1'` paikallisille viikkotavoitteille ja treenipohjille `src/utils/preferences.ts`)
+- `version: 1`, `topics: Topic[]`, `techniques: Technique[]`, `sessions: TrainingSession[]`, `preferences?: UserPreferences`
+- `STORAGE_KEY = 'matlog_data_v1'` (rinnalla `PREFS_STORAGE_KEY = 'matlog_prefs_v1'` viikkotavoitteille, treenipohjille, fokustekniikoille, omille ajastinpohjille ja kuitatuille taitotasoehdotuksille `src/utils/preferences.ts`)
 - Funktiot: `validateAppData`, `sanitizeSafeUrl`, `loadAppData`, `saveAppData`, `exportAppDataJson`, `importAppDataJson`, `exportSessionsCsv`
 
 Citations: `src/types/training.ts:37-42`, `src/utils/storage.ts:4`, `src/utils/storage.ts:33-156`

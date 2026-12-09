@@ -11,7 +11,7 @@ entity: supabase/migrations/20261206000000_create_matlog_sync_tables.sql
 
 # Supabase Tables (Pilvitietokanta & RLS)
 
-Kolme normalisoitua Postgres-taulua (`public.topics`, `public.techniques`, `public.training_sessions`), jotka tallentavat kirjautuneiden käyttäjien datan pilveen käyttäjäkohtaisella Row Level Security -suojauksella.
+Kolme normalisoitua domain-taulua (`public.topics`, `public.techniques`, `public.training_sessions`) sekä käyttäjäkohtainen `public.user_preferences` -taulu, jotka tallentavat kirjautuneiden käyttäjien datan ja asetukset pilveen käyttäjäkohtaisella Row Level Security -suojauksella.
 
 ## Why this shape
 
@@ -21,10 +21,11 @@ Pääavain on komposiitti `(user_id, id)` eikä pelkkä `id`, koska oletusaiheil
 
 - `public.topics`: PK `(user_id, id)`, `name`, `color`, `category` (`'mma' | 'other'`), `sort_order`, `updated_at`, `deleted_at`
 - `public.techniques`: PK `(user_id, id)`, `name`, `topic_id`, `proficiency`, `notes`, `video_url`, `position_tag`, `related_technique_ids[]`, `created_at`, `updated_at`, `deleted_at`
-- `public.training_sessions`: PK `(user_id, id)`, `date`, `duration_minutes > 0`, `rpe` (1..10), `session_types[]`, `topic_ids[]`, `technique_ids[]`, `notes`, `sparring_rounds`, `round_duration_minutes`, `created_at`, `updated_at`, `deleted_at`
+- `public.training_sessions`: PK `(user_id, id)`, `date`, `duration_minutes > 0`, `rpe` (1..10), `session_types[]`, `topic_ids[]`, `technique_ids[]`, `notes`, `next_focus`, `sparring_rounds`, `round_duration_minutes`, `created_at`, `updated_at`, `deleted_at`
+- `public.user_preferences`: PK `user_id`, `weekly_goal_mode`, `weekly_goal_sessions`, `weekly_goal_minutes`, `focus_technique_ids[]`, `templates` (`jsonb`), `custom_timer_presets` (`jsonb`), `dismissed_proficiency_nudges` (`jsonb`), `updated_at`
 - RLS: `select/insert/update/delete` vain `authenticated`-roolille ehdolla `(select auth.uid()) = user_id`
 
-Citations: `supabase/migrations/20261206000000_create_matlog_sync_tables.sql:4-43`, `supabase/migrations/20261206000000_create_matlog_sync_tables.sql:52-113`, `supabase/migrations/20261207000000_extend_techniques_and_sessions.sql`
+Citations: `supabase/migrations/20261206000000_create_matlog_sync_tables.sql:4-43`, `supabase/migrations/20261206000000_create_matlog_sync_tables.sql:52-113`, `supabase/migrations/20261207000000_extend_techniques_and_sessions.sql`, `supabase/migrations/20261209000000_learning_loop_and_preferences.sql`
 
 ## Connected to
 

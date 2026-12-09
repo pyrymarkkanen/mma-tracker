@@ -21,10 +21,8 @@ import {
   TopicCategory,
   TrainingSession,
   TrainingTemplate,
-  UserPreferences,
 } from '../types/training';
 import { addDays, toISODate } from '../utils/analytics';
-import { loadPreferences, savePreferences } from '../utils/preferences';
 import type { QuickLogPreselect } from './DashboardView';
 
 interface QuickLogViewProps {
@@ -55,6 +53,7 @@ interface DraftSession {
   topicIds: string[];
   techniqueIds: string[];
   notes: string;
+  nextFocus: string;
   sparringRoundsInput: string;
   roundDurationInput: string;
 }
@@ -65,6 +64,7 @@ function isMeaningfulDraft(draft: DraftSession | null): boolean {
     draft.topicIds.length > 0 ||
     draft.techniqueIds.length > 0 ||
     draft.notes.trim() !== '' ||
+    draft.nextFocus.trim() !== '' ||
     draft.sparringRoundsInput.trim() !== '' ||
     draft.durationInput !== '60' ||
     draft.rpe !== 7
@@ -88,6 +88,7 @@ function loadDraftSession(): DraftSession | null {
       topicIds: Array.isArray(parsed.topicIds) ? parsed.topicIds : [],
       techniqueIds: Array.isArray(parsed.techniqueIds) ? parsed.techniqueIds : [],
       notes: typeof parsed.notes === 'string' ? parsed.notes : '',
+      nextFocus: typeof parsed.nextFocus === 'string' ? parsed.nextFocus : '',
       sparringRoundsInput:
         typeof parsed.sparringRoundsInput === 'string' ? parsed.sparringRoundsInput : '',
       roundDurationInput:
@@ -112,8 +113,17 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
   onFinish,
   onCancel,
 }) => {
-  const { data, addSession, updateSession, addTopic, addTechnique, showToast } = useTraining();
-  const [prefs, setPrefs] = useState<UserPreferences>(() => loadPreferences());
+  const {
+    data,
+    preferences,
+    addSession,
+    updateSession,
+    addTopic,
+    addTechnique,
+    saveTemplate,
+    deleteTemplate,
+    showToast,
+  } = useTraining();
 
   const todayStr = useMemo(() => toISODate(new Date()), []);
   const yesterdayStr = useMemo(() => toISODate(addDays(new Date(), -1)), []);
@@ -162,6 +172,9 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
   const [notes, setNotes] = useState<string>(
     () => editingSession?.notes ?? preselect?.notes ?? initialDraft?.notes ?? ''
   );
+  const [nextFocus, setNextFocus] = useState<string>(
+    () => editingSession?.nextFocus ?? initialDraft?.nextFocus ?? ''
+  );
   const [sparringRoundsInput, setSparringRoundsInput] = useState<string>(() => {
     const val = editingSession?.sparringRounds ?? preselect?.sparringRounds;
     if (val !== undefined) return String(val);
@@ -195,6 +208,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
   );
 
   const topicsSectionRef = useRef<HTMLDivElement>(null);
+  const notesTextareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (editingSession) {
@@ -206,6 +220,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
       setTopicIds(editingSession.topicIds);
       setTechniqueIds(editingSession.techniqueIds);
       setNotes(editingSession.notes);
+      setNextFocus(editingSession.nextFocus ?? '');
       setSparringRoundsInput(
         editingSession.sparringRounds !== undefined ? String(editingSession.sparringRounds) : ''
       );
@@ -220,6 +235,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
       if (preselect.durationMinutes) setDurationInput(String(preselect.durationMinutes));
       if (preselect.rpe) setRpe(preselect.rpe);
       if (preselect.notes !== undefined) setNotes(preselect.notes);
+      setNextFocus('');
       if (preselect.sessionTypes) setSessionTypes(preselect.sessionTypes);
       if (preselect.topicIds && preselect.topicIds.length > 0) {
         setTopicIds(preselect.topicIds);
@@ -252,6 +268,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
         topicIds,
         techniqueIds,
         notes,
+        nextFocus,
         sparringRoundsInput,
         roundDurationInput,
       };
@@ -269,6 +286,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
     topicIds,
     techniqueIds,
     notes,
+    nextFocus,
     sparringRoundsInput,
     roundDurationInput,
   ]);
@@ -347,11 +365,12 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
 
   const applyTemplate = (tpl: TrainingTemplate) => {
     const validTopicIds = tpl.topicIds.filter((id) => topicMap.has(id));
+    const validTechIds = (tpl.techniqueIds ?? []).filter((id) => techMap.has(id));
     setDurationInput(String(tpl.durationMinutes));
     setRpe(tpl.rpe);
     setSessionTypes(tpl.sessionTypes.length > 0 ? tpl.sessionTypes : ['technique']);
     setTopicIds(validTopicIds);
-    setTechniqueIds([]);
+    setTechniqueIds(validTechIds);
     setSparringRoundsInput(tpl.sparringRounds !== undefined ? String(tpl.sparringRounds) : '');
     setRoundDurationInput(
       tpl.roundDurationMinutes !== undefined ? String(tpl.roundDurationMinutes) : ''
@@ -386,51 +405,27 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
     const roundsNum = Number(sparringRoundsInput);
     const roundDurNum = Number(roundDurationInput);
 
-    const created: TrainingTemplate = {
-      id: `tpl-${Date.now()}`,
+    saveTemplate({
       name: trimmed,
       durationMinutes: parsedDuration,
       rpe,
       sessionTypes: [...sessionTypes],
       topicIds: [...topicIds],
+      ...(techniqueIds.length > 0 ? { techniqueIds: [...techniqueIds] } : {}),
       ...(Number.isFinite(roundsNum) && roundsNum >= 1
         ? { sparringRounds: Math.min(100, Math.round(roundsNum)) }
         : {}),
       ...(Number.isFinite(roundDurNum) && roundDurNum >= 0.5
         ? { roundDurationMinutes: Math.min(60, Math.round(roundDurNum * 10) / 10) }
         : {}),
-    };
+    });
 
-    const nextPrefs: UserPreferences = {
-      ...prefs,
-      templates: [created, ...prefs.templates],
-    };
-    savePreferences(nextPrefs);
-    setPrefs(nextPrefs);
     setTemplateName('');
     setShowSaveTemplate(false);
-    showToast(`Treenipohja "${created.name}" tallennettu.`);
   };
 
   const handleDeleteTemplate = (tplId: string) => {
-    const removed = prefs.templates.find((t) => t.id === tplId);
-    const prevTemplates = prefs.templates;
-    const nextPrefs: UserPreferences = {
-      ...prefs,
-      templates: prevTemplates.filter((t) => t.id !== tplId),
-    };
-    savePreferences(nextPrefs);
-    setPrefs(nextPrefs);
-    if (removed) {
-      showToast(`Pohja "${removed.name}" poistettu.`, 'info', {
-        label: 'Kumoa',
-        onAction: () => {
-          const restored: UserPreferences = { ...nextPrefs, templates: prevTemplates };
-          savePreferences(restored);
-          setPrefs(restored);
-        },
-      });
-    }
+    deleteTemplate(tplId);
   };
 
   const handleResetForm = () => {
@@ -444,9 +439,19 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
     setTopicIds([]);
     setTechniqueIds([]);
     setNotes('');
+    setNextFocus('');
     setSparringRoundsInput('');
     setRoundDurationInput('');
     showToast('Lomake tyhjennetty.', 'info');
+  };
+
+  const appendNotePrompt = (prefix: string) => {
+    setNotes((prev) => {
+      const trimmedEnd = prev.trimEnd();
+      if (!trimmedEnd) return `${prefix} `;
+      return `${trimmedEnd}\n${prefix} `;
+    });
+    notesTextareaRef.current?.focus();
   };
 
   const handleCreateTopic = () => {
@@ -534,6 +539,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
       topicIds,
       techniqueIds,
       notes: notes.trim(),
+      ...(nextFocus.trim() ? { nextFocus: nextFocus.trim() } : {}),
       sparringRounds,
       roundDurationMinutes,
     };
@@ -670,7 +676,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
           )}
 
           <div className="pill-group">
-            {prefs.templates.map((tpl) => (
+            {preferences.templates.map((tpl) => (
               <div key={tpl.id} className="template-pill">
                 <button
                   type="button"
@@ -1230,15 +1236,50 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
 
         {/* Notes */}
         <div>
-          <label className="field-label" htmlFor="session-notes">
-            Muistiinpanot &amp; huomiot
-          </label>
+          <div className="notes-prompt-header">
+            <label className="field-label" htmlFor="session-notes" style={{ marginBottom: 0 }}>
+              Muistiinpanot &amp; huomiot
+            </label>
+            <div className="notes-prompt-row">
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => appendNotePrompt('Onnistui:')}
+              >
+                + Onnistui:
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => appendNotePrompt('Kehitettävää:')}
+              >
+                + Kehitettävää:
+              </button>
+            </div>
+          </div>
           <textarea
+            ref={notesTextareaRef}
             id="session-notes"
             className="textarea"
             placeholder="Mikä toimi sparrissa? Mitä täytyy hioa seuraavaksi?"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
+          />
+        </div>
+
+        {/* Next Focus */}
+        <div>
+          <label className="field-label" htmlFor="session-next-focus">
+            Seuraavan treenin fokus (valinnainen)
+          </label>
+          <input
+            id="session-next-focus"
+            type="text"
+            maxLength={280}
+            className="input"
+            placeholder="Esim. Pidä kädet ylhäällä irtautuessa, hio single-legin päättämistä..."
+            value={nextFocus}
+            onChange={(e) => setNextFocus(e.target.value)}
           />
         </div>
 

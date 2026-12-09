@@ -22,7 +22,7 @@ Paikallisesti `localStorage`-avaimella `matlog_sync_meta_v1` säilytettävä kir
 - `SYNC_META_KEY = 'matlog_sync_meta_v1'`, `SEED_EPOCH = '1970-01-01T00:00:00.000Z'`
 - `topicUpdatedAt`, `techniqueUpdatedAt`, `sessionUpdatedAt`: `Record<string, string>`
 - `deletedTopics`, `deletedTechniques`, `deletedSessions`: `Record<string, string>`
-- `hasPendingChanges: boolean`, `lastSyncedAt: string | null`, `lastSyncedUserId: string | null`
+- `preferencesUpdatedAt: string | null`, `hasPendingChanges: boolean`, `lastSyncedAt: string | null`, `lastSyncedUserId: string | null`
 - `SyncStatus`: `'local' | 'syncing' | 'synced' | 'offline' | 'error'`
 
 Citations: `src/utils/sync.ts:12-27`, `src/utils/sync.ts:108-167`, `src/utils/sync.ts:169-227`

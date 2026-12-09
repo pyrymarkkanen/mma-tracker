@@ -24,9 +24,9 @@ Syötteenä on paikallinen `AppData`, paikallinen `SyncMeta` sekä aktiivinen `u
 
 1. Laukaistaan kirjautuessa (`TrainingContext.tsx:221-240`), 600 ms mutaatiodebouncella (`243-255`), verkon palatessa (`online`), välilehden aktivoituessa ≥ 15 s tauon jälkeen (`258-290`) tai manuaalisesti `syncNow()`-napista.
 2. Jos `!supabase || !user`, tilaksi jää `'local'`; jos `navigator.onLine === false`, tilaksi tulee `'offline'` (`TrainingContext.tsx:154-170`).
-3. `pullRemoteDataset` hakee rinnakkain `topics`, `techniques` ja `training_sessions` käyttäjän `user_id`:llä 1 000 rivin sivuissa (`fetchAllUserRows`, `src/utils/sync.ts`).
-4. `mergeAppDataWithRemote` yhdistää jokaisen kokoelman `mergeEntityCollection`-funktiolla (`src/utils/sync.ts`): uudempi aikaleima voittaa; paikalliset oletuskohteet ilman aikaleimaa saavat `SEED_EPOCH`.
-5. `pushSyncPlan` ajaa upsertit (`onConflict: 'user_id,id'`, taaksepäin yhteensopivalla sarake-fallbackilla) ja niputetut soft-deletet (`applySoftDeletes` `.in('id', chunk)`).
+3. `pullRemoteDataset` hakee rinnakkain `topics`, `techniques`, `training_sessions` (inkrementaalisessa delta-haussa `.gte('updated_at', watermark)` 60 s kellovaralla; ensimmäisellä haulla ja `forceFull`-napista täytenä) sekä `user_preferences`-rivin (`fetchRemotePreferences`, fallback puuttuvalle taululle).
+4. `mergeAppDataWithRemote` yhdistää jokaisen kokoelman `mergeEntityCollection`-funktiolla sekä `user_preferences`-asetukset LWW-periaatteella (`src/utils/sync.ts`): delta-haussa muuttumattomat paikalliset rivit säilytetään työntämättä niitä turhaan takaisin.
+5. `pushSyncPlan` ajaa upsertit (`onConflict: 'user_id,id'`, taaksepäin yhteensopivalla sarake-/taulu-fallbackilla) ja niputetut soft-deletet (`applySoftDeletes` `.in('id', chunk)`).
 6. Jos `mutationVersionRef` ei muuttunut pyynnön aikana, `TrainingContext` sitoo yhdistetyn datan ja asettaa `syncStatus = 'synced'` (`TrainingContext.tsx:191-200`).
 
 ## If you change this

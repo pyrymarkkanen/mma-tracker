@@ -20,15 +20,16 @@ Sovellus käyttää kevyttä URL-hash-synkronoitua välilehtireititystä (`activ
 ## Shape
 
 - `NavTab = 'dashboard' | 'log' | 'techniques' | 'timer' | 'history' | 'settings'`
-- Provider-järjestys: `AuthProvider` → `TrainingProvider` → `AppContent`
+- Provider-järjestys: `AuthProvider` → `TrainingProvider` → `TimerProvider` → `AppContent`
 - `AppContent`-tila: `activeTab`, `returnTab`, `editingSession`, `preselect`, `authModalOpen`
+- Globaali eräajastimen kelluva minipalkki (`TimerMiniBar`) renderöidään `Layout.tsx`:ssä muilla välilehdillä ajastimen ollessa käynnissä/tauolla
 - Toast-ilmoitukset renderöidään `Layout.tsx`:ssä `z-index: 90` -tasolla (mobiilissa yläreunassa headerin alla, hover/focus-tauotus, `X`-sulkunappi ja aikapalkki 7 s Kumoa-toasteille; `role="alert"` virheille)
 
 Citations: `src/App.tsx:12-74`, `src/components/Layout.tsx:20-34`, `src/components/Layout.tsx:45-87`, `src/components/AuthModal.tsx:13-38`, `src/index.css:1-28`
 
 ## Connected to
 
-- **owns:** [views](views.md) (renderöi aktiivisen näkymän), `ReflexionLogo`, `AuthModal`, `ConfirmDialog`
+- **owns:** [views](views.md) (renderöi aktiivisen näkymän), `ReflexionLogo`, `AuthModal`, `ConfirmDialog`, `TimerMiniBar`
 - **owned-by:** `src/main.tsx` (`#root`)
 - **joins:** [auth-session](../sync/auth-session.md), [sync-meta](../sync/sync-meta.md) (näyttää synkronointitilan badgen sivupalkissa ja mobiiliheaderissa)
 - **looks-like-but-is-not:** URL-reititin — välilehden vaihto ei muuta selaimen URL-polkua.
