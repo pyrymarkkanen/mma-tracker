@@ -1,4 +1,4 @@
--- Normalized sync tables for MatLog with composite PK (user_id, id)
+-- Normalized sync tables for Reflexion with composite PK (user_id, id)
 -- Composite PK is required because default seed items share deterministic IDs (e.g. 'topic-boxing', 'tech-jab') across users.
 
 create table if not exists public.topics (

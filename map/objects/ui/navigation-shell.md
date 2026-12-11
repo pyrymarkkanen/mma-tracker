@@ -3,7 +3,7 @@ type: object
 cluster: ui
 universe: live
 status: verified
-verified_at: 2026-12-09
+verified_at: 2026-12-11
 verified_ref: local
 description: Sovelluskuori (App, Layout, Modal, AuthModal), välilehtinavigaatio, toastit ja tyylit
 entity: src/App.tsx
@@ -11,7 +11,7 @@ entity: src/App.tsx
 
 # NavigationShell (Sovelluskuori, navigaatio & tyylit)
 
-Sovelluksen pääkehys (**Reflexion**): provider-hierarkia (`App.tsx`), näkymäkohtaisesti nollautuva `ViewErrorBoundary key={activeTab}`, lazy-ladatut näkymät (`React.lazy` + `Suspense` ja `ViewSkeleton`), URL-hash-reititys (`#dashboard`..`#settings`), responsiivinen desktop-sivupalkki (`ReflexionLogo` + `REFLEXION`, korostettu `Kirjaa treeni` -CTA, `Tilastot`, `Tekniikat`, `Ajastin`, `Historia`, `Asetukset`), mobiilin alapalkki (`[Tilastot] [Tekniikat] [+ Kirjaa] [Ajastin] [Historia]`) ja mobiiliheader (`ReflexionLogo`, synkronointitilapilleri sekä oikean yläkulman `Asetukset`-rataskuvake) (`Layout.tsx`), saavutettava skip-linkki (`#main-content`), yhteinen modaalipino (`Modal.tsx`), kirjautumismodaali (`AuthModal.tsx`), vahvistusdialogi (`ConfirmDialog.tsx`) sekä reunaton/hillitysti rajattu täysmusta OLED-teema (`#000000` / `#121316` / `#1b1d22`), tokenisoidut värit, typografia- ja välistysasteikot, WCAG AA -kontrastit ja `:focus-visible`-säännöt (`index.css`).
+Sovelluksen pääkehys (**Reflexion**): provider-hierarkia (`App.tsx`), näkymäkohtaisesti nollautuva `ViewErrorBoundary key={activeTab}`, lazy-ladatut näkymät (`React.lazy` + `Suspense` ja `ViewSkeleton`), URL-hash-reititys (`#dashboard`..`#settings`), kiinteä `232px` desktop-sivupalkki (`ReflexionLogo` + `REFLEXION`, `Kirjaa treeni` -CTA, rauhallisen aktiivikorostuksen navigaatio sekä yksirivinen `.sidebar-footer-quiet` ilman Supabasea), mobiilin alapalkki (`[Tilastot] [Tekniikat] [+ Kirjaa] [Ajastin] [Historia]`, jossa epäaktiivinen `Kirjaa` ei näytä esivalitulta) ja mobiiliheader (`ReflexionLogo`, kompakti `REFLEXION`-teksti alle `360px` piilotettuna, synkronointitilapilleri sekä oikean yläkulman `Asetukset`-rataskuvake) (`Layout.tsx`), saavutettava skip-linkki (`#main-content`), yhteinen modaalipino (`Modal.tsx`), kirjautumismodaali (`AuthModal.tsx`), vahvistusdialogi (`ConfirmDialog.tsx`) sekä 4-portainen täysmusta OLED-teema (`--bg-base` `#000000`, `--bg-surface` `#111216`, `--bg-elevated` `#181a20`, `--bg-hover` `#22252e`), yhtenäiset semanttiset väriroolit (`--accent`, `--success`, `--warning`, `--info`, `--danger`), WCAG AA -tekstitokenit (`--text-muted: #9399a6`), yhtenäistetyt `.segmented-control`-, `.pill-btn`- ja `.badge`-komponentit sekä yhtenäiset `:focus-visible` (`2px solid var(--info)`) -korostukset (`index.css`).
 
 ## Why this shape
 
@@ -23,10 +23,11 @@ Sovellus käyttää kevyttä URL-hash-synkronoitua välilehtireititystä (`activ
 - Provider-järjestys: `AuthProvider` → `TrainingProvider` → `TimerProvider` → `AppContent`
 - `AppContent`-tila: `activeTab`, `returnTab`, `editingSession`, `preselect`, `authModalOpen`
 - `Modal.tsx`: keskitetty modaalipino (focus trap, ylin-modaali-`Escape`, viitelaskettu `body`-scroll-lukko, `autoFocusDesktopOnly` mobiilinäppäimistön ehkäisemiseksi)
-- Globaali eräajastimen kelluva minipalkki (`TimerMiniBar`) renderöidään `Layout.tsx`:ssä muilla välilehdillä ajastimen ollessa käynnissä/tauolla ja lisää `.app-shell`-elementtiin `.has-timer-bar`-luokan, joka nostaa `QuickLogView`:n sticky-tallennuspalkkia ja mobiilitoastia
-- Toast-ilmoitukset renderöidään `Layout.tsx`:ssä `z-index: 90` -tasolla (mobiilissa alareunassa alapalkin yläpuolella, hover/focus-tauotus, `X`-sulkunappi ja aikapalkki 7 s Kumoa-toasteille; `role="alert"` virheille)
+- Globaali eräajastimen kelluva minipalkki (`TimerMiniBar`) renderöidään `Layout.tsx`:ssä muilla välilehdillä ajastimen ollessa käynnissä/tauolla (`--bg-elevated`, `3px` semanttinen vasen reunus) ja lisää `.app-shell`-elementtiin `.has-timer-bar`-luokan, joka nostaa `QuickLogView`:n sticky-tallennuspalkkia ja mobiilitoastia
+- Toast-ilmoitukset renderöidään `Layout.tsx`:ssä `z-index: 90` -tasolla (`--bg-elevated`, `3px` semanttinen vasen reunus, mobiilissa alareunassa alapalkin yläpuolella, hover/focus-tauotus, `X`-sulkunappi ja aikapalkki 7 s Kumoa-toasteille; `role="alert"` virheille)
+- `AuthModal.tsx` käyttää `.modal-icon-badge-info`-kuvaketta ja yhtenäistä `.segmented-control`-tilavalintaa
 
-Citations: `src/App.tsx:21-72`, `src/components/Layout.tsx:35-85`, `src/components/Modal.tsx:1-95`, `src/components/AuthModal.tsx:16-95`, `src/index.css:1-60`
+Citations: `src/App.tsx:21-72`, `src/components/Layout.tsx:63-263`, `src/components/Modal.tsx:1-95`, `src/components/AuthModal.tsx:14-120`, `src/index.css:1-86`
 
 ## Connected to
 

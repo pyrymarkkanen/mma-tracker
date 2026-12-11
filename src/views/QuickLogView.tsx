@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, BookmarkPlus, Check, RotateCcw, Target, X } from 'lucide-react';
+import { ArrowLeft, BookmarkPlus, RotateCcw, Target, X } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import {
   QuickLogFormState,
@@ -14,6 +14,7 @@ import { useTraining } from '../context/TrainingContext';
 import {
   QuickLogPreselect,
   RPE_LABELS,
+  SESSION_TYPE_COLORS,
   SESSION_TYPE_LABELS,
   SessionType,
   TopicCategory,
@@ -30,7 +31,7 @@ interface QuickLogViewProps {
   onCancel?: () => void;
 }
 
-const DRAFT_STORAGE_KEY = 'matlog_quicklog_draft_v1';
+const DRAFT_STORAGE_KEY = 'reflexion_quicklog_draft_v1';
 const DRAFT_MAX_AGE_MS = 48 * 60 * 60 * 1000;
 const DURATION_PRESETS = [30, 45, 60, 90];
 const SESSION_TYPES: SessionType[] = ['technique', 'drill', 'sparring', 'conditioning', 'other'];
@@ -765,13 +766,24 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
         />
 
         {/* Date & Duration */}
-        <div className="cards-grid-2">
-          <div>
-            <div className="section-head">
-              <label className="field-label field-label-inline" htmlFor="session-date">
-                Päivämäärä
-              </label>
-              <div className="inline-row">
+        <div className="cards-grid-2 quicklog-datetime-grid">
+          <div className="quicklog-field-col">
+            <label className="field-label" htmlFor="session-date">
+              Päivämäärä
+            </label>
+            <div className="quicklog-input-pills-row">
+              <input
+                id="session-date"
+                type="date"
+                className="input quicklog-date-input"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.preventDefault();
+                }}
+                required
+              />
+              <div className="quicklog-preset-pills">
                 <button
                   type="button"
                   aria-pressed={date === todayStr}
@@ -790,40 +802,13 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
                 </button>
               </div>
             </div>
-            <input
-              id="session-date"
-              type="date"
-              className="input"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') e.preventDefault();
-              }}
-              required
-            />
           </div>
 
-          <div>
+          <div className="quicklog-field-col">
             <label className="field-label" htmlFor="session-duration">
               Kesto (minuuttia)
             </label>
-            <div className="inline-row">
-              <div className="pill-group flex-1">
-                {DURATION_PRESETS.map((mins) => (
-                  <button
-                    key={mins}
-                    type="button"
-                    aria-pressed={durationInput === String(mins)}
-                    className={`pill-btn ${durationInput === String(mins) ? 'active' : ''}`}
-                    onClick={() => {
-                      setDurationInput(String(mins));
-                      setDurationClampedNote(null);
-                    }}
-                  >
-                    {mins} min
-                  </button>
-                ))}
-              </div>
+            <div className="quicklog-input-pills-row">
               <input
                 id="session-duration"
                 type="number"
@@ -841,6 +826,22 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
                   if (e.key === 'Enter') e.preventDefault();
                 }}
               />
+              <div className="quicklog-preset-pills quicklog-duration-pills">
+                {DURATION_PRESETS.map((mins) => (
+                  <button
+                    key={mins}
+                    type="button"
+                    aria-pressed={durationInput === String(mins)}
+                    className={`pill-btn pill-btn-compact ${durationInput === String(mins) ? 'active' : ''}`}
+                    onClick={() => {
+                      setDurationInput(String(mins));
+                      setDurationClampedNote(null);
+                    }}
+                  >
+                    {mins} min
+                  </button>
+                ))}
+              </div>
             </div>
             {durationClampedNote && (
               <p className="muted-note mt-xs" role="status">
@@ -854,18 +855,23 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
         <fieldset className="fieldset-reset">
           <legend className="field-label">Treenityyppi</legend>
           <div className="pill-group">
-            {SESSION_TYPES.map((type) => (
-              <button
-                key={type}
-                type="button"
-                aria-pressed={sessionTypes.includes(type)}
-                className={`pill-btn ${sessionTypes.includes(type) ? 'active' : ''}`}
-                onClick={() => toggleSessionType(type)}
-              >
-                {sessionTypes.includes(type) && <Check size={14} />}
-                {SESSION_TYPE_LABELS[type]}
-              </button>
-            ))}
+            {SESSION_TYPES.map((type) => {
+              const selected = sessionTypes.includes(type);
+              const color = SESSION_TYPE_COLORS[type];
+              return (
+                <button
+                  key={type}
+                  type="button"
+                  aria-pressed={selected}
+                  className={`pill-btn pill-btn-type ${selected ? 'active' : ''}`}
+                  style={{ '--pill-color': color } as React.CSSProperties}
+                  onClick={() => toggleSessionType(type)}
+                >
+                  <span className="color-dot" style={{ backgroundColor: color }} />
+                  {SESSION_TYPE_LABELS[type]}
+                </button>
+              );
+            })}
           </div>
         </fieldset>
 
@@ -907,8 +913,8 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
                     isSelected
                       ? {
                           backgroundColor: info.color,
+                          borderColor: info.color,
                           color: info.textColor,
-                          boxShadow: `0 0 0 2px ${info.color}55`,
                         }
                       : undefined
                   }

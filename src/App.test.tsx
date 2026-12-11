@@ -33,7 +33,7 @@ function createMemoryStorage(): Storage {
   };
 }
 
-describe('MatLog App integration', () => {
+describe('Reflexion App integration', () => {
   beforeEach(() => {
     const ls = createMemoryStorage();
     const ss = createMemoryStorage();

@@ -11,7 +11,7 @@ entity: src/utils/sync.ts
 
 # SyncMeta (Synkronointimetadata & tombstonet)
 
-Paikallisesti `localStorage`-avaimella `matlog_sync_meta_v1` säilytettävä kirjanpito jokaisen kohteen viimeisimmästä muokkausajasta, poistetuista kohteista (tombstones) ja edellisestä synkronoidusta käyttäjästä.
+Paikallisesti `localStorage`-avaimella `reflexion_sync_meta_v1` säilytettävä kirjanpito jokaisen kohteen viimeisimmästä muokkausajasta, poistetuista kohteista (tombstones) ja edellisestä synkronoidusta käyttäjästä.
 
 ## Why this shape
 
@@ -19,7 +19,7 @@ Paikallisesti `localStorage`-avaimella `matlog_sync_meta_v1` säilytettävä kir
 
 ## Shape
 
-- `SYNC_META_KEY = 'matlog_sync_meta_v1'`, `SEED_EPOCH = '1970-01-01T00:00:00.000Z'`
+- `SYNC_META_KEY = 'reflexion_sync_meta_v1'`, `SEED_EPOCH = '1970-01-01T00:00:00.000Z'`
 - `topicUpdatedAt`, `techniqueUpdatedAt`, `sessionUpdatedAt`: `Record<string, string>`
 - `deletedTopics`, `deletedTechniques`, `deletedSessions`: `Record<string, string>`
 - `preferencesUpdatedAt: string | null`, `hasPendingChanges: boolean`, `lastSyncedAt: string | null`, `lastSyncedUserId: string | null`
@@ -32,7 +32,7 @@ Citations: `src/utils/sync.ts:12-27`, `src/utils/sync.ts:108-167`, `src/utils/sy
 - **owns:** ei omista domaintietoja; kuvaa metatietoa [app-data](../domain/app-data.md):n kohteista
 - **owned-by:** `TrainingProvider` (`src/context/TrainingContext.tsx:94`, `src/context/TrainingContext.tsx:117-119`, `src/context/TrainingContext.tsx:134-152`)
 - **joins:** [supabase-tables](supabase-tables.md), [auth-session](auth-session.md) (`lastSyncedUserId` vertailu `user.id`:hen rivillä `src/context/TrainingContext.tsx:229`)
-- **looks-like-but-is-not:** `AppData` (`matlog_data_v1`) — `SyncMeta` ei kuulu JSON-varmuuskopioon, vaan lasketaan uudelleen `buildMetaAfterFullReplace`-funktiolla tuonnin/nollauksen yhteydessä.
+- **looks-like-but-is-not:** `AppData` (`reflexion_data_v1`) — `SyncMeta` ei kuulu JSON-varmuuskopioon, vaan lasketaan uudelleen `buildMetaAfterFullReplace`-funktiolla tuonnin/nollauksen yhteydessä.
 
 ## If you change this
 

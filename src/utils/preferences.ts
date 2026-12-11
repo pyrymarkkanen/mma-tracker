@@ -6,7 +6,7 @@ import {
   UserPreferences,
 } from '../types/training';
 
-export const PREFS_STORAGE_KEY = 'matlog_prefs_v1';
+export const PREFS_STORAGE_KEY = 'reflexion_prefs_v1';
 export const MAX_FOCUS_TECHNIQUES = 3;
 export const DEFAULT_SESSION_DURATION = 60;
 export const DEFAULT_SESSION_RPE = 7;

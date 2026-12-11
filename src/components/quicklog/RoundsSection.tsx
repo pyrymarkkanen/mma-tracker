@@ -80,7 +80,7 @@ export const RoundsSection: React.FC<RoundsSectionProps> = ({
               sparringRoundsInput === String(p.rounds) &&
               roundDurationInput === String(p.minutes)
             }
-            className={`pill-btn ${
+            className={`pill-btn pill-btn-compact ${
               sparringRoundsInput === String(p.rounds) &&
               roundDurationInput === String(p.minutes)
                 ? 'active'

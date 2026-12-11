@@ -11,7 +11,7 @@ entity: src/utils/storage.ts
 
 # AppData (Paikallinen tietovarasto & JSON-skeema)
 
-Koko käyttäjän treenidata yhtenä versioituna objektina (`AppData`, `version: 1`), joka tallennetaan selaimeen avaimella `matlog_data_v1` ja viedään/tuodaan JSON-varmuuskopiona.
+Koko käyttäjän treenidata yhtenä versioituna objektina (`AppData`, `version: 1`), joka tallennetaan selaimeen avaimella `reflexion_data_v1` ja viedään/tuodaan JSON-varmuuskopiona.
 
 ## Why this shape
 
@@ -20,7 +20,7 @@ Yksi versioitu juurirakenne pitää `localStorage`-tallennuksen, JSON-varmuuskop
 ## Shape
 
 - `version: 1`, `topics: Topic[]`, `techniques: Technique[]`, `sessions: TrainingSession[]`, `preferences?: UserPreferences`
-- `STORAGE_KEY = 'matlog_data_v1'` (rinnalla `PREFS_STORAGE_KEY = 'matlog_prefs_v1'` viikkotavoitteille, treenipohjille, fokustekniikoille, omille ajastinpohjille ja kuitatuille taitotasoehdotuksille `src/utils/preferences.ts`)
+- `STORAGE_KEY = 'reflexion_data_v1'` (rinnalla `PREFS_STORAGE_KEY = 'reflexion_prefs_v1'` viikkotavoitteille, treenipohjille, fokustekniikoille, omille ajastinpohjille ja kuitatuille taitotasoehdotuksille `src/utils/preferences.ts`)
 - Funktiot: `validateAppData`, `sanitizeSafeUrl`, `loadAppData`, `saveAppData`, `exportAppDataJson`, `importAppDataJson`, `exportSessionsCsv`
 
 Citations: `src/types/training.ts:37-42`, `src/utils/storage.ts:4`, `src/utils/storage.ts:33-156`

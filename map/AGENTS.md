@@ -1,4 +1,4 @@
-# MatLog System Map
+# Reflexion System Map
 
 Kevyt, käveltävä kartta `mma-tracker`-koodipohjasta (`src/`, `supabase/`, infra). Lähdekoodi on aina totuuden lähde — tämä kartta viittaa siihen, ei korvaa sitä.
 
@@ -22,7 +22,7 @@ Kevyt, käveltävä kartta `mma-tracker`-koodipohjasta (`src/`, `supabase/`, inf
 | Taitotaso | `ProficiencyLevel` (`learning`..`go_to`) | [technique](objects/domain/technique.md) |
 | Kuorma / Kuormitus | `durationMinutes * rpe` (laskennallinen) | [compute-analytics](processes/compute-analytics.md) |
 | Ruostumassa (≥ 21 pv) | `isRusty` / `RUSTY_THRESHOLD_DAYS = 21` | [compute-analytics](processes/compute-analytics.md) |
-| Synkronointimetadata | `SyncMeta` (`matlog_sync_meta_v1`) | [sync-meta](objects/sync/sync-meta.md) |
+| Synkronointimetadata | `SyncMeta` (`reflexion_sync_meta_v1`) | [sync-meta](objects/sync/sync-meta.md) |
 
 ## Reititys
 

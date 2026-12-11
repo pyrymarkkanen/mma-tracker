@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  BookOpen,
   Check,
   Edit3,
   ExternalLink,
@@ -36,7 +35,7 @@ interface TechniquesViewProps {
 
 type SortKey = 'rusty' | 'most' | 'proficiency' | 'name';
 
-const TECHNIQUES_STATE_KEY = 'matlog_techniques_filters_v1';
+const TECHNIQUES_STATE_KEY = 'reflexion_techniques_filters_v1';
 
 const PROFICIENCY_LEVELS: ProficiencyLevel[] = [
   'learning',
@@ -44,6 +43,44 @@ const PROFICIENCY_LEVELS: ProficiencyLevel[] = [
   'sparring_ready',
   'go_to',
 ];
+
+function getFreshnessMeta(
+  days: number | null,
+  isRusty: boolean
+): { pct: number; tone: 'none' | 'fresh' | 'fading' | 'rusty' | 'stale'; title: string } {
+  if (days === null) {
+    return { pct: 0, tone: 'none', title: 'Ei vielä harjoiteltu' };
+  }
+  if (days >= 35) {
+    return {
+      pct: 14,
+      tone: 'stale',
+      title: `Ruostunut: edellisestä treenistä ${days} pv`,
+    };
+  }
+  if (isRusty) {
+    const pct = Math.round(42 - ((days - 21) / 13) * 20);
+    return {
+      pct,
+      tone: 'rusty',
+      title: `Ruostumassa: edellisestä treenistä ${days} pv`,
+    };
+  }
+  if (days >= 11) {
+    const pct = Math.round(70 - (days - 10) * 2.5);
+    return {
+      pct,
+      tone: 'fading',
+      title: `Hiipumassa: edellisestä treenistä ${days} pv`,
+    };
+  }
+  const pct = Math.round(100 - days * 2.5);
+  return {
+    pct,
+    tone: 'fresh',
+    title: days === 0 ? 'Harjoiteltu tänään' : `Tuore: harjoiteltu ${days} pv sitten`,
+  };
+}
 
 interface SavedTechniquesState {
   search: string;
@@ -364,6 +401,14 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
         <div className="card">
           <div className="card-header">
             <h2 className="card-title">Hallitse aihealueita ja lajeja</h2>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setShowAddTopic(false)}
+            >
+              <X size={14} />
+              Sulje
+            </button>
           </div>
 
           <form onSubmit={handleAddTopic} className="stack-sm mb-md">
@@ -502,10 +547,17 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
 
       {showAddTech && (
         <form onSubmit={handleAddTechnique} className="card form-stack">
-          <h2 className="card-title">
-            <BookOpen size={17} color="var(--accent)" />
-            Lisää uusi tekniikka
-          </h2>
+          <div className="card-header card-header-compact">
+            <h2 className="card-title">Lisää uusi tekniikka</h2>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setShowAddTech(false)}
+            >
+              <X size={14} />
+              Sulje
+            </button>
+          </div>
           <div className="cards-grid-2">
             <div>
               <label className="field-label" htmlFor="new-tech-name">
@@ -673,6 +725,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
             <Sparkles size={13} color="var(--info)" />
             Kokeilematta ({unpracticedCount})
           </button>
+          {data.topics.length > 0 && <span className="pill-row-divider" aria-hidden="true" />}
           {data.topics.map((topic) => (
             <button
               key={topic.id}
@@ -682,6 +735,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
               style={{ '--pill-color': topic.color } as React.CSSProperties}
               onClick={() => setTopicFilter((prev) => (prev === topic.id ? 'all' : topic.id))}
             >
+              <span className="color-dot" style={{ backgroundColor: topic.color }} />
               {topic.name} ({topicTechCounts.get(topic.id) ?? 0})
             </button>
           ))}
@@ -704,17 +758,27 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
           const { technique, topic } = stat;
           const relatedCount = technique.relatedTechniqueIds?.length ?? 0;
           const isFocused = preferences.focusTechniqueIds.includes(technique.id);
+          const freshness = getFreshnessMeta(stat.daysSinceLastPracticed, stat.isRusty);
           return (
             <article
               key={technique.id}
               className="card tech-card"
-              style={{ '--tech-cat-color': topic?.color ?? '#71717a' } as React.CSSProperties}
+              style={{ '--tech-cat-color': topic?.color ?? '#7C8798' } as React.CSSProperties}
               aria-label={topic ? `${technique.name}, ${topic.name}` : technique.name}
               onClick={(e) => {
                 if ((e.target as HTMLElement).closest('button, a')) return;
                 setDetailTechId(technique.id);
               }}
             >
+              <div className="tech-freshness-bar" title={freshness.title} aria-hidden="true">
+                {freshness.pct > 0 && (
+                  <div
+                    className={`tech-freshness-fill tech-freshness-${freshness.tone}`}
+                    style={{ width: `${freshness.pct}%` }}
+                  />
+                )}
+              </div>
+
               <div className="tech-card-top">
                 <div className="tech-card-heading">
                   <button
@@ -746,7 +810,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
                         ? 'Kiinnitetty seuraavan treenin fokukseen'
                         : 'Kiinnitä seuraavan treenin fokukseen'
                     }
-                    className={`btn btn-sm ${isFocused ? 'btn-primary' : 'btn-ghost'}`}
+                    className={`btn btn-sm tech-focus-btn ${isFocused ? 'btn-primary' : 'btn-ghost'}`}
                     onClick={() => toggleFocusTechnique(technique.id)}
                   >
                     <Target size={14} />
@@ -761,9 +825,9 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
                 </div>
               </div>
 
-              <div className="inline-row inline-row-tight">
+              <div className="tech-card-meta-line">
                 <span
-                  className={`proficiency-pill proficiency-${technique.proficiency}`}
+                  className="tech-meta-proficiency"
                   title="Taitotaso — avaa kortti muokataksesi"
                 >
                   <span className="proficiency-bars" aria-hidden="true">
@@ -777,41 +841,62 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
                   <span>{PROFICIENCY_LABELS[technique.proficiency]}</span>
                 </span>
                 {technique.positionTag && (
-                  <span className="badge badge-info">{technique.positionTag}</span>
+                  <>
+                    <span className="tech-meta-sep" aria-hidden="true">
+                      &middot;
+                    </span>
+                    <span>{technique.positionTag}</span>
+                  </>
                 )}
+                <span className="tech-meta-sep" aria-hidden="true">
+                  &middot;
+                </span>
                 {stat.daysSinceLastPracticed !== null ? (
-                  <span className={`badge ${stat.isRusty ? 'badge-warn' : 'badge-success'}`}>
+                  <span
+                    className={`tabular-nums ${
+                      stat.isRusty
+                        ? 'tech-meta-rusty'
+                        : stat.daysSinceLastPracticed <= 10
+                          ? 'tech-meta-fresh'
+                          : 'tech-meta-fading'
+                    }`}
+                  >
                     {stat.daysSinceLastPracticed === 0
                       ? 'Tänään'
                       : `${stat.daysSinceLastPracticed} pv sitten`}
                   </span>
                 ) : (
-                  <span className="badge">Ei vielä</span>
-                )}
-                {relatedCount > 0 && (
-                  <span className="badge" title="Linkitetyt jatkotekniikat">
-                    <Link2 size={11} />
-                    {relatedCount} jatkoa
-                  </span>
-                )}
-                {technique.videoUrl && (
-                  <a
-                    href={technique.videoUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="badge badge-link"
-                    title="Avaa opetusvideo"
-                  >
-                    <ExternalLink size={11} />
-                    Video
-                  </a>
+                  <span className="tech-meta-none">Kokeilematta</span>
                 )}
               </div>
 
               <div className="tech-card-footer">
+                {(relatedCount > 0 || technique.videoUrl) && (
+                  <div className="tech-card-footer-links">
+                    {relatedCount > 0 && (
+                      <span className="tech-card-meta-item" title="Linkitetyt jatkotekniikat">
+                        <Link2 size={12} />
+                        {relatedCount} jatkoa
+                      </span>
+                    )}
+                    {technique.videoUrl && (
+                      <a
+                        href={technique.videoUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="tech-card-link"
+                        title="Avaa opetusvideo"
+                      >
+                        <ExternalLink size={12} />
+                        Video
+                      </a>
+                    )}
+                  </div>
+                )}
                 <button
                   type="button"
-                  className="btn btn-secondary btn-sm"
+                  className="btn btn-ghost btn-sm tech-card-log-btn"
+                  aria-label={`Kirjaa treeni tekniikalle ${technique.name}`}
                   onClick={() =>
                     onQuickLog({
                       topicId: technique.topicId,
@@ -819,8 +904,8 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
                     })
                   }
                 >
-                  <PlusCircle size={14} />
-                  Kirjaa treeni tästä
+                  <Plus size={14} />
+                  Kirjaa
                 </button>
               </div>
             </article>

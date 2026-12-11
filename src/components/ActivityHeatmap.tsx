@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Calendar, Edit3, PlusCircle, X } from 'lucide-react';
+import { Edit3, PlusCircle, X } from 'lucide-react';
 import { useTraining } from '../context/TrainingContext';
 import { SESSION_TYPE_LABELS, TrainingSession } from '../types/training';
 import {
@@ -50,7 +50,7 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
   const { data } = useTraining();
   const [todayStr, setTodayStr] = useState(() => toISODate(new Date()));
   const weeks = useMemo(
-    () => getHeatmapData(sessions, 16, parseISODate(todayStr)),
+    () => getHeatmapData(sessions, 12, parseISODate(todayStr)),
     [sessions, todayStr]
   );
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -192,11 +192,8 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
     <div className="card">
       <div className="card-header">
         <div>
-          <h2 className="card-title">
-            <Calendar size={18} color="var(--accent)" />
-            Aktiivisuus
-          </h2>
-          <p className="card-subtitle">Viimeiset 16 viikkoa &bull; väri kuvaa päiväkuormaa (min &times; RPE)</p>
+          <h2 className="card-title">Aktiivisuus</h2>
+          <p className="card-subtitle">Viimeiset 12 viikkoa &bull; punaisen sävy kuvaa RPE-intensiteettiä</p>
         </div>
       </div>
 
@@ -214,7 +211,7 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
             ))}
           </div>
 
-          <div className="heatmap-grid" role="grid" aria-label="16 viikon aktiivisuusruudukko">
+          <div className="heatmap-grid" role="grid" aria-label="12 viikon aktiivisuusruudukko">
             <div className="heatmap-weekdays" aria-hidden="true">
               {WEEKDAY_LABELS.map((label, idx) => (
                 <span key={idx}>{label}</span>
@@ -230,7 +227,9 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
                   const fiDate = formatFinnishDate(cell.date);
                   const ariaLabel = cell.isFuture
                     ? `${fiDate}: tuleva päivä`
-                    : `${fiDate}${isToday ? ' (tänään)' : ''}: ${countLabel}, ${cell.minutes} min, kuorma ${cell.load.toLocaleString('fi-FI')}`;
+                    : cell.count > 0
+                      ? `${fiDate}${isToday ? ' (tänään)' : ''}: ${countLabel}, ${cell.minutes} min, max RPE ${cell.maxRpe}/10, kuorma ${cell.load.toLocaleString('fi-FI')}`
+                      : `${fiDate}${isToday ? ' (tänään)' : ''}: Ei treenejä`;
                   return (
                     <button
                       key={cell.date}
@@ -247,7 +246,7 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
                       title={ariaLabel}
                       aria-pressed={cell.isFuture ? undefined : isSelected}
                       className={`heatmap-cell ${
-                        cell.isFuture ? 'heatmap-future' : `heatmap-level-${cell.level}`
+                        cell.isFuture ? 'heatmap-future' : `heatmap-level-${cell.rpeLevel}`
                       } ${isToday ? 'heatmap-cell-today' : ''} ${
                         isSelected ? 'heatmap-cell-selected' : ''
                       } ${cell.count >= 2 && !cell.isFuture ? 'heatmap-cell-multi' : ''}`}
@@ -272,7 +271,7 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
             <span className="tabular-nums">
               <strong>{formatFinnishDate(activeCell.date)}:</strong>{' '}
               {activeCell.count > 0
-                ? `${activeCell.count === 1 ? '1 treeni' : `${activeCell.count} treeniä`} (${activeCell.minutes} min, kuorma ${activeCell.load.toLocaleString('fi-FI')})`
+                ? `${activeCell.count === 1 ? '1 treeni' : `${activeCell.count} treeniä`} (${activeCell.minutes} min, max RPE ${activeCell.maxRpe}/10, kuorma ${activeCell.load.toLocaleString('fi-FI')})`
                 : 'Ei kirjattuja treenejä'}
             </span>
           ) : (
@@ -280,14 +279,14 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
           )}
         </div>
 
-        <div className="heatmap-legend" aria-label="Kuormitusasteikko">
-          <span>0</span>
+        <div className="heatmap-legend" aria-label="RPE-intensiteettiasteikko">
+          <span>RPE 0</span>
           <span className="heatmap-cell heatmap-level-0" title="0 (lepopäivä)" />
-          <span className="heatmap-cell heatmap-level-1" title="1–299 (kevyt)" />
-          <span className="heatmap-cell heatmap-level-2" title="300–549 (perus)" />
-          <span className="heatmap-cell heatmap-level-3" title="550–899 (kova)" />
-          <span className="heatmap-cell heatmap-level-4" title="900+ (erittäin kova)" />
-          <span>900+</span>
+          <span className="heatmap-cell heatmap-level-1" title="RPE 1–4 (kevyt)" />
+          <span className="heatmap-cell heatmap-level-2" title="RPE 5–6 (kohtalainen)" />
+          <span className="heatmap-cell heatmap-level-3" title="RPE 7–8 (kova)" />
+          <span className="heatmap-cell heatmap-level-4" title="RPE 9–10 (maksimaalinen)" />
+          <span>9–10</span>
           <span className="heatmap-legend-multi" title="Valkoinen piste: vähintään 2 treeniä samana päivänä">
             &bull; 2+ treeniä
           </span>
@@ -342,7 +341,7 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
                           {load.toLocaleString('fi-FI')}
                         </span>
                         {session.sparringRounds && (
-                          <span className="badge badge-warn">
+                          <span className="badge">
                             {session.sparringRounds}
                             {session.roundDurationMinutes
                               ? ` × ${session.roundDurationMinutes} min sparria`
@@ -350,7 +349,7 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
                           </span>
                         )}
                         {session.sessionTypes.map((st) => (
-                          <span key={st} className="badge badge-accent">
+                          <span key={st} className="badge">
                             {SESSION_TYPE_LABELS[st]}
                           </span>
                         ))}

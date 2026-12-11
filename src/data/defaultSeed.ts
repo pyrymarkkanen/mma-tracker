@@ -2,13 +2,13 @@ import { AppData, Technique, Topic, TrainingSession } from '../types/training';
 import { addDays, toISODate } from '../utils/analytics';
 
 export const DEFAULT_TOPICS: Topic[] = [
-  { id: 'topic-boxing', name: 'Nyrkkeily', color: '#ef4444', category: 'mma' },
-  { id: 'topic-kicks', name: 'Potkut & Polvet', color: '#f97316', category: 'mma' },
-  { id: 'topic-clinch', name: 'Pystypaini / Clinch', color: '#eab308', category: 'mma' },
-  { id: 'topic-takedowns', name: 'Alasviennit', color: '#3b82f6', category: 'mma' },
-  { id: 'topic-ground', name: 'Matto & Positiot', color: '#06b6d4', category: 'mma' },
-  { id: 'topic-submissions', name: 'Lopetukset', color: '#a855f7', category: 'mma' },
-  { id: 'topic-conditioning', name: 'Fysiikka & Kunto', color: '#10b981', category: 'other' },
+  { id: 'topic-boxing', name: 'Nyrkkeily', color: '#C25D6A', category: 'mma' },
+  { id: 'topic-kicks', name: 'Potkut & Polvet', color: '#C27D52', category: 'mma' },
+  { id: 'topic-clinch', name: 'Pystypaini / Clinch', color: '#B89B54', category: 'mma' },
+  { id: 'topic-takedowns', name: 'Alasviennit', color: '#5E83A8', category: 'mma' },
+  { id: 'topic-ground', name: 'Matto & Positiot', color: '#569099', category: 'mma' },
+  { id: 'topic-submissions', name: 'Lopetukset', color: '#8B75A8', category: 'mma' },
+  { id: 'topic-conditioning', name: 'Fysiikka & Kunto', color: '#54967D', category: 'other' },
 ];
 
 const SEED_TIMESTAMP = '2026-10-01T10:00:00.000Z';

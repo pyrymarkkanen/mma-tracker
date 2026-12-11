@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Flame, PlusCircle, Sparkles, Target } from 'lucide-react';
+import { PlusCircle, Sparkles } from 'lucide-react';
 import { ActivityHeatmap } from '../components/ActivityHeatmap';
 import { AcwrCard } from '../components/dashboard/AcwrCard';
 import { FocusBriefCard } from '../components/dashboard/FocusBriefCard';
@@ -44,7 +44,7 @@ interface DashboardViewProps {
   onOpenTechniques?: () => void;
 }
 
-const DASHBOARD_STATE_KEY = 'matlog_dashboard_filters_v1';
+const DASHBOARD_STATE_KEY = 'reflexion_dashboard_filters_v1';
 
 const RANGE_OPTIONS: { id: TimeRange; label: string; longLabel: string }[] = [
   { id: '7d', label: '7 pv', longLabel: '7 päivää' },
@@ -334,7 +334,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {!hasAnySessions ? (
         <>
-          <div className="onboarding-banner">
+          <div className="card onboarding-card">
             <div>
               <h2 className="onboarding-title">Tervetuloa Reflexioniin</h2>
               <p className="onboarding-subtitle">
@@ -371,22 +371,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
           <div className="cards-grid-2">
             <div className="card">
-              <h2 className="card-title mb-sm">
-                <Target size={17} color="var(--accent)" />
-                Mitä näet ensimmäisen treenin jälkeen?
-              </h2>
+              <h2 className="card-title mb-sm">Mitä näet ensimmäisen treenin jälkeen?</h2>
               <p className="card-subtitle onboarding-card-text">
                 Kun kirjaat harjoituksia, tämä näkymä laskee automaattisesti viikkotavoitteen,
-                akuutin/kroonisen kuormitustasapainon (ACWR), 16 viikon aktiivisuusheatmapin sekä
+                akuutin/kroonisen kuormitustasapainon (ACWR), 12 viikon aktiivisuusheatmapin sekä
                 lajitasapainon ja unohtumaan jääneet tekniikat.
               </p>
             </div>
 
             <div className="card">
-              <h2 className="card-title mb-sm">
-                <Flame size={17} color="var(--warning)" />
-                Valmiina käytettäväksi
-              </h2>
+              <h2 className="card-title mb-sm">Valmiina käytettäväksi</h2>
               <p className="card-subtitle onboarding-card-text">
                 Kirjastossa on valmiina <strong>{data.topics.length} aihealuetta</strong> ja{' '}
                 <strong>{data.techniques.length} tekniikkaa</strong>, joita voit vapaasti muokata
@@ -397,10 +391,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </>
       ) : (
         <>
-          <div className="section-kicker">
-            <span>Nyt</span>
-          </div>
-
           <FocusBriefCard
             focusTechniques={focusTechniques}
             allTechniques={data.techniques}
@@ -434,8 +424,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <AcwrCard acwr={acwr} />
           </div>
 
-          <div className="section-kicker">
-            <span>Valittu jakso: {activeRangeLong}</span>
+          <div className="dashboard-scope-header">
+            <span>Jakso: {activeRangeLong}</span>
           </div>
 
           <KpiGrid
@@ -446,7 +436,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             range={range}
           />
 
-          <div className="charts-grid">
+          <div className="charts-grid mb-md">
             <TopicDistributionCard
               topicDist={topicDist}
               topicChartMode={topicChartMode}
@@ -464,10 +454,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             />
 
             <SessionTypeCard typeBreakdown={typeBreakdown} />
-          </div>
-
-          <div className="section-kicker">
-            <span>Aktiivisuus &amp; tekniikat</span>
           </div>
 
           <ActivityHeatmap

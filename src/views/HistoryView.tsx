@@ -34,7 +34,7 @@ interface HistoryViewProps {
 }
 
 const PAGE_SIZE = 25;
-const HISTORY_STATE_KEY = 'matlog_history_filters_v1';
+const HISTORY_STATE_KEY = 'reflexion_history_filters_v1';
 
 interface SavedHistoryState {
   search: string;
@@ -276,7 +276,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   );
 
   return (
-    <div className="stack-md">
+    <div className="page-narrow stack-md">
       <div className="page-header page-header-tight">
         <div>
           <h1 className="page-title">Historia</h1>
@@ -367,6 +367,15 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 </option>
               ))}
             </select>
+
+            <button
+              type="button"
+              aria-pressed={quickRange === '30d'}
+              className={`pill-btn history-range-btn ${quickRange === '30d' ? 'active' : ''}`}
+              onClick={() => setQuickRange((prev) => (prev === '30d' ? 'all' : '30d'))}
+            >
+              Viimeiset 30 pv
+            </button>
           </div>
 
           <div className="inline-row row-between">
@@ -380,17 +389,13 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                   style={{ '--pill-color': SESSION_TYPE_COLORS[type] } as React.CSSProperties}
                   onClick={() => setTypeFilter((prev) => (prev === type ? 'all' : type))}
                 >
+                  <span
+                    className="color-dot"
+                    style={{ backgroundColor: SESSION_TYPE_COLORS[type] }}
+                  />
                   {SESSION_TYPE_LABELS[type]}
                 </button>
               ))}
-              <button
-                type="button"
-                aria-pressed={quickRange === '30d'}
-                className={`pill-btn ${quickRange === '30d' ? 'active' : ''}`}
-                onClick={() => setQuickRange((prev) => (prev === '30d' ? 'all' : '30d'))}
-              >
-                Viimeiset 30 pv
-              </button>
             </div>
 
             {hasActiveFilters && (
@@ -423,38 +428,42 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     size={15}
                     className={`week-group-chevron ${isWeekCollapsed ? 'collapsed' : ''}`}
                   />
-                  <span>
-                    Vko {group.weekNumber} &bull; {group.rangeLabel}
+                  <span className="week-group-code tabular-nums">VKO {group.weekNumber}</span>
+                  <span className="week-group-range tabular-nums">
+                    &middot; {group.rangeLabel}
                     {yearSuffix}
                   </span>
                 </span>
                 <span className="week-group-count tabular-nums">
-                  {group.sessions.length === 1 ? '1 treeni' : `${group.sessions.length} treeniä`} &bull;{' '}
+                  {group.sessions.length === 1 ? '1 treeni' : `${group.sessions.length} treeniä`} &middot;{' '}
                   {formatDurationHours(group.totalMinutes)}
                 </span>
               </button>
 
-              {!isWeekCollapsed &&
-                group.sessions.map((session) => (
-                  <SessionCard
-                    key={session.id}
-                    session={session}
-                    topicMap={topicMap}
-                    techMap={techMap}
-                    isExpanded={expandedSessionIds.has(session.id)}
-                    todayStr={todayStr}
-                    yesterdayStr={yesterdayStr}
-                    currentYear={currentYear}
-                    toggleBtnRef={(el) => {
-                      if (el) toggleRefs.current.set(session.id, el);
-                      else toggleRefs.current.delete(session.id);
-                    }}
-                    onToggleExpand={toggleSessionExpanded}
-                    onRepeat={handleRepeatSession}
-                    onEdit={onEditSession}
-                    onDelete={handleDeleteSession}
-                  />
-                ))}
+              {!isWeekCollapsed && (
+                <div className="timeline-list">
+                  {group.sessions.map((session) => (
+                    <SessionCard
+                      key={session.id}
+                      session={session}
+                      topicMap={topicMap}
+                      techMap={techMap}
+                      isExpanded={expandedSessionIds.has(session.id)}
+                      todayStr={todayStr}
+                      yesterdayStr={yesterdayStr}
+                      currentYear={currentYear}
+                      toggleBtnRef={(el) => {
+                        if (el) toggleRefs.current.set(session.id, el);
+                        else toggleRefs.current.delete(session.id);
+                      }}
+                      onToggleExpand={toggleSessionExpanded}
+                      onRepeat={handleRepeatSession}
+                      onEdit={onEditSession}
+                      onDelete={handleDeleteSession}
+                    />
+                  ))}
+                </div>
+              )}
             </section>
           );
         })}

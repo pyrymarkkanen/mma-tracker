@@ -1,5 +1,5 @@
 import React from 'react';
-import { Activity, Clock, Flame, Trophy } from 'lucide-react';
+import { Activity, Clock, Flame, Gauge } from 'lucide-react';
 import { TimeRange } from '../../types/training';
 import {
   formatDecimalFi,
@@ -79,16 +79,27 @@ const DurationKpiValue: React.FC<{ minutes: number }> = ({ minutes }) => {
   );
 };
 
+function getAvgRpeLabel(avgRpe: number): string {
+  if (avgRpe <= 0) return 'Ei arvioita';
+  if (avgRpe < 4.5) return 'Kevyt';
+  if (avgRpe < 6.5) return 'Kohtalainen';
+  if (avgRpe < 8.0) return 'Reipas';
+  if (avgRpe < 9.0) return 'Kova';
+  return 'Maksimaalinen';
+}
+
 export const KpiGrid: React.FC<KpiGridProps> = React.memo(
   ({ kpis, kpiDeltas, sparringStats, weekProgress, range }) => {
     const compareLabel = RANGE_COMPARE_TEXT[range];
+    const avgDuration =
+      kpis.sessionCount > 0 ? Math.round(kpis.totalMinutes / kpis.sessionCount) : 0;
 
     return (
       <div className="kpi-grid">
         <div className="kpi-card">
           <div className="kpi-label">
             <span>Treenit</span>
-            <Trophy size={18} color="var(--accent)" />
+            <Activity size={15} className="kpi-label-icon" aria-hidden="true" />
           </div>
           <div className="kpi-value-row">
             <div className="kpi-value">{kpis.sessionCount}</div>
@@ -99,15 +110,17 @@ export const KpiGrid: React.FC<KpiGridProps> = React.memo(
               neutralTone
             />
           </div>
-          {sparringStats.totalRounds > 0 && (
-            <div className="kpi-submeta tabular-nums">{sparringStats.totalRounds} sparrierää</div>
-          )}
+          <div className="kpi-submeta tabular-nums">
+            {sparringStats.totalRounds > 0
+              ? `${sparringStats.totalRounds} sparrierää`
+              : 'Valittu jakso'}
+          </div>
         </div>
 
         <div className="kpi-card">
           <div className="kpi-label">
             <span>Treeniaika</span>
-            <Clock size={18} color="var(--info)" />
+            <Clock size={15} className="kpi-label-icon" aria-hidden="true" />
           </div>
           <div className="kpi-value-row">
             <div className="kpi-value">
@@ -120,12 +133,15 @@ export const KpiGrid: React.FC<KpiGridProps> = React.memo(
               neutralTone
             />
           </div>
+          <div className="kpi-submeta tabular-nums">
+            {avgDuration > 0 ? `ka. ${avgDuration} min / treeni` : 'Ei treenejä'}
+          </div>
         </div>
 
         <div className="kpi-card">
           <div className="kpi-label">
             <span>Keskim. RPE</span>
-            <Activity size={18} color="var(--success)" />
+            <Gauge size={15} className="kpi-label-icon" aria-hidden="true" />
           </div>
           <div className="kpi-value-row">
             <div className="kpi-value">
@@ -138,27 +154,29 @@ export const KpiGrid: React.FC<KpiGridProps> = React.memo(
               neutralTone
             />
           </div>
+          <div className="kpi-submeta">{getAvgRpeLabel(kpis.avgRpe)}</div>
         </div>
 
         <div className="kpi-card">
           <div className="kpi-label">
             <span>Viikkoputki</span>
-            <Flame size={18} color="var(--warning)" />
+            <Flame size={15} className="kpi-label-icon" aria-hidden="true" />
           </div>
           <div className="kpi-value-row">
             <div className="kpi-value">
               {kpis.currentWeekStreak} <span className="kpi-unit">vko</span>
             </div>
-            {weekProgress.sessions === 0 && (
-              <span
-                className="kpi-missing-pill"
-                title="Treenaa tällä viikolla säilyttääksesi viikkoputken"
-              >
-                Putki vaarassa
-              </span>
-            )}
           </div>
-          <div className="kpi-submeta">Koko historia</div>
+          {weekProgress.sessions > 0 ? (
+            <div className="kpi-submeta kpi-submeta-ok">Varmistettu ✓</div>
+          ) : (
+            <div
+              className="kpi-submeta kpi-submeta-warn"
+              title="Treenaa tällä viikolla säilyttääksesi viikkoputken"
+            >
+              Putki vaarassa
+            </div>
+          )}
         </div>
       </div>
     );

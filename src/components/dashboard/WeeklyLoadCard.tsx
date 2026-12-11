@@ -1,5 +1,4 @@
 import React from 'react';
-import { Activity } from 'lucide-react';
 import {
   Area,
   AreaChart,
@@ -34,15 +33,17 @@ export const WeeklyLoadCard: React.FC<WeeklyLoadCardProps> = React.memo(
       <div className="card">
         <div className="card-header">
           <div>
-            <h2 className="card-title">
-              <Activity size={18} color="var(--success)" />
-              Kuormitustrendi
-            </h2>
+            <h2 className="card-title">Kuormitustrendi</h2>
             <p className="card-subtitle">
               Kuorma = kesto (min) &times; RPE &bull; viimeiset {trendWeeks} vko
-              {chronicWeeklyLoad > 0 && ` • 4 vko ka ${chronicWeeklyLoad.toLocaleString('fi-FI')}`}
             </p>
           </div>
+          {chronicWeeklyLoad > 0 && (
+            <span className="chart-ref-legend tabular-nums">
+              <span className="chart-ref-line" aria-hidden="true" />
+              4 vko ka {chronicWeeklyLoad.toLocaleString('fi-FI')}
+            </span>
+          )}
         </div>
 
         {hasLoadData ? (
@@ -72,12 +73,6 @@ export const WeeklyLoadCard: React.FC<WeeklyLoadCardProps> = React.memo(
                     stroke={CHART_COLORS.info}
                     strokeDasharray="4 4"
                     strokeWidth={1.5}
-                    label={{
-                      value: '4 vko ka',
-                      fill: CHART_COLORS.info,
-                      fontSize: 11,
-                      position: 'insideTopRight',
-                    }}
                   />
                 )}
                 <Tooltip

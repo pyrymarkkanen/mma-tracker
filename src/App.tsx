@@ -29,6 +29,7 @@ const TAB_TITLES: Record<NavTab, string> = {
 const ViewSkeleton: React.FC = () => (
   <div className="view-skeleton" aria-busy="true" aria-label="Ladataan näkymää">
     <div className="skeleton-header" />
+    <div className="skeleton-card skeleton-card-brief" />
     <div className="kpi-grid">
       <div className="skeleton-card" />
       <div className="skeleton-card" />

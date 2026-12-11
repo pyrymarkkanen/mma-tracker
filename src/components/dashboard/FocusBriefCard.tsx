@@ -122,6 +122,9 @@ export const FocusBriefCard: React.FC<FocusBriefCardProps> = React.memo(
       setEditingNote(false);
     };
 
+    const showWriteFocusBtn = !activeFocus && !editingNote;
+    const showAddTechBtn = focusTechniques.length < MAX_FOCUS_TECHNIQUES && hasCandidates;
+
     return (
       <section className="card focus-brief-card" aria-label="Seuraava treeni">
         <div className="card-header card-header-compact">
@@ -134,49 +137,25 @@ export const FocusBriefCard: React.FC<FocusBriefCardProps> = React.memo(
               Fokushuomio ja kiinnitetyt tekniikat (max {MAX_FOCUS_TECHNIQUES})
             </p>
           </div>
-          <div className="inline-row">
-            {!activeFocus && !editingNote && (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                aria-label="Kirjoita fokushuomio"
-                onClick={handleStartEditNote}
-              >
-                <Edit3 size={14} />
-                Kirjoita fokus
-              </button>
-            )}
-            {focusTechniques.length < MAX_FOCUS_TECHNIQUES && hasCandidates && (
-              <button
-                type="button"
-                className={`btn btn-sm ${showFocusPicker ? 'btn-secondary' : 'btn-ghost'}`}
-                aria-expanded={showFocusPicker}
-                onClick={handleTogglePicker}
-              >
-                {showFocusPicker ? <X size={14} /> : <Plus size={14} />}
-                {showFocusPicker ? 'Sulje valitsin' : 'Lisää tekniikka'}
-              </button>
-            )}
-            <button
-              type="button"
-              className={`btn btn-sm ${focusTechniques.length > 0 ? 'btn-primary' : 'btn-secondary'}`}
-              onClick={() => {
-                if (focusTechniques.length > 0) {
-                  const focusTopicIds = Array.from(new Set(focusTechniques.map((t) => t.topicId)));
-                  const focusTechIds = focusTechniques.map((t) => t.id);
-                  onQuickLog({
-                    topicIds: focusTopicIds,
-                    techniqueIds: focusTechIds,
-                  });
-                } else {
-                  onQuickLog();
-                }
-              }}
-            >
-              <PlusCircle size={15} />
-              {focusTechniques.length > 0 ? 'Kirjaa fokustreeni' : 'Kirjaa treeni'}
-            </button>
-          </div>
+          <button
+            type="button"
+            className={`btn btn-sm ${focusTechniques.length > 0 ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => {
+              if (focusTechniques.length > 0) {
+                const focusTopicIds = Array.from(new Set(focusTechniques.map((t) => t.topicId)));
+                const focusTechIds = focusTechniques.map((t) => t.id);
+                onQuickLog({
+                  topicIds: focusTopicIds,
+                  techniqueIds: focusTechIds,
+                });
+              } else {
+                onQuickLog();
+              }
+            }}
+          >
+            <PlusCircle size={15} />
+            {focusTechniques.length > 0 ? 'Kirjaa fokustreeni' : 'Kirjaa treeni'}
+          </button>
         </div>
 
         {editingNote ? (
@@ -293,20 +272,49 @@ export const FocusBriefCard: React.FC<FocusBriefCardProps> = React.memo(
           )
         )}
 
-        {focusTechniques.length === 0 && rustySuggestions.length > 0 && (
-          <div className="inline-row mt-sm">
-            <span className="muted-note">Ehdotus:</span>
-            {rustySuggestions.slice(0, 2).map((item) => (
+        {(showWriteFocusBtn || showAddTechBtn) && (
+          <div className="focus-body-actions">
+            {showWriteFocusBtn && (
               <button
-                key={item.technique.id}
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={() => onToggleFocusTechnique(item.technique.id)}
+                aria-label="Kirjoita fokushuomio"
+                onClick={handleStartEditNote}
               >
-                <Plus size={13} />
-                Kiinnitä {item.technique.name}
+                <Edit3 size={14} />
+                Kirjoita fokus
               </button>
-            ))}
+            )}
+            {showAddTechBtn && (
+              <button
+                type="button"
+                className={`btn btn-sm ${showFocusPicker ? 'btn-secondary' : 'btn-ghost'}`}
+                aria-expanded={showFocusPicker}
+                onClick={handleTogglePicker}
+              >
+                {showFocusPicker ? <X size={14} /> : <Plus size={14} />}
+                {showFocusPicker ? 'Sulje valitsin' : 'Lisää tekniikka'}
+              </button>
+            )}
+          </div>
+        )}
+
+        {focusTechniques.length === 0 && rustySuggestions.length > 0 && (
+          <div className="focus-suggestions-row">
+            <span className="muted-note focus-suggestions-label">Ehdotus:</span>
+            <div className="pill-group">
+              {rustySuggestions.slice(0, 2).map((item) => (
+                <button
+                  key={item.technique.id}
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => onToggleFocusTechnique(item.technique.id)}
+                >
+                  <Plus size={13} />
+                  Kiinnitä {item.technique.name}
+                </button>
+              ))}
+            </div>
           </div>
         )}
 

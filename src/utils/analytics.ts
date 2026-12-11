@@ -437,6 +437,8 @@ export interface HeatmapCell {
   minutes: number;
   load: number;
   level: 0 | 1 | 2 | 3 | 4;
+  maxRpe: number;
+  rpeLevel: 0 | 1 | 2 | 3 | 4;
   isFuture: boolean;
 }
 
@@ -454,13 +456,14 @@ export function getHeatmapData(
   const currentMonday = getWeekStartMonday(now);
   const startMonday = addDays(currentMonday, -(weeks - 1) * 7);
 
-  const dayMap = new Map<string, { count: number; minutes: number; load: number }>();
+  const dayMap = new Map<string, { count: number; minutes: number; load: number; maxRpe: number }>();
   for (const session of sessions) {
-    const prev = dayMap.get(session.date) ?? { count: 0, minutes: 0, load: 0 };
+    const prev = dayMap.get(session.date) ?? { count: 0, minutes: 0, load: 0, maxRpe: 0 };
     dayMap.set(session.date, {
       count: prev.count + 1,
       minutes: prev.minutes + session.durationMinutes,
       load: prev.load + session.durationMinutes * session.rpe,
+      maxRpe: Math.max(prev.maxRpe, session.rpe),
     });
   }
 
@@ -471,7 +474,7 @@ export function getHeatmapData(
     for (let d = 0; d < 7; d++) {
       const cellDate = addDays(weekMonday, d);
       const dateStr = toISODate(cellDate);
-      const entry = dayMap.get(dateStr) ?? { count: 0, minutes: 0, load: 0 };
+      const entry = dayMap.get(dateStr) ?? { count: 0, minutes: 0, load: 0, maxRpe: 0 };
       let level: 0 | 1 | 2 | 3 | 4 = 0;
       if (entry.count > 0) {
         if (entry.load >= 900) level = 4;
@@ -480,12 +483,22 @@ export function getHeatmapData(
         else level = 1;
       }
 
+      let rpeLevel: 0 | 1 | 2 | 3 | 4 = 0;
+      if (entry.count > 0) {
+        if (entry.maxRpe >= 9) rpeLevel = 4;
+        else if (entry.maxRpe >= 7) rpeLevel = 3;
+        else if (entry.maxRpe >= 5) rpeLevel = 2;
+        else rpeLevel = 1;
+      }
+
       cells.push({
         date: dateStr,
         count: entry.count,
         minutes: entry.minutes,
         load: entry.load,
         level,
+        maxRpe: entry.maxRpe,
+        rpeLevel,
         isFuture: dateStr > todayStr,
       });
     }
@@ -555,6 +568,56 @@ export function calculateAcwr(
     chronicWeeklyLoad: Math.round(chronicWeeklyLoad),
     status,
   };
+}
+
+export interface AcwrTrendPoint {
+  date: string;
+  label: string;
+  acuteLoad: number;
+  chronicLoad: number;
+  ratio: number | null;
+}
+
+export function getAcwrTrend(
+  sessions: TrainingSession[],
+  days: number = 28,
+  now: Date = new Date()
+): AcwrTrendPoint[] {
+  const dailyLoadMap = new Map<string, number>();
+  for (const s of sessions) {
+    dailyLoadMap.set(s.date, (dailyLoadMap.get(s.date) ?? 0) + getSessionLoad(s));
+  }
+
+  const points: AcwrTrendPoint[] = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const d = addDays(now, -i);
+    const dateStr = toISODate(d);
+
+    let acuteLoad = 0;
+    for (let offset = 0; offset < 7; offset++) {
+      const key = toISODate(addDays(d, -offset));
+      acuteLoad += dailyLoadMap.get(key) ?? 0;
+    }
+
+    let sum28 = 0;
+    for (let offset = 0; offset < 28; offset++) {
+      const key = toISODate(addDays(d, -offset));
+      sum28 += dailyLoadMap.get(key) ?? 0;
+    }
+
+    const chronicLoad = Math.round(sum28 / 4);
+    const ratio = chronicLoad > 0 ? Math.round((acuteLoad / chronicLoad) * 100) / 100 : null;
+
+    points.push({
+      date: dateStr,
+      label: `${d.getDate()}.${d.getMonth() + 1}.`,
+      acuteLoad,
+      chronicLoad,
+      ratio,
+    });
+  }
+
+  return points;
 }
 
 export interface WeekProgress {

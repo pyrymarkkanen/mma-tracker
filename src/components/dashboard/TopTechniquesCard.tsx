@@ -1,5 +1,5 @@
 import React from 'react';
-import { PlusCircle, TrendingUp } from 'lucide-react';
+import { PlusCircle } from 'lucide-react';
 import { PROFICIENCY_LABELS, QuickLogPreselect } from '../../types/training';
 import { TechniqueStat } from '../../utils/analytics';
 
@@ -16,10 +16,7 @@ export const TopTechniquesCard: React.FC<TopTechniquesCardProps> = React.memo(
       <div className="card">
         <div className="card-header">
           <div>
-            <h2 className="card-title">
-              <TrendingUp size={18} color="var(--info)" />
-              Eniten harjoitellut
-            </h2>
+            <h2 className="card-title">Eniten harjoitellut</h2>
             <p className="card-subtitle">Valitse tekniikka kirjataksesi treenin suoraan</p>
           </div>
         </div>
@@ -43,16 +40,6 @@ export const TopTechniquesCard: React.FC<TopTechniquesCardProps> = React.memo(
                   aria-label={`Kirjaa treeni tekniikalle ${item.technique.name} (${item.countInRange} krt)`}
                   title={`Kirjaa treeni tekniikalle ${item.technique.name}`}
                 >
-                  <span
-                    className="top-tech-bar-fill"
-                    style={
-                      {
-                        width: `${widthPct}%`,
-                        '--bar-color': color,
-                      } as React.CSSProperties
-                    }
-                    aria-hidden="true"
-                  />
                   <div className="top-tech-header">
                     <span className="top-tech-name">{item.technique.name}</span>
                     <div className="top-tech-meta">
@@ -64,6 +51,15 @@ export const TopTechniquesCard: React.FC<TopTechniquesCardProps> = React.memo(
                       <span className="top-tech-count tabular-nums">{item.countInRange} krt</span>
                       <PlusCircle size={15} className="top-tech-action-icon" aria-hidden="true" />
                     </div>
+                  </div>
+                  <div className="top-tech-progress-track" aria-hidden="true">
+                    <div
+                      className="top-tech-progress-fill"
+                      style={{
+                        width: `${widthPct}%`,
+                        backgroundColor: color,
+                      }}
+                    />
                   </div>
                 </button>
               );

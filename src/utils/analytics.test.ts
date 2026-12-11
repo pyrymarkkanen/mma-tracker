@@ -9,6 +9,7 @@ import {
   filterSessionsByPreviousRange,
   filterSessionsByRange,
   getActiveFocusNote,
+  getAcwrTrend,
   getCurrentWeekProgress,
   getHeatmapData,
   getProficiencyNudges,
@@ -320,5 +321,30 @@ describe('analytics', () => {
     );
     expect(overriddenBySession?.source).toBe('session');
     expect(overriddenBySession?.text).toBe('Uusi treenifokus');
+  });
+
+  it('computes 28-day ACWR trend and RPE-based 12-week heatmap levels', () => {
+    const sessions = [
+      makeSession({ id: 's1', date: '2026-12-06', durationMinutes: 60, rpe: 9 }), // load 540, maxRpe 9 -> rpeLevel 4
+      makeSession({ id: 's2', date: '2026-11-29', durationMinutes: 50, rpe: 6 }), // load 300, maxRpe 6 -> rpeLevel 2
+      makeSession({ id: 's3', date: '2026-11-22', durationMinutes: 40, rpe: 4 }), // load 160, maxRpe 4 -> rpeLevel 1
+      makeSession({ id: 's4', date: '2026-11-15', durationMinutes: 60, rpe: 8 }), // load 480, maxRpe 8 -> rpeLevel 3
+    ];
+
+    const trend = getAcwrTrend(sessions, 28, now);
+    expect(trend).toHaveLength(28);
+    const latest = trend[trend.length - 1];
+    expect(latest.date).toBe('2026-12-06');
+    expect(latest.acuteLoad).toBe(540);
+    expect(latest.chronicLoad).toBe(Math.round((540 + 300 + 160 + 480) / 4));
+    expect(latest.ratio).toBe(Math.round((540 / latest.chronicLoad) * 100) / 100);
+
+    const hm12 = getHeatmapData(sessions, 12, now);
+    expect(hm12).toHaveLength(12);
+    const allCells = hm12.flatMap((w) => w.cells);
+    expect(allCells.find((c) => c.date === '2026-12-06')?.rpeLevel).toBe(4);
+    expect(allCells.find((c) => c.date === '2026-11-29')?.rpeLevel).toBe(2);
+    expect(allCells.find((c) => c.date === '2026-11-22')?.rpeLevel).toBe(1);
+    expect(allCells.find((c) => c.date === '2026-11-15')?.rpeLevel).toBe(3);
   });
 });

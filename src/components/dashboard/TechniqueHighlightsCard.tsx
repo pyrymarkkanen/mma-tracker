@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertTriangle, ArrowRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { PROFICIENCY_LABELS, QuickLogPreselect } from '../../types/training';
 import { TechniqueStat } from '../../utils/analytics';
 
@@ -58,14 +58,11 @@ export const TechniqueHighlightsCard: React.FC<TechniqueHighlightsCardProps> = R
       <div className="card mt-md">
         <div className="card-header card-header-compact">
           <div>
-            <h2 className="card-title">
-              <AlertTriangle size={17} color="var(--warning)" />
-              Tekniikkanostot
-            </h2>
+            <h2 className="card-title">Tekniikkanostot</h2>
           </div>
 
           <div className="inline-row">
-            <div className="segmented-control" role="tablist" aria-label="Tekniikkanostot">
+            <div className="segmented-control segmented-control-sm" role="tablist" aria-label="Tekniikkanostot">
               <button
                 type="button"
                 role="tab"

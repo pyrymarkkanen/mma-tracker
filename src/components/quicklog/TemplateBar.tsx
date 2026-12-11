@@ -22,8 +22,8 @@ export const TemplateBar: React.FC<TemplateBarProps> = ({
   }
 
   return (
-    <div className="card template-bar-card">
-      <div className="section-head">
+    <div className="template-bar-strip">
+      <div className={`section-head ${templates.length === 0 ? 'section-head-flush' : ''}`}>
         <span className="field-label field-label-inline">Treenipohjat</span>
         {hasSessions && (
           <button

@@ -1,4 +1,4 @@
-name: Deploy MatLog to GitHub Pages
+name: Deploy Reflexion to GitHub Pages
 
 on:
   push:

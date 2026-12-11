@@ -153,7 +153,7 @@ export const Layout: React.FC<LayoutProps> = ({
       <aside className="sidebar">
         <div>
           <div className="brand-lockup">
-            <ReflexionLogo size={34} />
+            <ReflexionLogo size={30} />
             <div className="brand-title brand-wordmark">
               REFLE<span className="brand-wordmark-accent">XION</span>
             </div>
@@ -188,77 +188,86 @@ export const Layout: React.FC<LayoutProps> = ({
           </nav>
         </div>
 
-        <div className="sidebar-footer sync-card-footer">
-          <div className="sync-header-row">
-            <span className="sync-status-label" style={{ color: syncBadge.color }}>
-              {syncBadge.icon}
-              {syncBadge.label}
-            </span>
+        {!user && !isConfigured ? (
+          <div className="sidebar-footer sidebar-footer-quiet">
+            <span className="tabular-nums">Paikallinen &middot; {data.sessions.length} treeniä</span>
+          </div>
+        ) : (
+          <div className="sidebar-footer sync-card-footer">
+            <div className="sync-header-row">
+              <span className="sync-status-label" style={{ color: syncBadge.color }}>
+                {syncBadge.icon}
+                {syncBadge.label}
+              </span>
 
-            {user && isConfigured && (
+              {user && isConfigured && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm sync-refresh-btn"
+                  onClick={() => void syncNow()}
+                  disabled={syncStatus === 'syncing'}
+                  title="Synkronoi nyt"
+                  aria-label="Synkronoi nyt"
+                >
+                  <RefreshCw size={13} className={syncStatus === 'syncing' ? 'spin' : ''} />
+                </button>
+              )}
+            </div>
+
+            {user?.email && (
+              <div className="sync-meta-text sync-user-email" title={user.email}>
+                {user.email}
+              </div>
+            )}
+
+            {user && lastSyncedAt && (
+              <div className="sync-meta-text">
+                Synkronoitu {formatRelativeSyncTime(lastSyncedAt)}
+              </div>
+            )}
+
+            {user && hasPendingChanges && syncStatus !== 'syncing' && (
+              <div className="sync-pending-text">Odottavia paikallisia muutoksia</div>
+            )}
+
+            {user && isConfigured && syncError && (
+              <div className="sync-error-box">
+                <div className="sync-error-text">{syncError}</div>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm full-width"
+                  onClick={() => void syncNow()}
+                >
+                  <RefreshCw size={13} />
+                  Yritä uudelleen
+                </button>
+              </div>
+            )}
+
+            <div className={`tabular-nums ${!user && isConfigured ? 'sync-counts-spaced' : ''}`}>
+              {data.sessions.length} treeniä &middot; {data.techniques.length} tekniikkaa
+            </div>
+
+            {!user && isConfigured && (
               <button
                 type="button"
-                className="btn btn-ghost btn-sm sync-refresh-btn"
-                onClick={() => void syncNow()}
-                disabled={syncStatus === 'syncing'}
-                title="Synkronoi nyt"
-                aria-label="Synkronoi nyt"
+                className="btn btn-secondary btn-sm full-width sync-login-btn"
+                onClick={onOpenAuth}
               >
-                <RefreshCw size={13} className={syncStatus === 'syncing' ? 'spin' : ''} />
+                <LogIn size={14} />
+                <span>Kirjaudu</span>
               </button>
             )}
           </div>
-
-          {user?.email && (
-            <div className="sync-meta-text sync-user-email" title={user.email}>
-              {user.email}
-            </div>
-          )}
-
-          {user && lastSyncedAt && (
-            <div className="sync-meta-text">
-              Synkronoitu {formatRelativeSyncTime(lastSyncedAt)}
-            </div>
-          )}
-
-          {user && hasPendingChanges && syncStatus !== 'syncing' && (
-            <div className="sync-pending-text">Odottavia paikallisia muutoksia</div>
-          )}
-
-          {user && isConfigured && syncError && (
-            <div className="sync-error-box">
-              <div className="sync-error-text">{syncError}</div>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm full-width"
-                onClick={() => void syncNow()}
-              >
-                <RefreshCw size={13} />
-                Yritä uudelleen
-              </button>
-            </div>
-          )}
-
-          <div className={!user && isConfigured ? 'sync-counts-spaced' : undefined}>
-            {data.sessions.length} treeniä &bull; {data.techniques.length} tekniikkaa
-          </div>
-
-          {!user && isConfigured && (
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm full-width"
-              onClick={onOpenAuth}
-            >
-              <LogIn size={14} />
-              Kirjaudu &amp; synkronoi
-            </button>
-          )}
-        </div>
+        )}
       </aside>
 
       <header className="mobile-header">
         <div className="brand-lockup" aria-label="Reflexion">
-          <ReflexionLogo size={34} />
+          <ReflexionLogo size={28} />
+          <span className="brand-wordmark brand-wordmark-mobile">
+            REFLE<span className="brand-wordmark-accent">XION</span>
+          </span>
         </div>
         <div className="mobile-header-actions">
           {user ? (
@@ -336,7 +345,7 @@ export const Layout: React.FC<LayoutProps> = ({
               ? 'toast-error'
               : toast.variant === 'success'
                 ? 'toast-success'
-                : ''
+                : 'toast-info'
           }`}
           onMouseEnter={() => setToastPaused(true)}
           onMouseLeave={() => setToastPaused(false)}

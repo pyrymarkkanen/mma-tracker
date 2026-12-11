@@ -11,7 +11,6 @@ interface ReflexionLogoProps {
 export const ReflexionLogo: React.FC<ReflexionLogoProps> = ({ size = 34, className }) => {
   const uid = useId().replace(/:/g, '');
   const maskId = `reflexion-cut-${uid}`;
-  const glowId = `reflexion-glow-${uid}`;
 
   return (
     <svg
@@ -24,9 +23,6 @@ export const ReflexionLogo: React.FC<ReflexionLogoProps> = ({ size = 34, classNa
       aria-hidden="true"
     >
       <defs>
-        <filter id={glowId} x="-25%" y="-25%" width="150%" height="150%">
-          <feDropShadow dx="0" dy="0" stdDeviation="1.6" floodColor="#f43f5e" floodOpacity="0.5" />
-        </filter>
         <mask id={maskId}>
           <rect width="64" height="64" fill="white" />
           <polyline
@@ -39,7 +35,7 @@ export const ReflexionLogo: React.FC<ReflexionLogoProps> = ({ size = 34, classNa
         </mask>
       </defs>
 
-      <g filter={`url(#${glowId})`}>
+      <g>
         <g mask={`url(#${maskId})`}>
           <polygon
             points="24,10 40,10 52,22 52,42 40,54 24,54 12,42 12,22"

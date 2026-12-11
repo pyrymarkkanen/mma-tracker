@@ -10,11 +10,11 @@ produces: [../objects/ui/views.md]
 
 # compute-analytics
 
-Laskee puhtaasti treenihistoriasta kaikki statistiikat, kaaviosarjat, 16 viikon aktiivisuus-heatmapin ja yli 21 päivää tauolla olleet ("ruostumassa") tekniikat.
+Laskee puhtaasti treenihistoriasta kaikki statistiikat, kaaviosarjat, 12 viikon RPE-aktiivisuus-heatmapin, 28 päivän ACWR-kuormitustrendin ja yli 21 päivää tauolla olleet ("ruostumassa") tekniikat.
 
 ## Input → Movement → Output
 
-Syötteenä on `AppData`:n `sessions`, `techniques`, `topics` sekä valittu aikaväli (`7d` | `30d` | `90d` | `all`). `src/utils/analytics.ts` tulkitsee päivämäärät paikallisina ilman UTC-siirtymää, suodattaa aikavälin ja laskee KPI-luvut, viikkoputken, aihealuejakauman, 8 viikon kuormitustrendin, treenityyppijakauman, 16 viikon heatmap-ruudut ja tekniikkastatistiikat. Lopputuloksena näkymät saavat memoisoituja näyttövalmiita tietorakenteita ilman sivuvaikutuksia.
+Syötteenä on `AppData`:n `sessions`, `techniques`, `topics` sekä valittu aikaväli (`7d` | `30d` | `90d` | `all`). `src/utils/analytics.ts` tulkitsee päivämäärät paikallisina ilman UTC-siirtymää, suodattaa aikavälin ja laskee KPI-luvut, viikkoputken, aihealuejakauman, 8 viikon kuormitustrendin, 28 päivän ACWR-trendin (`getAcwrTrend`), treenityyppijakauman, 12/16 viikon heatmap-ruudut (sis. `maxRpe` / `rpeLevel`) ja tekniikkastatistiikat. Lopputuloksena näkymät saavat memoisoituja näyttövalmiita tietorakenteita ilman sivuvaikutuksia.
 
 ## Why this shape
 
@@ -26,8 +26,8 @@ Kaikki laskenta on eristetty puhtaisiin, `now: Date`-parametrilla testattaviin f
 2. Aikavälisuodatus: `filterSessionsByRange(sessions, range, now)` (`src/utils/analytics.ts:45-56`).
 3. KPI, vertailudeltat & viikkoputki: `calculateKpis`, `calculateKpiDeltas` + `calculateWeekStreak` (`src/utils/analytics.ts`); kuormitus on aina `durationMinutes * rpe`.
 4. Jakaumat, trendit & kehitysehdotukset: `getTopicDistribution` (jakaa keston tasan treenin kelvollisten aihealueiden kesken), `getTechniqueStats` (`RUSTY_THRESHOLD_DAYS = 21`), `getProficiencyNudges`, `getWeeklyLoadTrend`, `getSessionTypeBreakdown`.
-5. Heatmap: `getHeatmapData(sessions, 16, now)` luokittelee päivät tasoille 0–4 kuorman (`>= 900`, `>= 550`, `>= 300`, `> 0`) tai määrän (`>= 2` treeniä → taso 4) mukaan (`src/utils/analytics.ts:336-387`).
-6. ACWR, viikkotavoite, sparrierät & viikkoryhmittely: `calculateAcwr`, `getCurrentWeekProgress`, `getSparringStats`, `groupSessionsByWeek` (`src/utils/analytics.ts`).
+5. Heatmap: `getHeatmapData(sessions, weeks, now)` luokittelee päivät kuormatasoille (`level` 0–4) sekä RPE-intensiteettitasoille (`rpeLevel` 0–4 `maxRpe`:n mukaan); `ActivityHeatmap` käyttää viimeistä 12 viikkoa (`weeks = 12`).
+6. ACWR, viikkotavoite, sparrierät & viikkoryhmittely: `calculateAcwr`, `getAcwrTrend`, `getCurrentWeekProgress`, `getSparringStats`, `groupSessionsByWeek` (`src/utils/analytics.ts`).
 
 ## If you change this
 

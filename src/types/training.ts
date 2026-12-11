@@ -112,11 +112,11 @@ export const SESSION_TYPE_LABELS: Record<SessionType, string> = {
 };
 
 export const SESSION_TYPE_COLORS: Record<SessionType, string> = {
-  technique: '#3b82f6',
-  drill: '#06b6d4',
-  sparring: '#f43f5e',
-  conditioning: '#10b981',
-  other: '#94a3b8',
+  technique: '#6482A3',
+  drill: '#5C8F96',
+  sparring: '#E11D48',
+  conditioning: '#54967D',
+  other: '#7C8798',
 };
 
 export const PROFICIENCY_LABELS: Record<ProficiencyLevel, string> = {
@@ -147,27 +147,27 @@ export const RPE_LABELS: Record<number, { label: string; color: string; textColo
 };
 
 export const TOPIC_COLOR_PRESETS = [
-  '#ef4444',
-  '#f97316',
-  '#eab308',
-  '#10b981',
-  '#06b6d4',
-  '#3b82f6',
-  '#8b5cf6',
-  '#a855f7',
-  '#ec4899',
-  '#f43f5e',
+  '#C25D6A',
+  '#C27D52',
+  '#B89B54',
+  '#54967D',
+  '#569099',
+  '#5E83A8',
+  '#7A78B0',
+  '#8B75A8',
+  '#B06E8D',
+  '#E11D48',
 ];
 
 export const TOPIC_COLOR_NAMES: Record<string, string> = {
-  '#ef4444': 'Punainen',
-  '#f97316': 'Oranssi',
-  '#eab308': 'Keltainen',
-  '#10b981': 'Vihreä',
-  '#06b6d4': 'Turkoosi',
-  '#3b82f6': 'Sininen',
-  '#8b5cf6': 'Indigonsininen',
-  '#a855f7': 'Violetti',
-  '#ec4899': 'Pinkki',
-  '#f43f5e': 'Karmiininpunainen',
+  '#C25D6A': 'Murrettu punainen',
+  '#C27D52': 'Murrettu oranssi',
+  '#B89B54': 'Okra',
+  '#54967D': 'Salvia',
+  '#569099': 'Petroli',
+  '#5E83A8': 'Liuskesininen',
+  '#7A78B0': 'Indigo',
+  '#8B75A8': 'Laventeli',
+  '#B06E8D': 'Vanha roosa',
+  '#E11D48': 'Karmiininpunainen',
 };

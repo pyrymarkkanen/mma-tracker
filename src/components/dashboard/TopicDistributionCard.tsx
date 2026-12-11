@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BarChart3, Clock, Hash, Radar as RadarIcon, Target } from 'lucide-react';
+import { BarChart3, Clock, Hash, Radar as RadarIcon } from 'lucide-react';
 import {
   Bar,
   BarChart,
@@ -80,10 +80,7 @@ export const TopicDistributionCard: React.FC<TopicDistributionCardProps> = React
       <div className="card">
         <div className="card-header">
           <div>
-            <h2 className="card-title">
-              <Target size={18} color="var(--accent)" />
-              Aihealueet
-            </h2>
+            <h2 className="card-title">Aihealueet</h2>
             <p className="card-subtitle">
               {topicMetric === 'minutes'
                 ? 'Harjoitusaika aihealueittain (min)'
@@ -92,11 +89,11 @@ export const TopicDistributionCard: React.FC<TopicDistributionCardProps> = React
           </div>
 
           <div className="topic-chart-toolbar">
-            <div className="chart-toggle-group" role="group" aria-label="Mittari">
+            <div className="segmented-control segmented-control-sm" role="group" aria-label="Mittari">
               <button
                 type="button"
                 aria-pressed={topicMetric === 'sessions'}
-                className={`chart-toggle-btn ${topicMetric === 'sessions' ? 'active' : ''}`}
+                className={`segmented-btn ${topicMetric === 'sessions' ? 'active' : ''}`}
                 onClick={() => onChangeMetric('sessions')}
               >
                 <Hash size={13} />
@@ -105,7 +102,7 @@ export const TopicDistributionCard: React.FC<TopicDistributionCardProps> = React
               <button
                 type="button"
                 aria-pressed={topicMetric === 'minutes'}
-                className={`chart-toggle-btn ${topicMetric === 'minutes' ? 'active' : ''}`}
+                className={`segmented-btn ${topicMetric === 'minutes' ? 'active' : ''}`}
                 onClick={() => onChangeMetric('minutes')}
               >
                 <Clock size={13} />
@@ -114,11 +111,15 @@ export const TopicDistributionCard: React.FC<TopicDistributionCardProps> = React
             </div>
 
             {!isCompact && topicDist.length >= 3 && (
-              <div className="chart-toggle-group" role="group" aria-label="Kaaviotyyppi">
+              <div
+                className="segmented-control segmented-control-sm"
+                role="group"
+                aria-label="Kaaviotyyppi"
+              >
                 <button
                   type="button"
                   aria-pressed={topicChartMode === 'radar'}
-                  className={`chart-toggle-btn ${topicChartMode === 'radar' ? 'active' : ''}`}
+                  className={`segmented-btn ${topicChartMode === 'radar' ? 'active' : ''}`}
                   onClick={() => onChangeChartMode('radar')}
                 >
                   <RadarIcon size={13} />
@@ -127,7 +128,7 @@ export const TopicDistributionCard: React.FC<TopicDistributionCardProps> = React
                 <button
                   type="button"
                   aria-pressed={topicChartMode === 'bar'}
-                  className={`chart-toggle-btn ${topicChartMode === 'bar' ? 'active' : ''}`}
+                  className={`segmented-btn ${topicChartMode === 'bar' ? 'active' : ''}`}
                   onClick={() => onChangeChartMode('bar')}
                 >
                   <BarChart3 size={13} />
@@ -139,102 +140,93 @@ export const TopicDistributionCard: React.FC<TopicDistributionCardProps> = React
         </div>
 
         {hasTopicData ? (
-          <>
-            <div
-              className="chart-container"
-              style={useBarForTopics ? { height: barChartHeight } : undefined}
-              role="img"
-              aria-label={`Aihealueiden jakauma (${topicMetricLabel}): ${chartSummary}`}
-            >
-              <ResponsiveContainer width="100%" height="100%">
-                {useBarForTopics ? (
-                  <BarChart
-                    data={topicDist}
-                    layout="vertical"
-                    margin={{ top: 4, right: 20, left: 6, bottom: 4 }}
-                  >
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      stroke={CHART_COLORS.gridStroke}
-                      horizontal={false}
-                    />
-                    <XAxis
-                      type="number"
-                      allowDecimals={false}
-                      tick={CHART_AXIS_TICK}
-                      tickFormatter={(v) => (topicMetric === 'minutes' ? `${v} min` : `${v}`)}
-                    />
-                    <YAxis
-                      type="category"
-                      dataKey="name"
-                      width={isCompact ? 92 : 116}
-                      tick={CHART_CATEGORY_TICK}
-                      tickFormatter={(value: string) =>
-                        truncateTopicLabel(value, isCompact ? 13 : 16)
-                      }
-                    />
-                    <Tooltip
-                      contentStyle={CHART_TOOLTIP_CONTENT_STYLE}
-                      itemStyle={CHART_TOOLTIP_ITEM_STYLE}
-                      labelStyle={CHART_TOOLTIP_LABEL_STYLE}
-                      formatter={(value) => [
-                        topicMetric === 'minutes'
-                          ? `${Number(value).toLocaleString('fi-FI')} min`
-                          : `${value} treeniä`,
-                        topicMetricLabel,
-                      ]}
-                    />
-                    <Bar dataKey={topicMetricKey} radius={[0, 6, 6, 0]}>
-                      {topicDist.map((entry) => (
-                        <Cell key={entry.topicId} fill={entry.color} />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                ) : (
-                  <RadarChart
-                    data={topicDist}
-                    outerRadius="54%"
-                    margin={{ top: 10, right: 30, bottom: 10, left: 30 }}
-                  >
-                    <PolarGrid stroke={CHART_COLORS.polarGridStroke} />
-                    <PolarAngleAxis
-                      dataKey="name"
-                      tick={{ fill: CHART_COLORS.labelText, fontSize: 12 }}
-                      tickFormatter={(value: string) => truncateTopicLabel(value, 14)}
-                    />
-                    <Radar
-                      name={topicMetricLabel}
-                      dataKey={topicMetricKey}
-                      stroke={CHART_COLORS.accent}
-                      fill={CHART_COLORS.accent}
-                      fillOpacity={0.35}
-                      strokeWidth={2}
-                    />
-                    <Tooltip
-                      contentStyle={CHART_TOOLTIP_CONTENT_STYLE}
-                      itemStyle={CHART_TOOLTIP_ITEM_STYLE}
-                      labelStyle={CHART_TOOLTIP_LABEL_STYLE}
-                      formatter={(value) => [
-                        topicMetric === 'minutes'
-                          ? `${Number(value).toLocaleString('fi-FI')} min`
-                          : `${value} treeniä`,
-                        topicMetricLabel,
-                      ]}
-                    />
-                  </RadarChart>
-                )}
-              </ResponsiveContainer>
-            </div>
-            <p className="chart-caption">
-              {!useBarForTopics
-                ? topicMetric === 'minutes'
-                  ? 'Säde kuvaa harjoitusaikaa minuutteina (jaettu tasan treenin aihealueiden kesken).'
-                  : 'Säde kuvaa treenikertojen määrää — osoita aihealuetta nähdäksesi tarkan määrän.'
-                : topicMetric === 'minutes'
-                  ? 'Palkin pituus kuvaa harjoitusaikaa minuutteina (jaettu tasan treenin aihealueiden kesken).'
-                  : 'Palkin pituus kuvaa treenikertojen määrää valitulla aikavälillä.'}
-            </p>
-          </>
+          <div
+            className="chart-container"
+            style={useBarForTopics ? { height: barChartHeight } : undefined}
+            role="img"
+            aria-label={`Aihealueiden jakauma (${topicMetricLabel}): ${chartSummary}`}
+          >
+            <ResponsiveContainer width="100%" height="100%">
+              {useBarForTopics ? (
+                <BarChart
+                  data={topicDist}
+                  layout="vertical"
+                  margin={{ top: 4, right: 20, left: 4, bottom: 4 }}
+                >
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke={CHART_COLORS.gridStroke}
+                    horizontal={false}
+                  />
+                  <XAxis
+                    type="number"
+                    allowDecimals={false}
+                    tick={CHART_AXIS_TICK}
+                    tickFormatter={(v) => (topicMetric === 'minutes' ? `${v} min` : `${v}`)}
+                  />
+                  <YAxis
+                    type="category"
+                    dataKey="name"
+                    width={isCompact ? 132 : 146}
+                    tick={{ ...CHART_CATEGORY_TICK, fontSize: isCompact ? 11 : 12 }}
+                    tickFormatter={(value: string) =>
+                      truncateTopicLabel(value, isCompact ? 20 : 22)
+                    }
+                  />
+                  <Tooltip
+                    contentStyle={CHART_TOOLTIP_CONTENT_STYLE}
+                    itemStyle={CHART_TOOLTIP_ITEM_STYLE}
+                    labelStyle={CHART_TOOLTIP_LABEL_STYLE}
+                    formatter={(value) => [
+                      topicMetric === 'minutes'
+                        ? `${Number(value).toLocaleString('fi-FI')} min`
+                        : `${value} treeniä`,
+                      topicMetricLabel,
+                    ]}
+                  />
+                  <Bar dataKey={topicMetricKey} radius={[0, 6, 6, 0]}>
+                    {topicDist.map((entry) => (
+                      <Cell key={entry.topicId} fill={entry.color} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              ) : (
+                <RadarChart
+                  data={topicDist}
+                  cx="50%"
+                  cy="50%"
+                  outerRadius="44%"
+                  margin={{ top: 20, right: 74, bottom: 20, left: 74 }}
+                >
+                  <PolarGrid stroke={CHART_COLORS.polarGridStroke} />
+                  <PolarAngleAxis
+                    dataKey="name"
+                    tick={{ fill: CHART_COLORS.labelText, fontSize: 11 }}
+                    tickFormatter={(value: string) => truncateTopicLabel(value, 20)}
+                  />
+                  <Radar
+                    name={topicMetricLabel}
+                    dataKey={topicMetricKey}
+                    stroke={CHART_COLORS.accent}
+                    fill={CHART_COLORS.accent}
+                    fillOpacity={0.35}
+                    strokeWidth={2}
+                  />
+                  <Tooltip
+                    contentStyle={CHART_TOOLTIP_CONTENT_STYLE}
+                    itemStyle={CHART_TOOLTIP_ITEM_STYLE}
+                    labelStyle={CHART_TOOLTIP_LABEL_STYLE}
+                    formatter={(value) => [
+                      topicMetric === 'minutes'
+                        ? `${Number(value).toLocaleString('fi-FI')} min`
+                        : `${value} treeniä`,
+                      topicMetricLabel,
+                    ]}
+                  />
+                </RadarChart>
+              )}
+            </ResponsiveContainer>
+          </div>
         ) : (
           <div className="empty-state">
             <p className="modal-subtitle-reset">Ei vielä aihealuedataa valitulla aikavälillä.</p>

@@ -27,7 +27,7 @@ export const TimerMiniBar: React.FC<TimerMiniBarProps> = ({ activeTab, onOpenTim
     phase === 'prep'
       ? 'Valmistaudu'
       : phase === 'rest'
-        ? `Lepo • Erä ${currentRound}/${rounds}`
+        ? `Lepo · Erä ${currentRound}/${rounds}`
         : `Erä ${currentRound}/${rounds}`;
 
   return (

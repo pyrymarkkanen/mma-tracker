@@ -1,8 +1,6 @@
 import React from 'react';
 import { ChevronDown, Copy, Edit3, Trash2 } from 'lucide-react';
 import {
-  RPE_LABELS,
-  SESSION_TYPE_COLORS,
   SESSION_TYPE_LABELS,
   Topic,
   TrainingSession,
@@ -42,6 +40,13 @@ export function formatCompactSessionDate(
   });
 }
 
+function getRpeTone(rpe: number): 'low' | 'mid' | 'hard' | 'max' {
+  if (rpe <= 4) return 'low';
+  if (rpe <= 6) return 'mid';
+  if (rpe <= 8) return 'hard';
+  return 'max';
+}
+
 export const SessionCard: React.FC<SessionCardProps> = React.memo(
   ({
     session,
@@ -61,145 +66,149 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(
       .map((id) => techMap.get(id)?.name)
       .filter((name): name is string => Boolean(name));
 
+    const validTopics = session.topicIds
+      .map((tid) => topicMap.get(tid))
+      .filter((topic): topic is Topic => Boolean(topic));
+
     const dateLabel = formatCompactSessionDate(session.date, todayStr, yesterdayStr, currentYear);
-    const rpeMeta = RPE_LABELS[session.rpe] ?? RPE_LABELS[7];
     const sessionLoad = getSessionLoad(session);
+    const rpeTone = getRpeTone(session.rpe);
 
     return (
-      <article
-        className={`session-item ${isExpanded ? 'expanded' : ''}`}
-        onClick={(e) => {
-          if ((e.target as HTMLElement).closest('button, a')) return;
-          onToggleExpand(session.id);
-        }}
-      >
-        <div className="session-item-header">
-          <button
-            ref={toggleBtnRef}
-            type="button"
-            className="session-item-toggle"
-            aria-expanded={isExpanded}
-            aria-label={`${dateLabel}, ${session.durationMinutes} min, RPE ${session.rpe} — ${
-              isExpanded ? 'piilota tiedot' : 'näytä tiedot'
-            }`}
-            onClick={() => onToggleExpand(session.id)}
-          >
-            <ChevronDown
-              size={16}
-              className={`session-chevron ${isExpanded ? 'open' : ''}`}
-            />
-            <span className="session-date">{dateLabel}</span>
-            <span className="session-duration tabular-nums">{session.durationMinutes} min</span>
-            <span
-              className="session-rpe-pill tabular-nums"
-              style={{
-                backgroundColor: rpeMeta.color,
-                color: rpeMeta.textColor,
-              }}
-            >
-              RPE {session.rpe}
-            </span>
-          </button>
-
-          <div className="session-item-actions">
+      <div className="timeline-entry">
+        <span className={`timeline-dot timeline-dot-rpe-${rpeTone}`} aria-hidden="true" />
+        <article
+          className={`session-item ${isExpanded ? 'expanded' : ''}`}
+          onClick={(e) => {
+            if ((e.target as HTMLElement).closest('button, a')) return;
+            onToggleExpand(session.id);
+          }}
+        >
+          <div className="session-item-header">
             <button
+              ref={toggleBtnRef}
               type="button"
-              className="btn btn-ghost btn-sm"
-              aria-label={`Kopioi treeni ${dateLabel} tänään`}
-              title="Kirjaa samanlainen treeni tänään"
-              onClick={() => onRepeat(session)}
+              className="session-item-toggle"
+              aria-expanded={isExpanded}
+              aria-label={`${dateLabel}, ${session.durationMinutes} min, RPE ${session.rpe} — ${
+                isExpanded ? 'piilota tiedot' : 'näytä tiedot'
+              }`}
+              onClick={() => onToggleExpand(session.id)}
             >
-              <Copy size={14} />
-              <span className="desktop-only">Kopioi</span>
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              aria-label={`Muokkaa treeniä ${dateLabel}`}
-              onClick={() => onEdit(session)}
-            >
-              <Edit3 size={15} />
-              <span className="desktop-only">Muokkaa</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="inline-row inline-row-tight">
-          {session.sessionTypes.map((st) => (
-            <span
-              key={st}
-              className="badge badge-tinted"
-              style={{ '--pill-color': SESSION_TYPE_COLORS[st] } as React.CSSProperties}
-            >
-              {SESSION_TYPE_LABELS[st]}
-            </span>
-          ))}
-          {session.topicIds.map((tid) => {
-            const topic = topicMap.get(tid);
-            if (!topic) return null;
-            return (
-              <span
-                key={tid}
-                className="badge badge-tinted"
-                style={{ '--pill-color': topic.color } as React.CSSProperties}
-              >
-                {topic.name}
+              <ChevronDown
+                size={16}
+                className={`session-chevron ${isExpanded ? 'open' : ''}`}
+              />
+              <span className="session-date tabular-nums">{dateLabel}</span>
+              <span className="session-meta-sep" aria-hidden="true">
+                &middot;
               </span>
-            );
-          })}
-        </div>
+              <span className="session-duration tabular-nums">{session.durationMinutes} min</span>
+              <span className="session-meta-sep" aria-hidden="true">
+                &middot;
+              </span>
+              <span className={`session-rpe-text session-rpe-${rpeTone} tabular-nums`}>
+                RPE {session.rpe}
+              </span>
+            </button>
 
-        {!isExpanded && session.notes && (
-          <p className="session-notes-preview">{session.notes}</p>
-        )}
-
-        {isExpanded && (
-          <div className="session-item-details">
-            <div className="session-details-metrics tabular-nums">
-              <span className="badge">RPE {session.rpe}/10</span>
-              <span className="badge">Kuorma {sessionLoad.toLocaleString('fi-FI')}</span>
-              {session.sparringRounds && (
-                <span
-                  className="badge badge-tinted"
-                  style={{ '--pill-color': SESSION_TYPE_COLORS.sparring } as React.CSSProperties}
-                >
-                  {session.sparringRounds}
-                  {session.roundDurationMinutes
-                    ? ` × ${session.roundDurationMinutes} min sparria`
-                    : ' sparrierää'}
-                </span>
-              )}
-            </div>
-
-            {validTechNames.length > 0 && (
-              <div className="session-tech-list">
-                <strong className="session-tech-label">Tekniikat:</strong>{' '}
-                {validTechNames.join(', ')}
-              </div>
-            )}
-
-            {session.notes && <p className="session-notes">{session.notes}</p>}
-
-            {session.nextFocus && (
-              <div className="session-next-focus">
-                <strong>Seuraava fokus:</strong> {session.nextFocus}
-              </div>
-            )}
-
-            <div className="session-details-footer">
+            <div className="session-item-actions">
               <button
                 type="button"
-                className="btn btn-ghost-danger btn-sm"
-                aria-label="Poista treeni"
-                onClick={() => onDelete(session.id)}
+                className="btn btn-ghost btn-sm session-action-btn"
+                aria-label={`Kopioi treeni ${dateLabel} tänään`}
+                title="Kirjaa samanlainen treeni tänään"
+                onClick={() => onRepeat(session)}
               >
-                <Trash2 size={14} />
-                Poista
+                <Copy size={14} />
+                <span className="desktop-only">Kopioi</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm session-action-btn"
+                aria-label={`Muokkaa treeniä ${dateLabel}`}
+                onClick={() => onEdit(session)}
+              >
+                <Edit3 size={15} />
+                <span className="desktop-only">Muokkaa</span>
               </button>
             </div>
           </div>
-        )}
-      </article>
+
+          {(session.sessionTypes.length > 0 || validTopics.length > 0) && (
+            <div className="session-meta-row">
+              {session.sessionTypes.map((st, idx) => (
+                <React.Fragment key={st}>
+                  {idx > 0 && (
+                    <span className="session-meta-sep" aria-hidden="true">
+                      &middot;
+                    </span>
+                  )}
+                  <span className="session-type-text">{SESSION_TYPE_LABELS[st]}</span>
+                </React.Fragment>
+              ))}
+              {session.sessionTypes.length > 0 && validTopics.length > 0 && (
+                <span className="session-badge-divider" aria-hidden="true" />
+              )}
+              {validTopics.map((topic) => (
+                <span key={topic.id} className="session-topic-item">
+                  <span className="color-dot" style={{ backgroundColor: topic.color }} />
+                  <span>{topic.name}</span>
+                </span>
+              ))}
+            </div>
+          )}
+
+          {!isExpanded && session.notes && (
+            <p className="session-notes-preview">{session.notes}</p>
+          )}
+
+          {isExpanded && (
+            <div className="session-item-details">
+              <div className="session-details-metrics tabular-nums">
+                <span className="session-details-stat">
+                  RPE {session.rpe}/10 &middot; Kuorma {sessionLoad.toLocaleString('fi-FI')}
+                </span>
+                {session.sparringRounds && (
+                  <span className="session-sparring-meta">
+                    &middot; {session.sparringRounds}
+                    {session.roundDurationMinutes
+                      ? ` × ${session.roundDurationMinutes} min sparria`
+                      : ' sparrierää'}
+                  </span>
+                )}
+              </div>
+
+              {validTechNames.length > 0 && (
+                <div className="session-tech-list">
+                  <strong className="session-tech-label">Tekniikat:</strong>{' '}
+                  {validTechNames.join(', ')}
+                </div>
+              )}
+
+              {session.notes && <p className="session-notes">{session.notes}</p>}
+
+              {session.nextFocus && (
+                <div className="session-next-focus">
+                  <strong>Seuraava fokus:</strong> {session.nextFocus}
+                </div>
+              )}
+
+              <div className="session-details-footer">
+                <button
+                  type="button"
+                  className="btn btn-ghost-danger btn-sm"
+                  aria-label="Poista treeni"
+                  onClick={() => onDelete(session.id)}
+                >
+                  <Trash2 size={14} />
+                  Poista
+                </button>
+              </div>
+            </div>
+          )}
+        </article>
+      </div>
     );
   }
 );

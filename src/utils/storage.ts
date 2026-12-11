@@ -11,7 +11,7 @@ import {
 } from '../types/training';
 import { sanitizePreferences } from './preferences';
 
-export const STORAGE_KEY = 'matlog_data_v1';
+export const STORAGE_KEY = 'reflexion_data_v1';
 
 const VALID_SESSION_TYPES = new Set<SessionType>([
   'technique',

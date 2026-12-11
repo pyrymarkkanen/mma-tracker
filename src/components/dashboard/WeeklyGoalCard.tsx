@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, SlidersHorizontal, Target, X } from 'lucide-react';
+import { Check, SlidersHorizontal, X } from 'lucide-react';
 import { UserPreferences, WeeklyGoalMode } from '../../types/training';
 import { formatDurationHours, WeekProgress } from '../../utils/analytics';
 
@@ -69,10 +69,7 @@ export const WeeklyGoalCard: React.FC<WeeklyGoalCardProps> = React.memo(
       <div className="card">
         <div className="card-header card-header-compact">
           <div>
-            <h2 className="card-title">
-              <Target size={17} color="var(--accent)" />
-              Viikkotavoite
-            </h2>
+            <h2 className="card-title">Viikkotavoite</h2>
             <p className="card-subtitle tabular-nums">
               {weekProgress.sessions === 1 ? '1 treeni' : `${weekProgress.sessions} treeniä`} &bull;{' '}
               {formatDurationHours(weekProgress.minutes)}
@@ -114,7 +111,7 @@ export const WeeklyGoalCard: React.FC<WeeklyGoalCardProps> = React.memo(
                 {rawGoalPercent >= 100 ? `Tavoite täynnä (${rawGoalPercent} %)` : `${rawGoalPercent} %`}
               </span>
             </div>
-            <div className="breakdown-track breakdown-track-lg">
+            <div className="breakdown-track">
               <div
                 className="breakdown-fill"
                 style={{

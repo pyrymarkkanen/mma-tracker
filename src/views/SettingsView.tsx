@@ -1,7 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
-  Cloud,
   CloudOff,
   Download,
   FileSpreadsheet,
@@ -9,7 +7,6 @@ import {
   LogOut,
   RefreshCw,
   RotateCcw,
-  SlidersHorizontal,
   Sparkles,
   Upload,
 } from 'lucide-react';
@@ -158,7 +155,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
   };
 
   return (
-    <div className="stack-md">
+    <div className="page-narrow stack-md">
       <div className="page-header page-header-tight">
         <div>
           <h1 className="page-title">Asetukset</h1>
@@ -170,10 +167,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
       <div className="card">
         <div className="card-header">
           <div>
-            <h2 className="card-title">
-              <Cloud size={18} color="var(--info)" />
-              Pilvisynkronointi
-            </h2>
+            <h2 className="card-title">Pilvisynkronointi</h2>
             <p className="card-subtitle">
               {user
                 ? `Kirjautunut: ${user.email}`
@@ -284,10 +278,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
       <div className="card">
         <div className="card-header">
           <div>
-            <h2 className="card-title">
-              <SlidersHorizontal size={18} color="var(--accent)" />
-              Harjoitusasetukset &amp; tiedot
-            </h2>
+            <h2 className="card-title">Harjoitusasetukset &amp; tiedot</h2>
             <p className="card-subtitle">Viikkotavoite ja uuden kirjauksen oletusarvot</p>
           </div>
         </div>
@@ -432,10 +423,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
       <div className="card danger-zone-card">
         <div className="card-header">
           <div>
-            <h2 className="card-title danger-zone-title">
-              <AlertTriangle size={17} color="var(--accent)" />
-              Vaaravyöhyke
-            </h2>
+            <h2 className="card-title danger-zone-title">Vaaravyöhyke</h2>
             <p className="card-subtitle">
               Nämä toiminnot korvaavat tai poistavat nykyiset treenisi, omat tekniikkasi ja
               aihealueesi.

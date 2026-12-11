@@ -25,7 +25,7 @@ export const StickySaveBar: React.FC<StickySaveBarProps> = ({
       </span>
       <span className="sticky-summary-meta">
         {topicCount} {topicCount === 1 ? 'aihe' : 'aihetta'} &bull; {techniqueCount}{' '}
-        {techniqueCount === 1 ? 'tekniikka' : 'tekniikkaa'} &bull; kesto &times; RPE
+        {techniqueCount === 1 ? 'tekniikka' : 'tekniikkaa'}
       </span>
     </div>
 

@@ -102,7 +102,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
     >
       <div className="modal-header">
         <div className="modal-title-row">
-          <div className="brand-badge modal-brand-badge">
+          <div className="modal-icon-badge modal-icon-badge-info">
             <Cloud size={16} />
           </div>
           <div>
@@ -228,8 +228,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
 
         {mode !== 'reset' && (
           <p className="card-subtitle modal-subtitle-reset">
-            Tämän laitteen paikalliset treenit yhdistetään tilillesi kirjautuessa. Jos vaihdat
-            toiseen tiliin, paikallinen näkymä päivittyy kyseisen tilin tietoihin.
+            Laitteen paikalliset treenit yhdistetään tilillesi kirjautuessa.
           </p>
         )}
 

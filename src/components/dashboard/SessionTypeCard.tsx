@@ -1,5 +1,4 @@
 import React from 'react';
-import { Layers } from 'lucide-react';
 import { SESSION_TYPE_COLORS, SESSION_TYPE_LABELS } from '../../types/training';
 import { SessionTypeBreakdownItem } from '../../utils/analytics';
 
@@ -14,10 +13,7 @@ export const SessionTypeCard: React.FC<SessionTypeCardProps> = React.memo(({ typ
     <div className="card">
       <div className="card-header">
         <div>
-          <h2 className="card-title">
-            <Layers size={18} color="var(--accent)" />
-            Treenityypit
-          </h2>
+          <h2 className="card-title">Treenityypit</h2>
           <p className="card-subtitle">Harjoitusten jakauma tyypeittäin</p>
         </div>
       </div>

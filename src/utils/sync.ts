@@ -12,7 +12,7 @@ import {
 import { sanitizePreferences } from './preferences';
 import { sanitizeSafeUrl } from './storage';
 
-export const SYNC_META_KEY = 'matlog_sync_meta_v1';
+export const SYNC_META_KEY = 'reflexion_sync_meta_v1';
 export const SEED_EPOCH = '1970-01-01T00:00:00.000Z';
 
 export type SyncStatus = 'local' | 'syncing' | 'synced' | 'offline' | 'error';
