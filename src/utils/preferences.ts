@@ -2,6 +2,7 @@ import {
   ProficiencyLevel,
   SessionType,
   TimerPreset,
+  TimerSoundStyle,
   TrainingTemplate,
   UserPreferences,
 } from '../types/training';
@@ -36,6 +37,7 @@ export const BUILTIN_TIMER_PRESETS: TimerPreset[] = [
     prepSeconds: 5,
     sessionTypes: ['sparring'],
     suggestedTopicId: 'topic-boxing',
+    soundStyle: 'airhorn',
   },
   {
     id: 'boxing',
@@ -46,6 +48,7 @@ export const BUILTIN_TIMER_PRESETS: TimerPreset[] = [
     prepSeconds: 5,
     sessionTypes: ['sparring'],
     suggestedTopicId: 'topic-boxing',
+    soundStyle: 'airhorn',
   },
   {
     id: 'bjj',
@@ -56,6 +59,7 @@ export const BUILTIN_TIMER_PRESETS: TimerPreset[] = [
     prepSeconds: 5,
     sessionTypes: ['sparring'],
     suggestedTopicId: 'topic-ground',
+    soundStyle: 'airhorn',
   },
   {
     id: 'alactic',
@@ -66,6 +70,7 @@ export const BUILTIN_TIMER_PRESETS: TimerPreset[] = [
     prepSeconds: 5,
     sessionTypes: ['conditioning'],
     suggestedTopicId: 'topic-conditioning',
+    soundStyle: 'digital',
   },
   {
     id: 'lactic',
@@ -76,6 +81,7 @@ export const BUILTIN_TIMER_PRESETS: TimerPreset[] = [
     prepSeconds: 5,
     sessionTypes: ['conditioning'],
     suggestedTopicId: 'topic-conditioning',
+    soundStyle: 'digital',
   },
 ];
 
@@ -222,6 +228,15 @@ function sanitizeCustomTimerPresets(raw: unknown): TimerPreset[] {
       typeof p.suggestedTopicId === 'string' && p.suggestedTopicId.trim()
         ? p.suggestedTopicId.trim()
         : undefined;
+    const rawStyle = p.soundStyle ?? p.roundEndSound;
+    const soundStyle: TimerSoundStyle | undefined =
+      rawStyle === 'airhorn'
+        ? 'airhorn'
+        : rawStyle === 'bell'
+          ? 'bell'
+          : rawStyle === 'digital' || rawStyle === 'chime'
+            ? 'digital'
+            : undefined;
 
     result.push({
       id: p.id.trim(),
@@ -232,6 +247,7 @@ function sanitizeCustomTimerPresets(raw: unknown): TimerPreset[] {
       prepSeconds,
       sessionTypes: sanitizeSessionTypes(p.sessionTypes, ['sparring']),
       ...(suggestedTopicId ? { suggestedTopicId } : {}),
+      ...(soundStyle ? { soundStyle } : {}),
       isCustom: true,
     });
   }

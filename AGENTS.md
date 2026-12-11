@@ -8,7 +8,7 @@ Suomenkielinen, offline-first PWA-sovellus MMA- ja urheilutreenien seurantaan (R
 | :--- | :--- |
 | [map/AGENTS.md](map/AGENTS.md) | System map -katalogi: substantiivit, prosessit, nimitörmäykset |
 | [map/effects/CONTEXT.md](map/effects/CONTEXT.md) | Muutosvaikutushakemisto: mitä kortteja avata ennen muutosta |
-| `src/` | React-sovellus (`types/`, `data/`, `lib/`, `context/`, `utils/`, `components/`, `views/`) |
+| `src/` | React-sovellus (`types/`, `data/`, `lib/`, `context/`, `utils/`, `components/`, `views/`, `assets/`) |
 | `supabase/migrations/` | Postgres-skeema ja RLS-käytännöt pilvisynkronoinnille |
 | `.github/workflows/deploy.yml` | Testaus- ja GitHub Pages -julkaisuputki (`/mma-tracker/`) |
 
@@ -21,6 +21,7 @@ Suomenkielinen, offline-first PWA-sovellus MMA- ja urheilutreenien seurantaan (R
 | Lisää kenttä tietomalliin / synkronointiin | [map/effects/CONTEXT.md](map/effects/CONTEXT.md) → `domain/` + `sync/` |
 | Korjaa laskentaa, heatmapia tai päivämääriä | [compute-analytics](map/processes/compute-analytics.md) |
 | Ymmärrä kirjautuminen tai offline-synkronointi | [sync-cloud](map/processes/sync-cloud.md) |
+| Muokkaa eräajastinta, esiasetuksia tai ääniefektejä | [views](map/objects/ui/views.md) + `src/context/TimerContext.tsx` + `src/utils/timerAudio.ts` |
 
 ## Komennot ja tarkistukset
 
@@ -35,4 +36,4 @@ Suomenkielinen, offline-first PWA-sovellus MMA- ja urheilutreenien seurantaan (R
 2. Kaikki datamutaatiot `TrainingContext`:n `commitLocalUpdate`-polun kautta, jotta `SyncMeta` pysyy synkassa.
 3. Sovelluksen on toimittava myös ilman Supabase-ympäristömuuttujia (`supabase === null`).
 4. Käyttöliittymän kieli on suomi (`fi`) ja tyylit keskitetysti `src/index.css`-tiedostossa.
-5. Päivitä `map/`-kortit ja aja `python -I map/_tools/index.py` sekä `python -I map/_tools/links.py .`, kun arkkitehtuuri muuttuu.
+5. Päivitä `map/`-kortit ja aja `python -I map/_tools/index.py objects/domain objects/sync objects/ui processes` sekä `python -I map/_tools/links.py .`, kun arkkitehtuuri muuttuu.

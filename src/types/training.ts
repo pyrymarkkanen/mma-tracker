@@ -52,6 +52,8 @@ export interface TrainingTemplate {
   roundDurationMinutes?: number;
 }
 
+export type TimerSoundStyle = 'digital' | 'bell' | 'airhorn';
+
 export interface TimerPreset {
   id: string;
   label: string;
@@ -61,6 +63,7 @@ export interface TimerPreset {
   prepSeconds?: number;
   sessionTypes: SessionType[];
   suggestedTopicId?: string;
+  soundStyle?: TimerSoundStyle;
   isCustom?: boolean;
 }
 

@@ -1,11 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { SessionType, TimerPreset } from '../types/training';
+import { SessionType, TimerPreset, TimerSoundStyle } from '../types/training';
 import { BUILTIN_TIMER_PRESETS } from '../utils/preferences';
 import {
-  playBellSound,
   playCountdownTick,
+  playRoundEndSound,
+  playRoundStartSound,
   playWarningClap,
-  stopWarningClap,
+  stopAllTimerAudio,
   unlockAudio,
 } from '../utils/timerAudio';
 import type { QuickLogPreselect } from '../views/DashboardView';
@@ -28,6 +29,7 @@ interface TimerContextValue {
   restSeconds: number;
   prepSeconds: number;
   soundEnabled: boolean;
+  soundStyle: TimerSoundStyle;
   phase: TimerPhase;
   currentRound: number;
   remainingSeconds: number;
@@ -48,6 +50,7 @@ interface TimerContextValue {
   setWorkSeconds: (val: number) => void;
   setRestSeconds: (val: number) => void;
   setPrepSeconds: (val: number) => void;
+  setSoundStyle: (style: TimerSoundStyle) => void;
   toggleSound: () => void;
   buildQuickLogPreselect: () => QuickLogPreselect;
 }
@@ -63,6 +66,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [restSeconds, setRestSecondsState] = useState(60);
   const [prepSeconds, setPrepSecondsState] = useState(5);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [soundStyle, setSoundStyleState] = useState<TimerSoundStyle>('airhorn');
 
   const [phase, setPhase] = useState<TimerPhase>('idle');
   const [currentRound, setCurrentRound] = useState(1);
@@ -74,6 +78,11 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
   const soundEnabledRef = useRef(soundEnabled);
   soundEnabledRef.current = soundEnabled;
+  const soundStyleRef = useRef<TimerSoundStyle>(soundStyle);
+  soundStyleRef.current = soundStyle;
+  const soundStyleOverrideRef = useRef(false);
+  const activePresetIdRef = useRef(activePresetId);
+  activePresetIdRef.current = activePresetId;
 
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
@@ -135,13 +144,13 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => {
       document.removeEventListener('visibilitychange', handleVisibility);
       releaseWakeLock();
-      stopWarningClap();
+      stopAllTimerAudio();
     };
   }, [running, acquireWakeLock, releaseWakeLock]);
 
   const advancePhase = useCallback(
     (playAudio: boolean = false, countAsCompleted: boolean = true) => {
-      stopWarningClap();
+      stopAllTimerAudio();
       const curPhase = phaseRef.current;
       const curRound = roundRef.current;
       lastCueSecondRef.current = null;
@@ -156,7 +165,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         phaseRef.current = 'work';
         setPhase('work');
         scheduleNext(workSeconds);
-        if (playAudio && soundEnabledRef.current) playBellSound();
+        if (playAudio && soundEnabledRef.current) playRoundStartSound(soundStyleRef.current);
         return;
       }
 
@@ -171,21 +180,21 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           setPhase('finished');
           setRemainingSeconds(0);
           setRunning(false);
-          if (playAudio && soundEnabledRef.current) playBellSound();
+          if (playAudio && soundEnabledRef.current) playRoundEndSound(soundStyleRef.current);
           return;
         }
         if (restSeconds > 0) {
           phaseRef.current = 'rest';
           setPhase('rest');
           scheduleNext(restSeconds);
-          if (playAudio && soundEnabledRef.current) playBellSound();
+          if (playAudio && soundEnabledRef.current) playRoundEndSound(soundStyleRef.current);
         } else {
           roundRef.current = curRound + 1;
           phaseRef.current = 'work';
           setCurrentRound(curRound + 1);
           setPhase('work');
           scheduleNext(workSeconds);
-          if (playAudio && soundEnabledRef.current) playBellSound();
+          if (playAudio && soundEnabledRef.current) playRoundEndSound(soundStyleRef.current);
         }
         return;
       }
@@ -196,7 +205,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setCurrentRound(curRound + 1);
         setPhase('work');
         scheduleNext(workSeconds);
-        if (playAudio && soundEnabledRef.current) playBellSound();
+        if (playAudio && soundEnabledRef.current) playRoundStartSound(soundStyleRef.current);
       }
     },
     [rounds, workSeconds, restSeconds]
@@ -231,7 +240,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             playWarningClap();
           }
         }
-        if (soundEnabledRef.current && secsLeft > 0 && secsLeft <= 3) {
+        if (soundEnabledRef.current && phaseRef.current !== 'work' && secsLeft > 0 && secsLeft <= 3) {
           playCountdownTick();
         }
       }
@@ -275,14 +284,14 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setPhase('work');
         setRemainingSeconds(workSeconds);
         phaseEndTimeRef.current = Date.now() + workSeconds * 1000;
-        if (soundEnabledRef.current) playBellSound();
+        if (soundEnabledRef.current) playRoundStartSound(soundStyleRef.current);
       }
       setRunning(true);
       return;
     }
 
     if (runningRef.current) {
-      stopWarningClap();
+      stopAllTimerAudio();
       if (phaseEndTimeRef.current !== null) {
         const secsLeft = Math.max(1, Math.ceil((phaseEndTimeRef.current - Date.now()) / 1000));
         setRemainingSeconds(secsLeft);
@@ -299,7 +308,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [prepSeconds, workSeconds, remainingSeconds]);
 
   const reset = useCallback(() => {
-    stopWarningClap();
+    stopAllTimerAudio();
     phaseEndTimeRef.current = null;
     lastCueSecondRef.current = null;
     warningClapPlayedRef.current = false;
@@ -314,7 +323,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [workSeconds]);
 
   const applyPreset = useCallback((preset: TimerPreset) => {
-    stopWarningClap();
+    stopAllTimerAudio();
     phaseEndTimeRef.current = null;
     lastCueSecondRef.current = null;
     warningClapPlayedRef.current = false;
@@ -325,6 +334,11 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setPhase('idle');
     setCurrentRound(1);
     setCompletedRounds(0);
+    const nextStyle: TimerSoundStyle = preset.soundStyle ?? 'digital';
+    soundStyleOverrideRef.current = false;
+    soundStyleRef.current = nextStyle;
+    setSoundStyleState(nextStyle);
+    activePresetIdRef.current = preset.id;
     setActivePresetId(preset.id);
     setRoundsState(preset.rounds);
     setWorkSecondsState(preset.workSeconds);
@@ -335,26 +349,52 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setRemainingSeconds(preset.workSeconds);
   }, []);
 
-  const setRounds = useCallback((val: number) => {
-    const clamped = Math.max(1, Math.min(30, Math.round(val)));
-    setRoundsState(clamped);
-    setActivePresetId('custom');
+  const setSoundStyle = useCallback((style: TimerSoundStyle) => {
+    soundStyleOverrideRef.current = true;
+    soundStyleRef.current = style;
+    setSoundStyleState(style);
   }, []);
 
-  const setWorkSeconds = useCallback((val: number) => {
-    const clamped = Math.max(5, Math.min(900, Math.round(val)));
-    setWorkSecondsState(clamped);
-    setActivePresetId('custom');
-    if (phaseRef.current === 'idle') {
-      setRemainingSeconds(clamped);
+  const markCustomPreset = useCallback(() => {
+    if (activePresetIdRef.current !== 'custom') {
+      activePresetIdRef.current = 'custom';
+      setActivePresetId('custom');
+      if (!soundStyleOverrideRef.current) {
+        soundStyleRef.current = 'digital';
+        setSoundStyleState('digital');
+      }
     }
   }, []);
 
-  const setRestSeconds = useCallback((val: number) => {
-    const clamped = Math.max(0, Math.min(300, Math.round(val)));
-    setRestSecondsState(clamped);
-    setActivePresetId('custom');
-  }, []);
+  const setRounds = useCallback(
+    (val: number) => {
+      const clamped = Math.max(1, Math.min(30, Math.round(val)));
+      setRoundsState(clamped);
+      markCustomPreset();
+    },
+    [markCustomPreset]
+  );
+
+  const setWorkSeconds = useCallback(
+    (val: number) => {
+      const clamped = Math.max(5, Math.min(900, Math.round(val)));
+      setWorkSecondsState(clamped);
+      markCustomPreset();
+      if (phaseRef.current === 'idle') {
+        setRemainingSeconds(clamped);
+      }
+    },
+    [markCustomPreset]
+  );
+
+  const setRestSeconds = useCallback(
+    (val: number) => {
+      const clamped = Math.max(0, Math.min(300, Math.round(val)));
+      setRestSecondsState(clamped);
+      markCustomPreset();
+    },
+    [markCustomPreset]
+  );
 
   const setPrepSeconds = useCallback((val: number) => {
     const clamped = Math.max(0, Math.min(30, Math.round(val)));
@@ -363,7 +403,9 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const toggleSound = useCallback(() => {
     setSoundEnabled((prev) => {
-      if (prev) stopWarningClap();
+      if (prev) {
+        stopAllTimerAudio();
+      }
       return !prev;
     });
   }, []);
@@ -508,6 +550,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         restSeconds,
         prepSeconds,
         soundEnabled,
+        soundStyle,
         phase,
         currentRound,
         remainingSeconds,
@@ -528,6 +571,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setWorkSeconds,
         setRestSeconds,
         setPrepSeconds,
+        setSoundStyle,
         toggleSound,
         buildQuickLogPreselect,
       }}

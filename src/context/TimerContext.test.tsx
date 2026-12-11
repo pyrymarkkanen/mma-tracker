@@ -8,10 +8,11 @@ import { TrainingProvider, useTraining } from './TrainingContext';
 import * as timerAudio from '../utils/timerAudio';
 
 vi.mock('../utils/timerAudio', () => ({
-  playBellSound: vi.fn(),
   playCountdownTick: vi.fn(),
+  playRoundEndSound: vi.fn(),
+  playRoundStartSound: vi.fn(),
   playWarningClap: vi.fn(),
-  stopWarningClap: vi.fn(),
+  stopAllTimerAudio: vi.fn(),
   unlockAudio: vi.fn(),
 }));
 
@@ -269,7 +270,7 @@ describe('TimerContext 10s warning clapper', () => {
     expect(timerAudio.playWarningClap).toHaveBeenCalledTimes(1);
   });
 
-  it('skips warning clapper and plays countdown tick when jumping straight to <= 3s', () => {
+  it('skips warning clapper and countdown tick when jumping straight to <= 3s during work', () => {
     const harness = setupTimerHarness();
 
     act(() => {
@@ -298,6 +299,346 @@ describe('TimerContext 10s warning clapper', () => {
 
     expect(harness.timer.remainingSeconds).toBe(2);
     expect(timerAudio.playWarningClap).not.toHaveBeenCalled();
-    expect(timerAudio.playCountdownTick).toHaveBeenCalledTimes(1);
+    expect(timerAudio.playCountdownTick).not.toHaveBeenCalled();
+  });
+
+  it('omits 3s countdown ticks during work but plays them during prep and rest', () => {
+    const harness = setupTimerHarness();
+
+    act(() => {
+      harness.timer.setRounds(2);
+      harness.timer.setWorkSeconds(10);
+      harness.timer.setRestSeconds(5);
+      harness.timer.setPrepSeconds(4);
+    });
+
+    act(() => {
+      harness.timer.startOrPause();
+    });
+
+    expect(harness.timer.phase).toBe('prep');
+    expect(timerAudio.playCountdownTick).not.toHaveBeenCalled();
+
+    // Advance through 4s prep (3, 2, 1s left -> 3 countdown ticks)
+    for (let s = 0; s < 4; s += 1) {
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+    }
+    expect(harness.timer.phase).toBe('work');
+    expect(timerAudio.playCountdownTick).toHaveBeenCalledTimes(3);
+
+    // Advance through entire 10s work round -> no additional countdown ticks during work
+    for (let s = 0; s < 10; s += 1) {
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+    }
+    expect(harness.timer.phase).toBe('rest');
+    expect(timerAudio.playCountdownTick).toHaveBeenCalledTimes(3);
+
+    // Advance through 5s rest (3, 2, 1s left -> 3 more countdown ticks)
+    for (let s = 0; s < 5; s += 1) {
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+    }
+    expect(harness.timer.phase).toBe('work');
+    expect(harness.timer.currentRound).toBe(2);
+    expect(timerAudio.playCountdownTick).toHaveBeenCalledTimes(6);
+  });
+
+  it('defaults to digital sound style for custom times and plays start/end cues', () => {
+    const harness = setupTimerHarness();
+    expect(harness.timer.soundStyle).toBe('airhorn'); // initial mma preset
+
+    // Customizing from mma switches soundStyle to 'digital'
+    act(() => {
+      harness.timer.setRounds(2);
+      harness.timer.setWorkSeconds(5);
+      harness.timer.setRestSeconds(5);
+      harness.timer.setPrepSeconds(5);
+    });
+    expect(harness.timer.soundStyle).toBe('digital');
+
+    act(() => {
+      harness.timer.startOrPause();
+    });
+    expect(timerAudio.playRoundStartSound).not.toHaveBeenCalled();
+    expect(timerAudio.playRoundEndSound).not.toHaveBeenCalled();
+
+    // Finish prep -> round 1 work starts ('digital' #1)
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(harness.timer.phase).toBe('work');
+    expect(timerAudio.playRoundStartSound).toHaveBeenCalledTimes(1);
+    expect(timerAudio.playRoundStartSound).toHaveBeenLastCalledWith('digital');
+    expect(timerAudio.playRoundEndSound).not.toHaveBeenCalled();
+
+    // Finish round 1 work -> rest starts ('digital' #1)
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(harness.timer.phase).toBe('rest');
+    expect(timerAudio.playRoundStartSound).toHaveBeenCalledTimes(1);
+    expect(timerAudio.playRoundEndSound).toHaveBeenCalledTimes(1);
+    expect(timerAudio.playRoundEndSound).toHaveBeenLastCalledWith('digital');
+
+    // Finish rest -> round 2 work starts ('digital' #2)
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(harness.timer.phase).toBe('work');
+    expect(harness.timer.currentRound).toBe(2);
+    expect(timerAudio.playRoundStartSound).toHaveBeenCalledTimes(2);
+    expect(timerAudio.playRoundStartSound).toHaveBeenLastCalledWith('digital');
+    expect(timerAudio.playRoundEndSound).toHaveBeenCalledTimes(1);
+
+    // Finish round 2 work -> finished ('digital' #2)
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(harness.timer.phase).toBe('finished');
+    expect(timerAudio.playRoundStartSound).toHaveBeenCalledTimes(2);
+    expect(timerAudio.playRoundEndSound).toHaveBeenCalledTimes(2);
+    expect(timerAudio.playRoundEndSound).toHaveBeenLastCalledWith('digital');
+
+    // Without prep or rest: idle -> work (start), work -> work (end), work -> finished (end)
+    vi.clearAllMocks();
+    act(() => {
+      harness.timer.reset();
+      harness.timer.setRounds(2);
+      harness.timer.setWorkSeconds(5);
+      harness.timer.setRestSeconds(0);
+      harness.timer.setPrepSeconds(0);
+    });
+
+    act(() => {
+      harness.timer.startOrPause();
+    });
+    expect(timerAudio.playRoundStartSound).toHaveBeenCalledTimes(1);
+    expect(timerAudio.playRoundStartSound).toHaveBeenLastCalledWith('digital');
+    expect(timerAudio.playRoundEndSound).not.toHaveBeenCalled();
+
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(harness.timer.phase).toBe('work');
+    expect(harness.timer.currentRound).toBe(2);
+    expect(timerAudio.playRoundEndSound).toHaveBeenCalledTimes(1);
+    expect(timerAudio.playRoundEndSound).toHaveBeenLastCalledWith('digital');
+    expect(timerAudio.playRoundStartSound).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(harness.timer.phase).toBe('finished');
+    expect(timerAudio.playRoundEndSound).toHaveBeenCalledTimes(2);
+    expect(timerAudio.playRoundEndSound).toHaveBeenLastCalledWith('digital');
+    expect(timerAudio.playRoundStartSound).toHaveBeenCalledTimes(1);
+  });
+
+  it('defaults to airhorn for combat presets (mma, boxing, bjj) and digital for conditioning presets', () => {
+    const harness = setupTimerHarness();
+
+    for (const presetId of ['mma', 'boxing', 'bjj'] as const) {
+      const preset = harness.timer.allPresets.find((p) => p.id === presetId);
+      expect(preset).toBeDefined();
+      act(() => {
+        harness.timer.applyPreset(preset!);
+        harness.timer.setPrepSeconds(0);
+      });
+      expect(harness.timer.soundStyle).toBe('airhorn');
+
+      vi.clearAllMocks();
+      act(() => {
+        harness.timer.startOrPause();
+      });
+      expect(timerAudio.playRoundStartSound).toHaveBeenCalledWith('airhorn');
+      act(() => {
+        vi.advanceTimersByTime(preset!.workSeconds * 1000);
+      });
+      expect(timerAudio.playRoundEndSound).toHaveBeenCalledTimes(1);
+      expect(timerAudio.playRoundEndSound).toHaveBeenCalledWith('airhorn');
+    }
+
+    for (const presetId of ['alactic', 'lactic'] as const) {
+      const preset = harness.timer.allPresets.find((p) => p.id === presetId);
+      expect(preset).toBeDefined();
+      act(() => {
+        harness.timer.applyPreset(preset!);
+        harness.timer.setPrepSeconds(0);
+      });
+      expect(harness.timer.soundStyle).toBe('digital');
+
+      vi.clearAllMocks();
+      act(() => {
+        harness.timer.startOrPause();
+      });
+      expect(timerAudio.playRoundStartSound).toHaveBeenCalledWith('digital');
+      act(() => {
+        vi.advanceTimersByTime(preset!.workSeconds * 1000);
+      });
+      expect(timerAudio.playRoundEndSound).toHaveBeenCalledTimes(1);
+      expect(timerAudio.playRoundEndSound).toHaveBeenCalledWith('digital');
+    }
+  });
+
+  it('respects explicit setSoundStyle override (bell/airhorn/digital) across custom edits and presets', () => {
+    const harness = setupTimerHarness();
+
+    // Explicitly select bell, then customize times -> bell stays selected
+    act(() => {
+      harness.timer.setSoundStyle('bell');
+      harness.timer.setRounds(1);
+      harness.timer.setWorkSeconds(5);
+      harness.timer.setPrepSeconds(0);
+    });
+    expect(harness.timer.soundStyle).toBe('bell');
+
+    act(() => {
+      harness.timer.startOrPause();
+    });
+    expect(timerAudio.playRoundStartSound).toHaveBeenCalledWith('bell');
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(timerAudio.playRoundEndSound).toHaveBeenCalledTimes(1);
+    expect(timerAudio.playRoundEndSound).toHaveBeenCalledWith('bell');
+
+    // Explicitly select airhorn, then customize times -> airhorn stays selected
+    vi.clearAllMocks();
+    act(() => {
+      harness.timer.reset();
+      harness.timer.setSoundStyle('airhorn');
+      harness.timer.setRounds(1);
+      harness.timer.setWorkSeconds(5);
+      harness.timer.setPrepSeconds(0);
+    });
+    expect(harness.timer.soundStyle).toBe('airhorn');
+
+    act(() => {
+      harness.timer.startOrPause();
+    });
+    expect(timerAudio.playRoundStartSound).toHaveBeenCalledWith('airhorn');
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(timerAudio.playRoundEndSound).toHaveBeenCalledWith('airhorn');
+
+    // Apply mma preset (resets to airhorn), then explicitly switch to bell or digital
+    vi.clearAllMocks();
+    const mma = harness.timer.allPresets.find((p) => p.id === 'mma')!;
+    act(() => {
+      harness.timer.applyPreset(mma);
+      harness.timer.setSoundStyle('digital');
+      harness.timer.setPrepSeconds(0);
+    });
+    expect(harness.timer.soundStyle).toBe('digital');
+
+    act(() => {
+      harness.timer.startOrPause();
+    });
+    expect(timerAudio.playRoundStartSound).toHaveBeenCalledWith('digital');
+    act(() => {
+      vi.advanceTimersByTime(mma.workSeconds * 1000);
+    });
+    expect(timerAudio.playRoundEndSound).toHaveBeenCalledWith('digital');
+  });
+
+  it('defaults legacy custom presets to digital and preserves explicit bell/airhorn/digital on custom presets', () => {
+    const harness = setupTimerHarness();
+
+    let legacyPreset!: ReturnType<typeof harness.training.saveTimerPreset>;
+    let bellPreset!: ReturnType<typeof harness.training.saveTimerPreset>;
+    let airhornPreset!: ReturnType<typeof harness.training.saveTimerPreset>;
+    act(() => {
+      legacyPreset = harness.training.saveTimerPreset({
+        label: 'Vanha oma pohja',
+        rounds: 3,
+        workSeconds: 60,
+        restSeconds: 30,
+        prepSeconds: 5,
+        sessionTypes: ['conditioning'],
+      });
+      bellPreset = harness.training.saveTimerPreset({
+        label: 'Kello-sparri',
+        rounds: 3,
+        workSeconds: 180,
+        restSeconds: 60,
+        prepSeconds: 5,
+        sessionTypes: ['sparring'],
+        soundStyle: 'bell',
+      });
+      airhornPreset = harness.training.saveTimerPreset({
+        label: 'Torvi-sparri',
+        rounds: 3,
+        workSeconds: 180,
+        restSeconds: 60,
+        prepSeconds: 5,
+        sessionTypes: ['sparring'],
+        soundStyle: 'airhorn',
+      });
+    });
+
+    act(() => {
+      harness.timer.applyPreset(legacyPreset);
+    });
+    expect(harness.timer.soundStyle).toBe('digital');
+
+    act(() => {
+      harness.timer.applyPreset(bellPreset);
+    });
+    expect(harness.timer.soundStyle).toBe('bell');
+
+    act(() => {
+      harness.timer.applyPreset(airhornPreset);
+    });
+    expect(harness.timer.soundStyle).toBe('airhorn');
+  });
+
+  it('stops all timer audio on pause, mute, reset, and preset change', () => {
+    const harness = setupTimerHarness();
+
+    act(() => {
+      harness.timer.setRounds(2);
+      harness.timer.setWorkSeconds(15);
+      harness.timer.setPrepSeconds(0);
+    });
+
+    act(() => {
+      harness.timer.startOrPause();
+    });
+    vi.clearAllMocks();
+
+    // Pause
+    act(() => {
+      harness.timer.startOrPause();
+    });
+    expect(timerAudio.stopAllTimerAudio).toHaveBeenCalled();
+
+    // Mute
+    vi.clearAllMocks();
+    act(() => {
+      harness.timer.toggleSound();
+    });
+    expect(timerAudio.stopAllTimerAudio).toHaveBeenCalledTimes(1);
+
+    // Reset
+    vi.clearAllMocks();
+    act(() => {
+      harness.timer.reset();
+    });
+    expect(timerAudio.stopAllTimerAudio).toHaveBeenCalledTimes(1);
+
+    // Apply preset
+    vi.clearAllMocks();
+    const boxing = harness.timer.allPresets.find((p) => p.id === 'boxing');
+    expect(boxing).toBeDefined();
+    act(() => {
+      harness.timer.applyPreset(boxing!);
+    });
+    expect(timerAudio.stopAllTimerAudio).toHaveBeenCalledTimes(1);
   });
 });

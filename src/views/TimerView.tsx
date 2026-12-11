@@ -3,6 +3,7 @@ import {
   Bell,
   BookmarkPlus,
   Maximize2,
+  Megaphone,
   Minimize2,
   Minus,
   Pause,
@@ -24,7 +25,12 @@ import { formatClock, useTimer } from '../context/TimerContext';
 import { useTraining } from '../context/TrainingContext';
 import { QuickLogPreselect, SessionType, TimerPreset } from '../types/training';
 import { getActiveFocusNote } from '../utils/analytics';
-import { playBellSound, playWarningClap, unlockAudio } from '../utils/timerAudio';
+import {
+  playRoundEndSound,
+  playRoundStartSound,
+  playWarningClap,
+  unlockAudio,
+} from '../utils/timerAudio';
 
 interface TimerViewProps {
   onLogFromTimer: (preselect: QuickLogPreselect) => void;
@@ -55,6 +61,7 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
     restSeconds,
     prepSeconds,
     soundEnabled,
+    soundStyle,
     phase,
     currentRound,
     remainingSeconds,
@@ -75,6 +82,7 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
     setWorkSeconds,
     setRestSeconds,
     setPrepSeconds,
+    setSoundStyle,
     toggleSound,
     buildQuickLogPreselect,
   } = useTimer();
@@ -196,6 +204,7 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
       prepSeconds,
       sessionTypes,
       suggestedTopicId: isConditioning ? 'topic-conditioning' : 'topic-boxing',
+      soundStyle,
     });
     applyPreset(created);
     setPresetLabelDraft('');
@@ -755,6 +764,42 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
         </div>
 
         <div className="timer-audio-row">
+          <span className="muted-note">Äänityyli</span>
+          <div
+            className="segmented-control segmented-control-sm"
+            role="group"
+            aria-label="Äänityyli"
+          >
+            <button
+              type="button"
+              className={`segmented-btn ${soundStyle === 'digital' ? 'active' : ''}`}
+              aria-pressed={soundStyle === 'digital'}
+              onClick={() => setSoundStyle('digital')}
+            >
+              Digitaalinen
+            </button>
+            <button
+              type="button"
+              className={`segmented-btn ${soundStyle === 'bell' ? 'active' : ''}`}
+              aria-pressed={soundStyle === 'bell'}
+              onClick={() => setSoundStyle('bell')}
+            >
+              <Bell size={13} />
+              Kello
+            </button>
+            <button
+              type="button"
+              className={`segmented-btn ${soundStyle === 'airhorn' ? 'active' : ''}`}
+              aria-pressed={soundStyle === 'airhorn'}
+              onClick={() => setSoundStyle('airhorn')}
+            >
+              <Megaphone size={13} />
+              Ilmatorvi
+            </button>
+          </div>
+        </div>
+
+        <div className="timer-audio-row timer-audio-row-tight">
           <span className="muted-note">Äänitesti</span>
           <div className="inline-row">
             <button
@@ -762,12 +807,12 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
               className="btn btn-ghost btn-sm"
               onClick={() => {
                 unlockAudio();
-                playBellSound();
+                playRoundStartSound(soundStyle);
               }}
-              title="Testaa eräkellon ääni ja äänenvoimakkuus"
+              title="Testaa valitun tyylin erän alkuääni"
             >
-              <Bell size={14} />
-              Testaa kello
+              {soundStyle === 'digital' ? <Volume2 size={14} /> : <Bell size={14} />}
+              Alkuääni
             </button>
             <button
               type="button"
@@ -778,7 +823,25 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
               }}
               title="Testaa 10 sekunnin puuklapperi"
             >
-              10 s varoitusääni
+              10 s varoitus
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => {
+                unlockAudio();
+                playRoundEndSound(soundStyle);
+              }}
+              title="Testaa valitun tyylin erän lopetusääni"
+            >
+              {soundStyle === 'airhorn' ? (
+                <Megaphone size={14} />
+              ) : soundStyle === 'bell' ? (
+                <Bell size={14} />
+              ) : (
+                <Volume2 size={14} />
+              )}
+              Lopetusääni
             </button>
           </div>
         </div>

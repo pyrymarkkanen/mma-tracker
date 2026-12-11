@@ -2771,6 +2771,12 @@ body.keyboard-open .sticky-action-bar {
   border-top: 1px solid var(--border-default);
 }
 
+.timer-audio-row-tight {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
 .timer-stepper {
   display: flex;
   align-items: center;

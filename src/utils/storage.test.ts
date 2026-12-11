@@ -112,6 +112,7 @@ describe('storage JSON export/import', () => {
           restSeconds: 60,
           prepSeconds: 5,
           sessionTypes: ['sparring' as const],
+          soundStyle: 'bell' as const,
           isCustom: true,
         },
       ],
@@ -125,6 +126,21 @@ describe('storage JSON export/import', () => {
     expect(imported.preferences?.focusTechniqueIds).toEqual(['tech-jab', 'tech-double-leg']);
     expect(imported.preferences?.customTimerPresets).toHaveLength(1);
     expect(imported.preferences?.customTimerPresets[0].label).toBe('Kevyt sparri');
+    expect(imported.preferences?.customTimerPresets[0].soundStyle).toBe('bell');
+
+    const migrated = sanitizePreferences({
+      customTimerPresets: [
+        {
+          id: 'legacy-1',
+          label: 'Vanha pohja',
+          rounds: 3,
+          workSeconds: 60,
+          restSeconds: 30,
+          roundEndSound: 'chime',
+        },
+      ],
+    });
+    expect(migrated.customTimerPresets[0].soundStyle).toBe('digital');
   });
 
   it('sanitizes defaultDurationMinutes and defaultRpe in preferences', () => {
