@@ -1,18 +1,22 @@
 import type React from 'react';
 
 export const CHART_COLORS = {
-  accent: '#E11D48',
+  accent: '#38BDF8',
+  gold: '#FBBF24',
   success: '#10B981',
   warning: '#F59E0B',
+  danger: '#F43F5E',
+  emeraldBand: 'rgba(16, 185, 129, 0.11)',
+  emeraldBandStroke: 'rgba(16, 185, 129, 0.28)',
   info: '#64748B',
   slate: '#94A3B8',
-  axisText: '#7C8798',
-  labelText: '#F8FAFC',
+  axisText: '#7C899E',
+  labelText: '#F4F7FB',
   gridStroke: 'rgba(255, 255, 255, 0.06)',
   polarGridStroke: 'rgba(255, 255, 255, 0.10)',
-  tooltipBg: '#171A21',
-  tooltipText: '#F8FAFC',
-  tooltipLabel: '#94A3B8',
+  tooltipBg: '#151B26',
+  tooltipText: '#F4F7FB',
+  tooltipLabel: '#9AA7BD',
 } as const;
 
 export const CHART_TOOLTIP_CONTENT_STYLE: React.CSSProperties = {

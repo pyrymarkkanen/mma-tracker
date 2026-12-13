@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, BookmarkPlus, RotateCcw, Target, X } from 'lucide-react';
+import { BookmarkPlus, ChevronDown, RotateCcw, Target, X } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import {
   QuickLogFormState,
@@ -27,6 +27,7 @@ import { DEFAULT_SESSION_DURATION, DEFAULT_SESSION_RPE } from '../utils/preferen
 interface QuickLogViewProps {
   editingSession: TrainingSession | null;
   preselect?: QuickLogPreselect | null;
+  beforeCloseRef?: React.MutableRefObject<(() => boolean) | null>;
   onFinish: () => void;
   onCancel?: () => void;
 }
@@ -110,6 +111,7 @@ function arraysMatch(a: string[], b: string[]): boolean {
 export const QuickLogView: React.FC<QuickLogViewProps> = ({
   editingSession,
   preselect,
+  beforeCloseRef,
   onFinish,
   onCancel,
 }) => {
@@ -192,6 +194,12 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
       initialState.sessionTypes.includes('sparring') ||
       initialState.sparringRoundsInput.trim() !== ''
   );
+  const [techniquesExpanded, setTechniquesExpanded] = useState<boolean>(
+    () => initialState.techniqueIds.length > 0
+  );
+  const [notesExpanded, setNotesExpanded] = useState<boolean>(
+    () => initialState.notes.trim() !== '' || initialState.nextFocus.trim() !== ''
+  );
   const [topicError, setTopicError] = useState(false);
   const [showSaveTemplate, setShowSaveTemplate] = useState(false);
   const [templateName, setTemplateName] = useState('');
@@ -236,6 +244,8 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
       setRoundsExpanded(
         next.sessionTypes.includes('sparring') || next.sparringRoundsInput.trim() !== ''
       );
+      setTechniquesExpanded(next.techniqueIds.length > 0);
+      setNotesExpanded(next.notes.trim() !== '' || next.nextFocus.trim() !== '');
     } else if (preselect) {
       const next = sessionToFormState(preselect, {
         date: todayStr,
@@ -256,6 +266,8 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
       setRoundsExpanded(
         next.sessionTypes.includes('sparring') || next.sparringRoundsInput.trim() !== ''
       );
+      setTechniquesExpanded(next.techniqueIds.length > 0);
+      setNotesExpanded(next.notes.trim() !== '');
     }
   }, [editingSession, preselect, todayStr, defaultDuration, defaultRpe]);
 
@@ -264,6 +276,18 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
       setRoundsExpanded(true);
     }
   }, [sessionTypes]);
+
+  useEffect(() => {
+    if (techniqueIds.length > 0) {
+      setTechniquesExpanded(true);
+    }
+  }, [techniqueIds.length]);
+
+  useEffect(() => {
+    if (notes.trim() !== '' || nextFocus.trim() !== '') {
+      setNotesExpanded(true);
+    }
+  }, [notes, nextFocus]);
 
   useEffect(() => {
     if (editingSession || preselect) return;
@@ -420,6 +444,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
     setRoundsExpanded(
       tpl.sessionTypes.includes('sparring') || tpl.sparringRounds !== undefined
     );
+    if (validTechIds.length > 0) setTechniquesExpanded(true);
     showToast(`Pohja "${tpl.name}" ladattu.`, 'info');
   };
 
@@ -428,12 +453,13 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
       b.date !== a.date ? b.date.localeCompare(a.date) : b.createdAt.localeCompare(a.createdAt)
     )[0];
     if (!latest) return;
+    const nextTechIds = latest.techniqueIds.filter((id) => techMap.has(id));
     setDurationInput(String(latest.durationMinutes));
     setDurationClampedNote(null);
     setRpe(latest.rpe);
     setSessionTypes(latest.sessionTypes);
     setTopicIds(latest.topicIds.filter((id) => topicMap.has(id)));
-    setTechniqueIds(latest.techniqueIds.filter((id) => techMap.has(id)));
+    setTechniqueIds(nextTechIds);
     setSparringRoundsInput(
       latest.sparringRounds !== undefined ? String(latest.sparringRounds) : ''
     );
@@ -443,6 +469,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
     setRoundsExpanded(
       latest.sessionTypes.includes('sparring') || latest.sparringRounds !== undefined
     );
+    if (nextTechIds.length > 0) setTechniquesExpanded(true);
     showToast('Edellisen treenin tiedot kopioitu.', 'info');
   };
 
@@ -501,6 +528,8 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
     setSparringRoundsInput('');
     setRoundDurationInput('');
     setRoundsExpanded(false);
+    setTechniquesExpanded(false);
+    setNotesExpanded(false);
 
     if (wasMeaningful) {
       showToast('Lomake tyhjennetty.', 'info', {
@@ -520,6 +549,8 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
             snapshot.sessionTypes.includes('sparring') ||
               snapshot.sparringRoundsInput.trim() !== ''
           );
+          setTechniquesExpanded(snapshot.techniqueIds.length > 0);
+          setNotesExpanded(snapshot.notes.trim() !== '' || snapshot.nextFocus.trim() !== '');
         },
       });
     } else {
@@ -528,6 +559,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
   };
 
   const appendNotePrompt = (prefix: string) => {
+    setNotesExpanded(true);
     let nextValue = '';
     setNotes((prev) => {
       const trimmedEnd = prev.trimEnd();
@@ -651,109 +683,132 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
     (onCancel ?? onFinish)();
   };
 
+  useEffect(() => {
+    if (!beforeCloseRef) return;
+    beforeCloseRef.current = () => {
+      if (editingSession && isEditDirty) {
+        setConfirmDiscardOpen(true);
+        return false;
+      }
+      return true;
+    };
+    return () => {
+      beforeCloseRef.current = null;
+    };
+  }, [beforeCloseRef, editingSession, isEditDirty]);
+
   const rpeInfo = RPE_LABELS[rpe] ?? RPE_LABELS[7];
   const sessionLoad = parsedDuration * rpe;
   const activeFocus = useMemo(
     () => (editingSession ? null : getActiveFocusNote(data.sessions, preferences)),
     [editingSession, data.sessions, preferences]
   );
+  const selectedTechNamesPreview = useMemo(
+    () =>
+      techniqueIds
+        .slice(0, 2)
+        .map((id) => techMap.get(id)?.name)
+        .filter((name): name is string => Boolean(name)),
+    [techniqueIds, techMap]
+  );
+  const hasNotesOrFocus = notes.trim() !== '' || nextFocus.trim() !== '';
 
   return (
-    <div className="page-narrow">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">
+    <div className="quicklog-sheet-root">
+      <div className="quicklog-sheet-header">
+        <div className="sheet-drag-handle" aria-hidden="true" />
+        <div className="quicklog-sheet-header-row">
+          <h2 className="quicklog-sheet-title">
             {editingSession ? 'Muokkaa treeniä' : 'Kirjaa treeni'}
-          </h1>
-        </div>
-        {editingSession ? (
-          <button type="button" className="btn btn-secondary btn-sm" onClick={handleCancelClick}>
-            <X size={16} />
-            Peruuta
-          </button>
-        ) : (
+          </h2>
           <div className="inline-row">
-            {onCancel && (
-              <button type="button" className="btn btn-secondary btn-sm" onClick={onCancel}>
-                <ArrowLeft size={15} />
-                Takaisin
+            {!editingSession && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={handleResetForm}>
+                <RotateCcw size={14} />
+                Tyhjennä
               </button>
             )}
-            <button type="button" className="btn btn-ghost btn-sm" onClick={handleResetForm}>
-              <RotateCcw size={14} />
-              Tyhjennä lomake
+            <button
+              type="button"
+              className="btn btn-ghost modal-close-btn"
+              aria-label="Sulje kirjaus"
+              onClick={handleCancelClick}
+            >
+              <X size={18} />
             </button>
           </div>
-        )}
+        </div>
       </div>
 
-      {!editingSession && !preselect && showDraftBanner && (
-        <div className="draft-restored-bar" role="status">
-          <span>Keskeneräinen luonnos palautettu.</span>
-          <div className="inline-row">
-            {date !== todayStr && (
+      <div className="quicklog-sheet-body">
+        {!editingSession && !preselect && showDraftBanner && (
+          <div className="draft-restored-bar" role="status">
+            <span>Keskeneräinen luonnos palautettu.</span>
+            <div className="inline-row">
+              {date !== todayStr && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setDate(todayStr)}
+                >
+                  Vaihda tähän päivään
+                </button>
+              )}
+              <button type="button" className="btn btn-ghost btn-sm" onClick={handleResetForm}>
+                Aloita tyhjästä
+              </button>
+            </div>
+          </div>
+        )}
+
+        {!editingSession && (
+          <TemplateBar
+            templates={preferences.templates}
+            hasSessions={data.sessions.length > 0}
+            onApplyTemplate={applyTemplate}
+            onDeleteTemplate={deleteTemplate}
+            onCopyPrevious={handleCopyPrevious}
+          />
+        )}
+
+        {!editingSession && activeFocus && (
+          <div className="active-focus-reminder" role="region" aria-label="Tämän treenin fokus">
+            <div className="active-focus-reminder-text">
+              <Target size={15} color="var(--accent)" className="active-focus-reminder-icon" />
+              <div>
+                <div className="active-focus-reminder-label">
+                  Tämän treenin fokus
+                  {activeFocus.date
+                    ? ` (${parseISODate(activeFocus.date).toLocaleDateString('fi-FI')})`
+                    : ''}
+                </div>
+                <div className="active-focus-reminder-body">{activeFocus.text}</div>
+              </div>
+            </div>
+            <div className="active-focus-reminder-actions">
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={() => setDate(todayStr)}
+                onClick={() => appendNotePrompt(`Onnistui (${activeFocus.text}):`)}
               >
-                Vaihda tähän päivään
+                + Onnistui
               </button>
-            )}
-            <button type="button" className="btn btn-ghost btn-sm" onClick={handleResetForm}>
-              Aloita tyhjästä
-            </button>
-          </div>
-        </div>
-      )}
-
-      {!editingSession && (
-        <TemplateBar
-          templates={preferences.templates}
-          hasSessions={data.sessions.length > 0}
-          onApplyTemplate={applyTemplate}
-          onDeleteTemplate={deleteTemplate}
-          onCopyPrevious={handleCopyPrevious}
-        />
-      )}
-
-      {!editingSession && activeFocus && (
-        <div className="active-focus-reminder" role="region" aria-label="Tämän treenin fokus">
-          <div className="active-focus-reminder-text">
-            <Target size={15} color="var(--accent)" className="active-focus-reminder-icon" />
-            <div>
-              <div className="active-focus-reminder-label">
-                Tämän treenin fokus
-                {activeFocus.date
-                  ? ` (${parseISODate(activeFocus.date).toLocaleDateString('fi-FI')})`
-                  : ''}
-              </div>
-              <div className="active-focus-reminder-body">{activeFocus.text}</div>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  setNotesExpanded(true);
+                  setNextFocus(activeFocus.text);
+                  showToast('Fokus kopioitu seuraavaan treeniin.', 'info');
+                }}
+              >
+                + Jatkoon
+              </button>
             </div>
           </div>
-          <div className="active-focus-reminder-actions">
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => appendNotePrompt(`Onnistui (${activeFocus.text}):`)}
-            >
-              + Onnistui
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => {
-                setNextFocus(activeFocus.text);
-                showToast('Fokus kopioitu seuraavaan treeniin.', 'info');
-              }}
-            >
-              + Jatkoon
-            </button>
-          </div>
-        </div>
-      )}
+        )}
 
-      <form onSubmit={handleSubmit} className="card form-stack">
+        <form id="quicklog-form" onSubmit={handleSubmit} className="quicklog-form-stack">
         {/* Required field first: Topics */}
         <TopicPickerSection
           topics={data.topics}
@@ -875,21 +930,6 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
           </div>
         </fieldset>
 
-        {/* Sparring Rounds (collapsed unless sparring or entered) */}
-        <RoundsSection
-          expanded={roundsExpanded}
-          sparringRoundsInput={sparringRoundsInput}
-          roundDurationInput={roundDurationInput}
-          parsedDuration={parsedDuration}
-          onExpand={() => setRoundsExpanded(true)}
-          onChangeRounds={setSparringRoundsInput}
-          onChangeRoundDuration={setRoundDurationInput}
-          onClear={() => {
-            setSparringRoundsInput('');
-            setRoundDurationInput('');
-          }}
-        />
-
         {/* RPE 1–10 Touch Buttons */}
         <fieldset className="fieldset-reset">
           <div className="section-head">
@@ -927,114 +967,191 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
           </div>
         </fieldset>
 
-        {/* Techniques */}
-        <TechniquePickerSection
-          techniques={data.techniques}
-          topics={data.topics}
-          sessions={data.sessions}
-          topicIds={topicIds}
-          techniqueIds={techniqueIds}
-          topicMap={topicMap}
-          techMap={techMap}
-          onToggleTechnique={toggleTechnique}
-          onCreateTechnique={handleCreateTechnique}
-        />
-
-        {/* Notes */}
-        <div>
-          <div className="notes-prompt-header">
-            <label className="field-label field-label-inline" htmlFor="session-notes">
-              Muistiinpanot &amp; huomiot
-            </label>
-            <div className="notes-prompt-row">
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => appendNotePrompt('Onnistui:')}
-              >
-                + Onnistui:
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => appendNotePrompt('Kehitettävää:')}
-              >
-                + Kehitettävää:
-              </button>
-            </div>
-          </div>
-          <textarea
-            ref={notesTextareaRef}
-            id="session-notes"
-            className="textarea"
-            placeholder="Mikä toimi sparrissa? Mitä täytyy hioa seuraavaksi?"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-          />
-        </div>
-
-        {/* Next Focus */}
-        <div>
-          <label className="field-label" htmlFor="session-next-focus">
-            Seuraavan treenin fokus (valinnainen)
-          </label>
-          <input
-            id="session-next-focus"
-            type="text"
-            maxLength={280}
-            enterKeyHint="done"
-            className="input"
-            placeholder="Esim. Pidä kädet ylhäällä irtautuessa, hio single-legin päättämistä..."
-            value={nextFocus}
-            onChange={(e) => setNextFocus(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.preventDefault();
+        {/* Optional Collapsible Sections */}
+        <div className="quicklog-optional-stack">
+          {/* Sparring Rounds (collapsed unless sparring or entered) */}
+          <RoundsSection
+            expanded={roundsExpanded}
+            sparringRoundsInput={sparringRoundsInput}
+            roundDurationInput={roundDurationInput}
+            parsedDuration={parsedDuration}
+            onExpand={() => setRoundsExpanded(true)}
+            onChangeRounds={setSparringRoundsInput}
+            onChangeRoundDuration={setRoundDurationInput}
+            onClear={() => {
+              setSparringRoundsInput('');
+              setRoundDurationInput('');
             }}
           />
-        </div>
 
-        {!editingSession && (
-          <div className="save-template-footer">
+          {/* Techniques Disclosure */}
+          <div className="quicklog-disclosure">
             <button
               type="button"
-              className="btn btn-ghost btn-sm"
-              aria-expanded={showSaveTemplate}
-              onClick={() => setShowSaveTemplate((v) => !v)}
+              className="quicklog-disclosure-trigger"
+              aria-expanded={techniquesExpanded}
+              onClick={() => setTechniquesExpanded((v) => !v)}
             >
-              <BookmarkPlus size={14} />
-              Tallenna nämä valinnat pohjaksi
+              <span className="quicklog-disclosure-title-wrap">
+                <span className="quicklog-disclosure-title">Tekniikat</span>
+                {techniqueIds.length > 0 && (
+                  <span className="badge badge-info tabular-nums">{techniqueIds.length}</span>
+                )}
+                {!techniquesExpanded && selectedTechNamesPreview.length > 0 && (
+                  <span className="quicklog-disclosure-preview">
+                    {selectedTechNamesPreview.join(', ')}
+                    {techniqueIds.length > 2 ? ` +${techniqueIds.length - 2}` : ''}
+                  </span>
+                )}
+              </span>
+              <ChevronDown
+                size={16}
+                className={`quicklog-disclosure-chevron ${techniquesExpanded ? 'open' : ''}`}
+              />
             </button>
 
-            {showSaveTemplate && (
-              <div className="inline-row mt-xs">
-                <input
-                  type="text"
-                  className="input flex-1-wide min-w-0"
-                  aria-label="Uuden treenipohjan nimi"
-                  placeholder="Pohjan nimi, esim. Tiistain sparri..."
-                  value={templateName}
-                  onChange={(e) => setTemplateName(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      handleSaveTemplate();
-                    }
-                  }}
+            {techniquesExpanded && (
+              <div className="quicklog-disclosure-panel">
+                <TechniquePickerSection
+                  techniques={data.techniques}
+                  topics={data.topics}
+                  sessions={data.sessions}
+                  topicIds={topicIds}
+                  techniqueIds={techniqueIds}
+                  topicMap={topicMap}
+                  techMap={techMap}
+                  onToggleTechnique={toggleTechnique}
+                  onCreateTechnique={handleCreateTechnique}
                 />
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={handleSaveTemplate}
-                >
-                  Tallenna pohja
-                </button>
               </div>
             )}
           </div>
-        )}
 
+          {/* Notes & Next Focus Disclosure */}
+          <div className="quicklog-disclosure">
+            <button
+              type="button"
+              className="quicklog-disclosure-trigger"
+              aria-expanded={notesExpanded}
+              onClick={() => setNotesExpanded((v) => !v)}
+            >
+              <span className="quicklog-disclosure-title-wrap">
+                <span className="quicklog-disclosure-title">Muistiinpanot &amp; Seuraava fokus</span>
+                {hasNotesOrFocus && (
+                  <span className="badge badge-info">
+                    {nextFocus.trim() ? 'Fokus' : 'Täytetty'}
+                  </span>
+                )}
+              </span>
+              <ChevronDown
+                size={16}
+                className={`quicklog-disclosure-chevron ${notesExpanded ? 'open' : ''}`}
+              />
+            </button>
+
+            {notesExpanded && (
+              <div className="quicklog-disclosure-panel form-stack form-stack-compact">
+                <div>
+                  <div className="notes-prompt-header">
+                    <label className="field-label field-label-inline" htmlFor="session-notes">
+                      Muistiinpanot &amp; huomiot
+                    </label>
+                    <div className="notes-prompt-row">
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => appendNotePrompt('Onnistui:')}
+                      >
+                        + Onnistui:
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => appendNotePrompt('Kehitettävää:')}
+                      >
+                        + Kehitettävää:
+                      </button>
+                    </div>
+                  </div>
+                  <textarea
+                    ref={notesTextareaRef}
+                    id="session-notes"
+                    className="textarea"
+                    placeholder="Mikä toimi sparrissa? Mitä täytyy hioa seuraavaksi?"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                  />
+                </div>
+
+                <div>
+                  <label className="field-label" htmlFor="session-next-focus">
+                    Seuraavan treenin fokus (valinnainen)
+                  </label>
+                  <input
+                    id="session-next-focus"
+                    type="text"
+                    maxLength={280}
+                    enterKeyHint="done"
+                    className="input"
+                    placeholder="Esim. Pidä kädet ylhäällä irtautuessa, hio single-legin päättämistä..."
+                    value={nextFocus}
+                    onChange={(e) => setNextFocus(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.preventDefault();
+                    }}
+                  />
+                </div>
+
+                {!editingSession && (
+                  <div className="save-template-footer">
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      aria-expanded={showSaveTemplate}
+                      onClick={() => setShowSaveTemplate((v) => !v)}
+                    >
+                      <BookmarkPlus size={14} />
+                      Tallenna nämä valinnat pohjaksi
+                    </button>
+
+                    {showSaveTemplate && (
+                      <div className="inline-row mt-xs">
+                        <input
+                          type="text"
+                          className="input flex-1-wide min-w-0"
+                          aria-label="Uuden treenipohjan nimi"
+                          placeholder="Pohjan nimi, esim. Tiistain sparri..."
+                          value={templateName}
+                          onChange={(e) => setTemplateName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handleSaveTemplate();
+                            }
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={handleSaveTemplate}
+                        >
+                          Tallenna pohja
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+        </form>
+      </div>
+
+      <div className="quicklog-sheet-footer">
         <StickySaveBar
+          formId="quicklog-form"
           parsedDuration={parsedDuration}
           rpe={rpe}
           sessionLoad={sessionLoad}
@@ -1042,7 +1159,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
           techniqueCount={techniqueIds.length}
           isEditing={Boolean(editingSession)}
         />
-      </form>
+      </div>
 
       <ConfirmDialog
         open={confirmDiscardOpen}

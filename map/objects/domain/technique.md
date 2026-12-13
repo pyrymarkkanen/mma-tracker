@@ -3,8 +3,8 @@ type: object
 cluster: domain
 universe: live
 status: verified
-verified_at: 2026-12-06
-verified_ref: main@0512a55
+verified_at: 2026-12-13
+verified_ref: redesign/oura-whoop
 description: Yksittäinen tekniikka (Technique) taitotasoineen ja muistiinpanoineen
 entity: src/types/training.ts
 ---
@@ -24,14 +24,14 @@ Tekniikalla on nelitasoinen taitotaso (`ProficiencyLevel`) ja vapaa muistiinpano
 - `ProficiencyLevel`: `'learning' | 'drilling' | 'sparring_ready' | 'go_to'`
 - Sanakirjat: `PROFICIENCY_LABELS` (`Aloittelija`, `Keskiverto`, `Edistynyt`, `Eliitti`), `PROFICIENCY_ORDER` (0..3)
 
-Citations: `src/types/training.ts:3`, `src/types/training.ts:16-23`, `src/types/training.ts:60-72`
+Citations: `src/types/training.ts:3`, `src/types/training.ts:16-26`, `src/types/training.ts:125-137`
 
 ## Connected to
 
 - **owns:** ei omista muita entiteettejä
 - **owned-by:** [topic](topic.md) (`topicId`), [app-data](app-data.md)
-- **joins:** [training-session](training-session.md) (`techniqueIds[]`; tekniikan poisto siivoaa ID:n treeneistä, `src/context/TrainingContext.tsx:507-541`), [supabase-tables](../sync/supabase-tables.md) (`public.techniques`)
-- **looks-like-but-is-not:** `TechniqueStat` (`src/utils/analytics.ts:174-183`) — johdettu analytiikkaolio (harjoittelukerrat, `daysSinceLastPracticed`, `isRusty`), ei tallenneta levylle.
+- **joins:** [training-session](training-session.md) (`techniqueIds[]`; tekniikan poisto siivoaa ID:n treeneistä, `src/context/TrainingContext.tsx:748`), [supabase-tables](../sync/supabase-tables.md) (`public.techniques`)
+- **looks-like-but-is-not:** `TechniqueStat` (`src/utils/analytics.ts:292-301`) — johdettu analytiikkaolio (harjoittelukerrat, `daysSinceLastPracticed`, `isRusty`), ei tallenneta levylle.
 
 ## If you change this
 
@@ -45,7 +45,7 @@ Citations: `src/types/training.ts:3`, `src/types/training.ts:16-23`, `src/types/
 | `TrainingContext` | reads / writes (`addTechnique`, `updateTechnique`, `deleteTechnique`) |
 | `TechniquesView`, `TechniqueDetailModal` | reads / writes (luonti, täysi muokkaus, Gameplan-ketjutus, videolinkit, debouncetettu muistiinpano, Kumoa-poisto) |
 | `QuickLogView` | reads / writes (valinta treeniin, inline-lisäys) |
-| `DashboardView`, `HistoryView` | reads (Top 8 -kaavio, Ruostumassa-lista, treenikorttien tekniikkalista) |
+| `TrendsPanel` / `TechniqueOverviewCard`, `SmartInsightsSection`, `HistoryView` | reads (`Eniten harjoitellut` / `Ruostumassa` / `Kokeilematta` -välilehdet, nostot, treenikorttien tekniikkalista) |
 
 ## See
 

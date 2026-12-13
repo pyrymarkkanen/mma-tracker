@@ -3,31 +3,32 @@ type: object
 cluster: ui
 universe: live
 status: verified
-verified_at: 2026-12-11
-verified_ref: local
-description: Sovelluskuori (App, Layout, Modal, AuthModal), välilehtinavigaatio, toastit ja tyylit
+verified_at: 2026-12-13
+verified_ref: redesign/oura-whoop
+description: Sovelluskuori (App, Layout, Modal, AuthModal), 4 välilehteä + QuickLog-overlay, toastit ja biometriset väritokenit
 entity: src/App.tsx
 ---
 
 # NavigationShell (Sovelluskuori, navigaatio & tyylit)
 
-Sovelluksen pääkehys (**Reflexion**): provider-hierarkia (`App.tsx`), näkymäkohtaisesti nollautuva `ViewErrorBoundary key={activeTab}`, lazy-ladatut näkymät (`React.lazy` + `Suspense` ja `ViewSkeleton`), URL-hash-reititys (`#dashboard`..`#settings`), kiinteä `232px` desktop-sivupalkki (`ReflexionLogo` + `REFLEXION`, `Kirjaa treeni` -CTA, rauhallisen aktiivikorostuksen navigaatio sekä yksirivinen `.sidebar-footer-quiet` ilman Supabasea), mobiilin alapalkki (`[Tilastot] [Tekniikat] [+ Kirjaa] [Ajastin] [Historia]`, jossa epäaktiivinen `Kirjaa` ei näytä esivalitulta) ja mobiiliheader (`ReflexionLogo`, kompakti `REFLEXION`-teksti alle `360px` piilotettuna, synkronointitilapilleri sekä oikean yläkulman `Asetukset`-rataskuvake) (`Layout.tsx`), saavutettava skip-linkki (`#main-content`), yhteinen modaalipino (`Modal.tsx`), kirjautumismodaali (`AuthModal.tsx`), vahvistusdialogi (`ConfirmDialog.tsx`) sekä 4-portainen täysmusta OLED-teema (`--bg-base` `#000000`, `--bg-surface` `#111216`, `--bg-elevated` `#181a20`, `--bg-hover` `#22252e`), yhtenäiset semanttiset väriroolit (`--accent`, `--success`, `--warning`, `--info`, `--danger`), WCAG AA -tekstitokenit (`--text-muted: #9399a6`), yhtenäistetyt `.segmented-control`-, `.pill-btn`- ja `.badge`-komponentit sekä yhtenäiset `:focus-visible` (`2px solid var(--info)`) -korostukset (`index.css`).
+Sovelluksen pääkehys (**Reflexion**): provider-hierarkia (`App.tsx`), näkymäkohtaisesti nollautuva `ViewErrorBoundary key={activeTab}`, lazy-ladatut näkymät (`React.lazy` + `Suspense` ja `ViewSkeleton`), URL-hash-reititys (`#today` / `#trends` / `#techniques` / `#timer` / `#history` / `#settings` ja takautuvasti yhteensopiva `#dashboard` sekä globaali `#log`-overlay), ohut `220px` desktop-sivupalkki (`ReflexionLogo` + `REFLEXION`, hopeavalkoinen `+ Kirjaa treeni` -toimintopainike, 4 päävälilehteä `Tänään`, `Tekniikat`, `Ajastin`, `Historia`, alareunan `Asetukset` ja rauhallinen `.sidebar-footer-quiet`), mobiilin viisipaikkainen alapalkki (`[Tänään] [Tekniikat] [+ pyöreä pikakirjaus] [Ajastin] [Historia]`) ja mobiiliheader (`ReflexionLogo`, kompakti synkronointitilapilleri sekä oikean yläkulman `Asetukset`-painike) (`Layout.tsx`), saavutettava skip-linkki (`#main-content`), yhteinen modaalipino (`Modal.tsx` + `.modal-backdrop-sheet` / `.modal-card-sheet`-liukuoverlay), kirjautumismodaali (`AuthModal.tsx`), vahvistusdialogi (`ConfirmDialog.tsx`) sekä Oura + Whoop -henkinen obsidiaani/safiiri/kulta-värijärjestelmä (`--bg-base: #07090d`, `--bg-surface: #0e1219`, `--bg-elevated: #151b26`, `--cta-bg: #f4f7fb`, `--accent: #38bdf8`, `--gold: #fbbf24`), porrastetut z-indeksit (`.mobile-header: 30`, `.bottom-nav: 40`, `.timer-focus-mode: 70`, `.modal-backdrop-sheet: 75`, `.timer-mini-bar: 82`, `.modal-backdrop: 85`, `.toast: 95`) ja WCAG AA -kontrastit (`index.css`).
 
 ## Why this shape
 
-Sovellus käyttää kevyttä URL-hash-synkronoitua välilehtireititystä (`activeTab: NavTab`) ilman React Routeria, jotta GitHub Pages -alipolku (`/mma-tracker/`) ja PWA-offline-käyttö toimivat ilman 404-reititysongelmia ja selaimen/laitteen Takaisin-painike toimii. Kaikki modaalit (`AuthModal`, `ConfirmDialog`, `TechniqueDetailModal`) jakavat keskitetyn `Modal`-pinokomponentin (`openModalStack`), jotta sisäkkäiset dialogit eivät riko `Escape`-näppäintä tai `body`-scroll-lukkoa. Kaikki tyylit on keskitetty `src/index.css`-tiedostoon `:root`-muuttujilla.
+Sovellus käyttää kevyttä URL-hash-synkronoitua välilehtireititystä (`activeTab: NavTab` + `homeSubView: 'today' | 'trends'` + erillinen `quickLogOpen`-overlaytila) ilman React Routeria, jotta GitHub Pages -alipolku (`/mma-tracker/`) ja PWA-offline-käyttö toimivat ilman 404-reititysongelmia ja `+ Kirjaa treeni` avautuu minkä tahansa näkymän päälle hukkaamatta alla olevaa vierityskohtaa. Kaikki modaalit (`QuickLogView`-sheet, `AuthModal`, `ConfirmDialog`, `TechniqueDetailModal`) jakavat keskitetyn `Modal`-pinokomponentin (`openModalStack`), jotta sisäkkäiset dialogit eivät riko `Escape`-näppäintä tai `body`-scroll-lukkoa. Kaikki tyylit on keskitetty `src/index.css`-tiedostoon `:root`-muuttujilla.
 
 ## Shape
 
-- `NavTab = 'dashboard' | 'log' | 'techniques' | 'timer' | 'history' | 'settings'`
+- `NavTab = 'today' | 'techniques' | 'timer' | 'history' | 'settings'`
+- `HomeSubView = 'today' | 'trends'` (`sessionStorage` + `#trends` hash)
 - Provider-järjestys: `AuthProvider` → `TrainingProvider` → `TimerProvider` → `AppContent`
-- `AppContent`-tila: `activeTab`, `returnTab`, `editingSession`, `preselect`, `authModalOpen`
-- `Modal.tsx`: keskitetty modaalipino (focus trap, ylin-modaali-`Escape`, viitelaskettu `body`-scroll-lukko, `autoFocusDesktopOnly` mobiilinäppäimistön ehkäisemiseksi)
-- Globaali eräajastimen kelluva minipalkki (`TimerMiniBar`) renderöidään `Layout.tsx`:ssä muilla välilehdillä ajastimen ollessa käynnissä/tauolla (`--bg-elevated`, `3px` semanttinen vasen reunus) ja lisää `.app-shell`-elementtiin `.has-timer-bar`-luokan, joka nostaa `QuickLogView`:n sticky-tallennuspalkkia ja mobiilitoastia
-- Toast-ilmoitukset renderöidään `Layout.tsx`:ssä `z-index: 90` -tasolla (`--bg-elevated`, `3px` semanttinen vasen reunus, mobiilissa alareunassa alapalkin yläpuolella, hover/focus-tauotus, `X`-sulkunappi ja aikapalkki 7 s Kumoa-toasteille; `role="alert"` virheille)
+- `AppContent`-tila: `activeTab`, `homeSubView`, `quickLogOpen`, `editingSession`, `preselect`, `authModalOpen` (+ `quickLogBeforeCloseRef` tallentamattomien muokkausten suojaksi)
+- `Modal.tsx`: keskitetty modaalipino (`backdropClassName?: string`, focus trap, ylin-modaali-`Escape`, viitelaskettu `body`-scroll-lukko, `autoFocusDesktopOnly` mobiilinäppäimistön ehkäisemiseksi)
+- Globaali eräajastimen kelluva minipalkki (`TimerMiniBar`) renderöidään `Layout.tsx`:ssä muilla välilehdillä (tai aina kun `quickLogOpen === true`) ajastimen ollessa käynnissä/tauolla (`z-index: 82`, `3px` semanttinen vasen reunus) ja lisää `.app-shell`-elementtiin `.has-timer-bar`-luokan
+- Toast-ilmoitukset renderöidään `Layout.tsx`:ssä `z-index: 95` -tasolla (`--bg-elevated`, `3px` semanttinen vasen reunus, hover/focus-tauotus, `X`-sulkunappi ja aikapalkki 7 s Kumoa-toasteille; `role="alert"` virheille)
 - `AuthModal.tsx` käyttää `.modal-icon-badge-info`-kuvaketta ja yhtenäistä `.segmented-control`-tilavalintaa
 
-Citations: `src/App.tsx:21-72`, `src/components/Layout.tsx:63-263`, `src/components/Modal.tsx:1-95`, `src/components/AuthModal.tsx:14-120`, `src/index.css:1-86`
+Citations: `src/App.tsx:19-327`, `src/components/Layout.tsx:1-428`, `src/components/Modal.tsx:1-126`, `src/components/TimerMiniBar.tsx:1-77`, `src/components/AuthModal.tsx:14-120`, `src/index.css:1-86`
 
 ## Connected to
 

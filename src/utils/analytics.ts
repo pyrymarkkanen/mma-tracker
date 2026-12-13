@@ -211,6 +211,7 @@ export function getTopicDistribution(
 export interface KpiDeltas {
   sessionCountPct: number | null;
   totalMinutesPct: number | null;
+  totalLoadPct: number | null;
   avgRpeDiff: number | null;
   previousSessionCount: number;
 }
@@ -230,6 +231,10 @@ export function calculateKpiDeltas(
     previous.totalMinutes > 0
       ? Math.round(((current.totalMinutes - previous.totalMinutes) / previous.totalMinutes) * 100)
       : null;
+  const totalLoadPct =
+    previous.totalLoad > 0
+      ? Math.round(((current.totalLoad - previous.totalLoad) / previous.totalLoad) * 100)
+      : null;
   const avgRpeDiff =
     current.avgRpe > 0 && previous.avgRpe > 0
       ? Math.round((current.avgRpe - previous.avgRpe) * 10) / 10
@@ -238,6 +243,7 @@ export function calculateKpiDeltas(
   return {
     sessionCountPct,
     totalMinutesPct,
+    totalLoadPct,
     avgRpeDiff,
     previousSessionCount: previous.sessionCount,
   };
@@ -348,6 +354,7 @@ export interface WeeklyTrendPoint {
   load: number;
   minutes: number;
   sessions: number;
+  avgRpe: number | null;
   technique: number;
   drill: number;
   sparring: number;
@@ -362,6 +369,7 @@ export function getWeeklyLoadTrend(
 ): WeeklyTrendPoint[] {
   const currentMonday = getWeekStartMonday(now);
   const buckets = new Map<string, WeeklyTrendPoint>();
+  const rpeSums = new Map<string, number>();
 
   for (let i = weeks - 1; i >= 0; i--) {
     const monday = addDays(currentMonday, -i * 7);
@@ -374,6 +382,7 @@ export function getWeeklyLoadTrend(
       load: 0,
       minutes: 0,
       sessions: 0,
+      avgRpe: null,
       technique: 0,
       drill: 0,
       sparring: 0,
@@ -390,9 +399,17 @@ export function getWeeklyLoadTrend(
     bucket.sessions += 1;
     bucket.minutes += session.durationMinutes;
     bucket.load += session.durationMinutes * session.rpe;
+    rpeSums.set(mondayKey, (rpeSums.get(mondayKey) ?? 0) + session.rpe);
     for (const st of session.sessionTypes) {
       bucket[st] += 1;
     }
+  }
+
+  for (const bucket of buckets.values()) {
+    bucket.avgRpe =
+      bucket.sessions > 0
+        ? Math.round(((rpeSums.get(bucket.weekStart) ?? 0) / bucket.sessions) * 10) / 10
+        : null;
   }
 
   return Array.from(buckets.values());
@@ -651,6 +668,69 @@ export function getCurrentWeekProgress(
     minutes,
     load,
   };
+}
+
+const WEEKDAY_SHORT_FI = ['Ma', 'Ti', 'Ke', 'To', 'Pe', 'La', 'Su'] as const;
+
+export interface WeekDayActivity {
+  date: string;
+  shortLabel: string;
+  sessionCount: number;
+  minutes: number;
+  load: number;
+  maxRpe: number;
+  isToday: boolean;
+  isFuture: boolean;
+}
+
+/** Returns Monday–Sunday daily training activity for the calendar week containing `now`. */
+export function getCurrentWeekDays(
+  sessions: TrainingSession[],
+  now: Date = new Date()
+): WeekDayActivity[] {
+  const todayIso = toISODate(now);
+  const monday = getWeekStartMonday(now);
+  const weekStartIso = toISODate(monday);
+  const weekEndIso = toISODate(addDays(monday, 6));
+
+  const byDate = new Map<
+    string,
+    { sessionCount: number; minutes: number; load: number; maxRpe: number }
+  >();
+
+  for (const s of sessions) {
+    if (s.date < weekStartIso || s.date > weekEndIso) continue;
+    const existing = byDate.get(s.date);
+    const sessionLoad = getSessionLoad(s);
+    if (existing) {
+      existing.sessionCount += 1;
+      existing.minutes += s.durationMinutes;
+      existing.load += sessionLoad;
+      existing.maxRpe = Math.max(existing.maxRpe, s.rpe);
+    } else {
+      byDate.set(s.date, {
+        sessionCount: 1,
+        minutes: s.durationMinutes,
+        load: sessionLoad,
+        maxRpe: s.rpe,
+      });
+    }
+  }
+
+  return WEEKDAY_SHORT_FI.map((shortLabel, index) => {
+    const dateIso = toISODate(addDays(monday, index));
+    const stats = byDate.get(dateIso);
+    return {
+      date: dateIso,
+      shortLabel,
+      sessionCount: stats?.sessionCount ?? 0,
+      minutes: stats?.minutes ?? 0,
+      load: stats?.load ?? 0,
+      maxRpe: stats?.maxRpe ?? 0,
+      isToday: dateIso === todayIso,
+      isFuture: dateIso > todayIso,
+    };
+  });
 }
 
 export interface SparringStats {

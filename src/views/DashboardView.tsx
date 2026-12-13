@@ -1,16 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { PlusCircle, Sparkles } from 'lucide-react';
-import { ActivityHeatmap } from '../components/ActivityHeatmap';
-import { AcwrCard } from '../components/dashboard/AcwrCard';
 import { FocusBriefCard } from '../components/dashboard/FocusBriefCard';
-import { KpiGrid } from '../components/dashboard/KpiGrid';
-import { NudgeStack } from '../components/dashboard/NudgeStack';
-import { SessionTypeCard } from '../components/dashboard/SessionTypeCard';
-import { TechniqueHighlightsCard } from '../components/dashboard/TechniqueHighlightsCard';
-import { TopicDistributionCard } from '../components/dashboard/TopicDistributionCard';
-import { TopTechniquesCard } from '../components/dashboard/TopTechniquesCard';
-import { WeeklyGoalCard } from '../components/dashboard/WeeklyGoalCard';
-import { WeeklyLoadCard } from '../components/dashboard/WeeklyLoadCard';
+import { SmartInsightsSection } from '../components/dashboard/SmartInsightsSection';
+import { TodayHeroRings } from '../components/dashboard/TodayHeroRings';
+import { WeekRhythmStrip } from '../components/dashboard/WeekRhythmStrip';
 import { useTraining } from '../context/TrainingContext';
 import {
   PROFICIENCY_LABELS,
@@ -20,25 +13,24 @@ import {
 } from '../types/training';
 import {
   calculateAcwr,
-  calculateKpiDeltas,
-  calculateKpis,
-  filterSessionsByPreviousRange,
-  filterSessionsByRange,
+  calculateWeekStreak,
   getActiveFocusNote,
+  getCurrentWeekDays,
   getCurrentWeekProgress,
   getLatestSessionWithFocusId,
   getProficiencyNudges,
-  getSessionTypeBreakdown,
-  getSparringStats,
   getTechniqueStats,
-  getTopicDistribution,
-  getWeeklyLoadTrend,
+  parseISODate,
   toISODate,
 } from '../utils/analytics';
+
+const TrendsPanel = lazy(() => import('../components/dashboard/TrendsPanel'));
 
 export type { QuickLogPreselect };
 
 interface DashboardViewProps {
+  subView?: 'today' | 'trends';
+  onChangeSubView?: (subView: 'today' | 'trends') => void;
   onQuickLog: (preselect?: QuickLogPreselect) => void;
   onEditSession: (session: TrainingSession) => void;
   onOpenTechniques?: () => void;
@@ -46,53 +38,59 @@ interface DashboardViewProps {
 
 const DASHBOARD_STATE_KEY = 'reflexion_dashboard_filters_v1';
 
-const RANGE_OPTIONS: { id: TimeRange; label: string; longLabel: string }[] = [
-  { id: '7d', label: '7 pv', longLabel: '7 päivää' },
-  { id: '30d', label: '30 pv', longLabel: '30 päivää' },
-  { id: '90d', label: '90 pv', longLabel: '90 päivää' },
-  { id: 'all', label: 'Kaikki', longLabel: 'koko historia' },
-];
+const TRENDS_EYEBROW_LABELS: Record<TimeRange, string> = {
+  '7d': 'ANALYTIIKKA · 7 PV',
+  '30d': 'ANALYTIIKKA · 30 PV',
+  '90d': 'ANALYTIIKKA · 90 PV',
+  all: 'ANALYTIIKKA · KOKO HISTORIA',
+};
 
-function loadDashboardState(): {
-  range: TimeRange;
-  topicChartMode: 'radar' | 'bar';
-  topicMetric: 'sessions' | 'minutes';
-} {
-  const defaultChartMode: 'radar' | 'bar' =
-    typeof window !== 'undefined' && window.innerWidth < 480 ? 'bar' : 'radar';
+function loadSavedTrendsRange(): TimeRange {
   try {
     const raw = window.sessionStorage.getItem(DASHBOARD_STATE_KEY);
-    if (!raw) {
-      return {
-        range: '30d',
-        topicChartMode: defaultChartMode,
-        topicMetric: 'sessions',
-      };
-    }
+    if (!raw) return '30d';
     const parsed = JSON.parse(raw) as Record<string, unknown>;
-    const range: TimeRange =
+    if (
       parsed.range === '7d' ||
       parsed.range === '30d' ||
       parsed.range === '90d' ||
       parsed.range === 'all'
-        ? parsed.range
-        : '30d';
-    const topicChartMode =
-      parsed.topicChartMode === 'bar' || parsed.topicChartMode === 'radar'
-        ? parsed.topicChartMode
-        : defaultChartMode;
-    const topicMetric = parsed.topicMetric === 'minutes' ? 'minutes' : 'sessions';
-    return { range, topicChartMode, topicMetric };
+    ) {
+      return parsed.range;
+    }
+    return '30d';
   } catch {
-    return {
-      range: '30d',
-      topicChartMode: defaultChartMode,
-      topicMetric: 'sessions',
-    };
+    return '30d';
   }
 }
 
+const WEEKDAYS_FI_UPPER = [
+  'SUNNUNTAI',
+  'MAANANTAI',
+  'TIISTAI',
+  'KESKIVIIKKO',
+  'TORSTAI',
+  'PERJANTAI',
+  'LAUANTAI',
+] as const;
+
+function formatTodayEyebrow(isoDate: string): string {
+  const date = parseISODate(isoDate);
+  const weekday = WEEKDAYS_FI_UPPER[date.getDay()];
+  return `${weekday} ${date.getDate()}.${date.getMonth() + 1}.`;
+}
+
+const TrendsSkeleton: React.FC = () => (
+  <div className="view-skeleton" aria-busy="true" aria-label="Ladataan trendejä">
+    <div className="skeleton-card telemetry-strip-skeleton" />
+    <div className="skeleton-card skeleton-card-tall" />
+    <div className="skeleton-card" />
+  </div>
+);
+
 export const DashboardView: React.FC<DashboardViewProps> = ({
+  subView = 'today',
+  onChangeSubView,
   onQuickLog,
   onEditSession,
   onOpenTechniques,
@@ -108,13 +106,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     showToast,
   } = useTraining();
 
-  const initialState = useMemo(() => loadDashboardState(), []);
-  const [range, setRange] = useState<TimeRange>(initialState.range);
-  const [topicChartMode, setTopicChartMode] = useState<'radar' | 'bar'>(
-    initialState.topicChartMode
-  );
-  const [topicMetric, setTopicMetric] = useState<'sessions' | 'minutes'>(initialState.topicMetric);
   const [todayKey, setTodayKey] = useState(() => toISODate(new Date()));
+  const [trendsRange, setTrendsRange] = useState<TimeRange>(() => loadSavedTrendsRange());
+
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem(DASHBOARD_STATE_KEY);
+      const parsed = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+      window.sessionStorage.setItem(
+        DASHBOARD_STATE_KEY,
+        JSON.stringify({ ...parsed, range: trendsRange })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [trendsRange]);
 
   useEffect(() => {
     const onVis = () => {
@@ -127,52 +133,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return () => document.removeEventListener('visibilitychange', onVis);
   }, []);
 
-  useEffect(() => {
-    try {
-      window.sessionStorage.setItem(
-        DASHBOARD_STATE_KEY,
-        JSON.stringify({ range, topicChartMode, topicMetric })
-      );
-    } catch {
-      // Ignore storage errors
-    }
-  }, [range, topicChartMode, topicMetric]);
-
-  const filteredSessions = useMemo(
-    () => filterSessionsByRange(data.sessions, range),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data.sessions, range, todayKey]
-  );
-
-  const kpis = useMemo(
-    () => calculateKpis(data.sessions, filteredSessions),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data.sessions, filteredSessions, todayKey]
-  );
-
-  const previousSessions = useMemo(
-    () => filterSessionsByPreviousRange(data.sessions, range),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data.sessions, range, todayKey]
-  );
-
-  const previousKpis = useMemo(
-    () => (previousSessions ? calculateKpis(data.sessions, previousSessions) : null),
-    [data.sessions, previousSessions]
-  );
-
-  const kpiDeltas = useMemo(
-    () => calculateKpiDeltas(kpis, previousKpis),
-    [kpis, previousKpis]
-  );
-
-  const sparringStats = useMemo(
-    () => getSparringStats(filteredSessions),
-    [filteredSessions]
-  );
-
   const weekProgress = useMemo(
     () => getCurrentWeekProgress(data.sessions),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [data.sessions, todayKey]
+  );
+
+  const weekDays = useMemo(
+    () => getCurrentWeekDays(data.sessions),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [data.sessions, todayKey]
+  );
+
+  const currentWeekStreak = useMemo(
+    () => calculateWeekStreak(data.sessions),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [data.sessions, todayKey]
   );
@@ -183,24 +157,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     [data.sessions, todayKey]
   );
 
-  const topicDist = useMemo(
-    () => getTopicDistribution(filteredSessions, data.topics),
-    [filteredSessions, data.topics]
-  );
-
   const techStats = useMemo(
-    () => getTechniqueStats(data.sessions, filteredSessions, data.techniques, data.topics),
+    () => getTechniqueStats(data.sessions, data.sessions, data.techniques, data.topics),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data.sessions, filteredSessions, data.techniques, data.topics, todayKey]
-  );
-
-  const topTechniques = useMemo(
-    () =>
-      [...techStats]
-        .filter((t) => t.countInRange > 0)
-        .sort((a, b) => b.countInRange - a.countInRange)
-        .slice(0, 8),
-    [techStats]
+    [data.sessions, data.techniques, data.topics, todayKey]
   );
 
   const allRustyTechniques = useMemo(
@@ -287,58 +247,62 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     });
   };
 
-  const trendWeeks = range === 'all' ? 16 : range === '90d' ? 13 : 8;
-  const weeklyTrend = useMemo(
-    () => getWeeklyLoadTrend(data.sessions, trendWeeks),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data.sessions, trendWeeks, todayKey]
-  );
-
-  const typeBreakdown = useMemo(
-    () =>
-      getSessionTypeBreakdown(filteredSessions).filter(
-        (item) => item.type !== 'other' || item.count > 0
-      ),
-    [filteredSessions]
-  );
-
   const hasAnySessions = data.sessions.length > 0;
-  const activeRangeLong =
-    RANGE_OPTIONS.find((opt) => opt.id === range)?.longLabel ?? '30 päivää';
+  const todayEyebrow = useMemo(() => formatTodayEyebrow(todayKey), [todayKey]);
+  const isTrendsView = hasAnySessions && subView === 'trends';
+
+  const handleSwitcherKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (!onChangeSubView) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      onChangeSubView(subView === 'today' ? 'trends' : 'today');
+    }
+  };
 
   return (
-    <div>
-      <div className="page-header">
+    <div className="stack-md">
+      <div className="page-header page-header-tight">
         <div>
-          <h1 className="page-title">Tilastot</h1>
+          <div className="home-date-eyebrow tabular-nums">
+            {isTrendsView ? TRENDS_EYEBROW_LABELS[trendsRange] : todayEyebrow}
+          </div>
+          <h1 className="page-title">{isTrendsView ? 'Trendit' : 'Tänään'}</h1>
         </div>
 
-        <div className="inline-row">
-          {hasAnySessions && (
-            <div className="segmented-control" role="group" aria-label="Aikaväli">
-              {RANGE_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  aria-pressed={range === opt.id}
-                  className={`segmented-btn ${range === opt.id ? 'active' : ''}`}
-                  onClick={() => setRange(opt.id)}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        {hasAnySessions && onChangeSubView && (
+          <div className="segmented-control" role="tablist" aria-label="Etusivun näkymä">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={subView === 'today'}
+              className={`segmented-btn ${subView === 'today' ? 'active' : ''}`}
+              onClick={() => onChangeSubView('today')}
+              onKeyDown={handleSwitcherKeyDown}
+            >
+              Tänään
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={subView === 'trends'}
+              className={`segmented-btn ${subView === 'trends' ? 'active' : ''}`}
+              onClick={() => onChangeSubView('trends')}
+              onKeyDown={handleSwitcherKeyDown}
+            >
+              Trendit
+            </button>
+          </div>
+        )}
       </div>
 
       {!hasAnySessions ? (
         <>
-          <div className="card onboarding-card">
+          <div className="card onboarding-card card-ambient-sapphire">
             <div>
               <h2 className="onboarding-title">Tervetuloa Reflexioniin</h2>
               <p className="onboarding-subtitle">
-                Kirjaa ensimmäinen treenisi tai lataa esimerkkidata nähdäksesi tilastot.
+                Kirjaa ensimmäinen treenisi tai lataa esimerkkidata nähdäksesi viikon
+                kuormitusrenkaat ja trendit.
               </p>
             </div>
             <div className="inline-row">
@@ -373,9 +337,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="card">
               <h2 className="card-title mb-sm">Mitä näet ensimmäisen treenin jälkeen?</h2>
               <p className="card-subtitle onboarding-card-text">
-                Kun kirjaat harjoituksia, tämä näkymä laskee automaattisesti viikkotavoitteen,
-                akuutin/kroonisen kuormitustasapainon (ACWR), 12 viikon aktiivisuusheatmapin sekä
-                lajitasapainon ja unohtumaan jääneet tekniikat.
+                Kun kirjaat harjoituksia, Tänään-näkymä näyttää viikkotavoitteen ja ACWR-kuormituksen
+                renkaina, viikon harjoitusrytmin sekä seuraavan treenin fokuksen.
               </p>
             </div>
 
@@ -389,8 +352,37 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
           </div>
         </>
+      ) : subView === 'trends' ? (
+        <Suspense fallback={<TrendsSkeleton />}>
+          <TrendsPanel
+            todayKey={todayKey}
+            acwr={acwr}
+            range={trendsRange}
+            onChangeRange={setTrendsRange}
+            allRustyTechniques={allRustyTechniques}
+            allUnpracticedTechniques={allUnpracticedTechniques}
+            onQuickLog={onQuickLog}
+            onEditSession={onEditSession}
+            onOpenTechniques={onOpenTechniques}
+          />
+        </Suspense>
       ) : (
-        <>
+        <div className="today-stack">
+          <TodayHeroRings
+            preferences={preferences}
+            weekProgress={weekProgress}
+            acwr={acwr}
+            onSavePreferences={updatePreferences}
+            onNotify={(msg) => showToast(msg)}
+          />
+
+          <WeekRhythmStrip
+            weekDays={weekDays}
+            currentWeekStreak={currentWeekStreak}
+            sessionsThisWeek={weekProgress.sessions}
+            onQuickLog={onQuickLog}
+          />
+
           <FocusBriefCard
             focusTechniques={focusTechniques}
             allTechniques={data.techniques}
@@ -405,70 +397,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             onQuickLog={onQuickLog}
           />
 
-          <NudgeStack
+          <SmartInsightsSection
             nudges={proficiencyNudges}
+            rustyTechniques={allRustyTechniques}
+            focusTechniqueIds={preferences.focusTechniqueIds}
             onPromote={(techId, techName, suggestedLevel) => {
               updateTechnique(techId, { proficiency: suggestedLevel });
               showToast(`${techName}: ${PROFICIENCY_LABELS[suggestedLevel]}`);
             }}
-            onDismiss={dismissProficiencyNudge}
-          />
-
-          <div className="cards-grid-2 mb-md">
-            <WeeklyGoalCard
-              preferences={preferences}
-              weekProgress={weekProgress}
-              onSavePreferences={updatePreferences}
-              onNotify={(msg) => showToast(msg)}
-            />
-            <AcwrCard acwr={acwr} />
-          </div>
-
-          <div className="dashboard-scope-header">
-            <span>Jakso: {activeRangeLong}</span>
-          </div>
-
-          <KpiGrid
-            kpis={kpis}
-            kpiDeltas={kpiDeltas}
-            sparringStats={sparringStats}
-            weekProgress={weekProgress}
-            range={range}
-          />
-
-          <div className="charts-grid mb-md">
-            <TopicDistributionCard
-              topicDist={topicDist}
-              topicChartMode={topicChartMode}
-              topicMetric={topicMetric}
-              onChangeChartMode={setTopicChartMode}
-              onChangeMetric={setTopicMetric}
-            />
-
-            <TopTechniquesCard topTechniques={topTechniques} onQuickLog={onQuickLog} />
-
-            <WeeklyLoadCard
-              weeklyTrend={weeklyTrend}
-              trendWeeks={trendWeeks}
-              chronicWeeklyLoad={acwr.chronicWeeklyLoad}
-            />
-
-            <SessionTypeCard typeBreakdown={typeBreakdown} />
-          </div>
-
-          <ActivityHeatmap
-            sessions={data.sessions}
-            onSelectDayLog={(date) => onQuickLog({ date })}
-            onEditSession={onEditSession}
-          />
-
-          <TechniqueHighlightsCard
-            allRustyTechniques={allRustyTechniques}
-            allUnpracticedTechniques={allUnpracticedTechniques}
+            onDismissNudge={dismissProficiencyNudge}
+            onToggleFocusTechnique={toggleFocusTechnique}
             onQuickLog={onQuickLog}
-            onOpenTechniques={onOpenTechniques}
           />
-        </>
+        </div>
       )}
     </div>
   );

@@ -3,8 +3,8 @@ type: object
 cluster: domain
 universe: live
 status: verified
-verified_at: 2026-12-06
-verified_ref: main@0512a55
+verified_at: 2026-12-13
+verified_ref: redesign/oura-whoop
 description: Yksittäinen treenimerkintä (TrainingSession) päivämäärällä, kestolla ja RPE:llä
 entity: src/types/training.ts
 ---
@@ -25,7 +25,7 @@ Yksittäinen kirjattu harjoitus (`TrainingSession` koodissa, "Treeni" käyttöli
 - Valinnaiset sparri-/erätiedot: `sparringRounds?: number` (1–100), `roundDurationMinutes?: number` (0.5–60)
 - UI-vakiot: `SESSION_TYPE_LABELS`, `SESSION_TYPE_COLORS`, `RPE_LABELS`
 
-Citations: `src/types/training.ts:1`, `src/types/training.ts:25-35`, `src/types/training.ts:44-58`, `src/types/training.ts:74-85`
+Citations: `src/types/training.ts:1`, `src/types/training.ts:28-41`, `src/types/training.ts:109-123`, `src/types/training.ts:139-150`
 
 ## Connected to
 
@@ -47,7 +47,7 @@ Citations: `src/types/training.ts:1`, `src/types/training.ts:25-35`, `src/types/
 | `QuickLogView` | writes (luonti, pohjat, luonnoksen tallennus ja muokkaus) |
 | `TimerView` | syöttää kuluneet sparrierät, keston ja fokustekniikat `QuickLogView`-esivalinnaksi |
 | `HistoryView` | reads / deletes (listaus, haku, suodatus, muokkauslaukaisu) |
-| `DashboardView`, `ActivityHeatmap` | reads (KPI, kaaviot, heatmap, ruostuminen) |
+| `DashboardView`, `TrendsPanel`, `ActivityHeatmap` | reads (KPI, kaaviot, heatmap, ruostuminen) |
 
 ## See
 

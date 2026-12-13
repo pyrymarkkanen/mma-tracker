@@ -115,11 +115,11 @@ export const SESSION_TYPE_LABELS: Record<SessionType, string> = {
 };
 
 export const SESSION_TYPE_COLORS: Record<SessionType, string> = {
-  technique: '#6482A3',
-  drill: '#5C8F96',
-  sparring: '#E11D48',
-  conditioning: '#54967D',
-  other: '#7C8798',
+  technique: '#38BDF8',
+  drill: '#2DD4BF',
+  sparring: '#F59E0B',
+  conditioning: '#10B981',
+  other: '#64748B',
 };
 
 export const PROFICIENCY_LABELS: Record<ProficiencyLevel, string> = {
@@ -159,7 +159,7 @@ export const TOPIC_COLOR_PRESETS = [
   '#7A78B0',
   '#8B75A8',
   '#B06E8D',
-  '#E11D48',
+  '#38BDF8',
 ];
 
 export const TOPIC_COLOR_NAMES: Record<string, string> = {
@@ -172,5 +172,6 @@ export const TOPIC_COLOR_NAMES: Record<string, string> = {
   '#7A78B0': 'Indigo',
   '#8B75A8': 'Laventeli',
   '#B06E8D': 'Vanha roosa',
+  '#38BDF8': 'Safiirinsininen',
   '#E11D48': 'Karmiininpunainen',
 };

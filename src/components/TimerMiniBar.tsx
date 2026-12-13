@@ -5,10 +5,15 @@ import type { NavTab } from './Layout';
 
 interface TimerMiniBarProps {
   activeTab: NavTab;
+  quickLogOpen?: boolean;
   onOpenTimer: () => void;
 }
 
-export const TimerMiniBar: React.FC<TimerMiniBarProps> = ({ activeTab, onOpenTimer }) => {
+export const TimerMiniBar: React.FC<TimerMiniBarProps> = ({
+  activeTab,
+  quickLogOpen = false,
+  onOpenTimer,
+}) => {
   const {
     phase,
     currentRound,
@@ -19,7 +24,7 @@ export const TimerMiniBar: React.FC<TimerMiniBarProps> = ({ activeTab, onOpenTim
     startOrPause,
   } = useTimer();
 
-  if (activeTab === 'timer' || !isSessionInProgress) {
+  if ((activeTab === 'timer' && !quickLogOpen) || !isSessionInProgress) {
     return null;
   }
 

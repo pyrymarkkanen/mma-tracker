@@ -3,8 +3,8 @@ type: object
 cluster: domain
 universe: live
 status: verified
-verified_at: 2026-12-06
-verified_ref: main@0512a55
+verified_at: 2026-12-13
+verified_ref: redesign/oura-whoop
 description: Juuritietorakenne (AppData v1), localStorage-tallennus ja JSON-varmuuskopio
 entity: src/utils/storage.ts
 ---
@@ -23,14 +23,14 @@ Yksi versioitu juurirakenne pitää `localStorage`-tallennuksen, JSON-varmuuskop
 - `STORAGE_KEY = 'reflexion_data_v1'` (rinnalla `PREFS_STORAGE_KEY = 'reflexion_prefs_v1'` viikkotavoitteille, treenipohjille, fokustekniikoille, omille ajastinpohjille ja kuitatuille taitotasoehdotuksille `src/utils/preferences.ts`)
 - Funktiot: `validateAppData`, `sanitizeSafeUrl`, `loadAppData`, `saveAppData`, `exportAppDataJson`, `importAppDataJson`, `exportSessionsCsv`
 
-Citations: `src/types/training.ts:37-42`, `src/utils/storage.ts:4`, `src/utils/storage.ts:33-156`
+Citations: `src/types/training.ts:101-107`, `src/utils/storage.ts:14`, `src/utils/storage.ts:43-250`
 
 ## Connected to
 
 - **owns:** [topic](topic.md), [technique](technique.md), [training-session](training-session.md)
 - **owned-by:** `TrainingProvider` (`src/context/TrainingContext.tsx:93`, `src/context/TrainingContext.tsx:113-115`)
 - **joins:** [default-seed](default-seed.md) (fallback-alkuarvo), [sync-meta](../sync/sync-meta.md) (rinnakkainen `localStorage`-avain synkronoinnin aikaleimoille)
-- **looks-like-but-is-not:** `RemoteDataset` (`src/utils/sync.ts:67-71`) — Supabasen snake_case-rivit, jotka sisältävät myös `user_id`, `updated_at` ja `deleted_at`.
+- **looks-like-but-is-not:** `RemoteDataset` (`src/utils/sync.ts:89-94`) — Supabasen snake_case-rivit, jotka sisältävät myös `user_id`, `updated_at` ja `deleted_at`.
 
 ## If you change this
 
@@ -42,7 +42,7 @@ Citations: `src/types/training.ts:37-42`, `src/utils/storage.ts:4`, `src/utils/s
 | Surface | Role |
 | :--- | :--- |
 | `TrainingContext` | reads on mount (`loadAppData`), writes on change (`saveAppData`) |
-| `HistoryView` | exports JSON (`exportAppDataJson`) & CSV (`exportSessionsCsv`), imports JSON (`importData` merge/replace) |
+| `SettingsView` | exports JSON (`exportAppDataJson`) & CSV (`exportSessionsCsv`), imports JSON (`importData` merge/replace) |
 
 ## See
 

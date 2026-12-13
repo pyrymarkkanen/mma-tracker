@@ -1,8 +1,8 @@
 ---
 type: process
 status: verified
-verified_at: 2026-12-06
-verified_ref: main@0512a55
+verified_at: 2026-12-13
+verified_ref: redesign/oura-whoop
 description: Offline-first kaksisuuntainen pilvisynkronointi Supabasen kanssa (pull -> LWW merge -> push)
 consumes: [../objects/domain/app-data.md, ../objects/sync/sync-meta.md, ../objects/sync/auth-session.md, ../objects/sync/supabase-tables.md]
 produces: [../objects/domain/app-data.md, ../objects/sync/sync-meta.md, ../objects/sync/supabase-tables.md]
@@ -40,7 +40,7 @@ Syötteenä on paikallinen `AppData`, paikallinen `SyncMeta` sekä aktiivinen `u
 | :--- | :--- |
 | `TrainingContext` | orkestroi laukaisimet, jonotuksen ja virhetilat |
 | `src/utils/sync.ts` | suorittaa pull-, LWW-merge- ja push-vaiheet |
-| `Layout`, `HistoryView` | näyttää synkronoinnin tilan ja manuaalisen "Synkronoi nyt" -napin |
+| `Layout`, `HistoryView`, `SettingsView` | näyttää synkronoinnin tilan ja manuaalisen "Synkronoi nyt" -napin (`SettingsView` tukee myös `forceFull`-täyssynkronointia) |
 
 ## See
 

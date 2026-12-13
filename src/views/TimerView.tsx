@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { TelemetryRing, TelemetryTone } from '../components/TelemetryRing';
 import { formatClock, useTimer } from '../context/TimerContext';
 import { useTraining } from '../context/TrainingContext';
 import { QuickLogPreselect, SessionType, TimerPreset } from '../types/training';
@@ -237,15 +238,29 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
     remainingSeconds <= 10 &&
     remainingSeconds > 0;
 
-  const progressColor = isWarning
-    ? 'var(--warning)'
+  const ringTone: TelemetryTone = isWarning
+    ? 'gold'
     : phase === 'rest'
-      ? 'var(--rest-cool)'
+      ? 'slate'
       : phase === 'prep'
-        ? 'var(--warning)'
+        ? 'amber'
         : phase === 'finished'
-          ? 'var(--success)'
-          : 'var(--accent)';
+          ? 'emerald'
+          : 'sapphire';
+
+  const activePresetLabel =
+    allPresets.find(
+      (p) =>
+        activePresetId === p.id ||
+        (activePresetId !== 'custom' &&
+          rounds === p.rounds &&
+          workSeconds === p.workSeconds &&
+          restSeconds === p.restSeconds)
+    )?.label ?? 'Mukautettu';
+
+  const displayClock =
+    phase === 'idle' ? formatClock(workSeconds) : formatClock(remainingSeconds);
+  const ringProgress = phase === 'idle' ? 1 : progressPercent / 100;
 
   return (
     <div className="page-narrow stack-md">
@@ -336,11 +351,8 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
           isWarning ? 'timer-phase-warning' : ''
         } ${focusMode ? 'timer-focus-mode' : ''}`}
       >
-        <div className="timer-phase-ambient-bar" aria-hidden="true" />
         <div className="timer-card-top">
-          <span className="badge timer-round-pill tabular-nums">
-            Erä {currentRound} / {rounds}
-          </span>
+          <span className="badge timer-round-pill">{activePresetLabel}</span>
           <button
             type="button"
             className="btn btn-ghost btn-sm timer-fullscreen-btn"
@@ -354,10 +366,25 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
           </button>
         </div>
 
-        <div className="timer-phase-badge">{phaseLabel}</div>
-        <div className="timer-clock" aria-live="off">
-          {phase === 'idle' ? formatClock(workSeconds) : formatClock(remainingSeconds)}
-        </div>
+        <TelemetryRing
+          progress={ringProgress}
+          tone={ringTone}
+          strokeWidth={7}
+          glow={phase !== 'idle'}
+          pulse={isWarning}
+          className="timer-hero-ring"
+          ariaLabel="Eräajastimen edistyminen"
+          valueNow={Math.round(phase === 'idle' ? 100 : progressPercent)}
+          valueText={`${phaseLabel}, ${displayClock}`}
+        >
+          <div className="timer-phase-badge">{phaseLabel}</div>
+          <div className="timer-clock" aria-live="off">
+            {displayClock}
+          </div>
+          <div className="timer-ring-round-label tabular-nums">
+            Erä {currentRound} / {rounds}
+          </div>
+        </TelemetryRing>
 
         {/* Round progress dots */}
         {rounds <= 15 && (
@@ -398,16 +425,6 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
               Näyttö päällä
             </span>
           )}
-        </div>
-
-        <div className="breakdown-track timer-progress-track">
-          <div
-            className="breakdown-fill"
-            style={{
-              width: `${progressPercent}%`,
-              backgroundColor: progressColor,
-            }}
-          />
         </div>
 
         <div className="timer-controls-row">

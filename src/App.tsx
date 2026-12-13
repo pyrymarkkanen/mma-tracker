@@ -1,5 +1,6 @@
-import React, { Component, Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import React, { Component, Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { Layout, NavTab } from './components/Layout';
+import { Modal } from './components/Modal';
 import { AuthProvider } from './context/AuthContext';
 import { TimerProvider } from './context/TimerContext';
 import { TrainingProvider } from './context/TrainingContext';
@@ -15,11 +16,13 @@ const AuthModal = lazy(() =>
   import('./components/AuthModal').then((m) => ({ default: m.AuthModal }))
 );
 
-const VALID_TABS = new Set<NavTab>(['dashboard', 'log', 'techniques', 'timer', 'history', 'settings']);
+type HomeSubView = 'today' | 'trends';
+
+const HOME_SUBVIEW_KEY = 'reflexion_home_subview_v1';
+const VALID_TABS = new Set<NavTab>(['today', 'techniques', 'timer', 'history', 'settings']);
 
 const TAB_TITLES: Record<NavTab, string> = {
-  dashboard: 'Tilastot — Reflexion',
-  log: 'Kirjaa treeni — Reflexion',
+  today: 'Tänään — Reflexion',
   techniques: 'Tekniikkakirjasto — Reflexion',
   timer: 'Eräajastin — Reflexion',
   history: 'Treenihistoria — Reflexion',
@@ -75,30 +78,89 @@ class ViewErrorBoundary extends Component<{ children: React.ReactNode }, ErrorBo
   }
 }
 
-function readTabFromHash(): NavTab {
-  if (typeof window === 'undefined') return 'dashboard';
-  const raw = window.location.hash.replace(/^#\/?/, '').trim() as NavTab;
-  return VALID_TABS.has(raw) ? raw : 'dashboard';
+function readSavedHomeSubView(): HomeSubView {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage.getItem(HOME_SUBVIEW_KEY) === 'trends') {
+      return 'trends';
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return 'today';
+}
+
+function saveHomeSubView(subView: HomeSubView): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.setItem(HOME_SUBVIEW_KEY, subView);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+interface ParsedRoute {
+  tab: NavTab;
+  subView?: HomeSubView;
+  quickLog: boolean;
+}
+
+function parseRouteFromHash(currentTab: NavTab = 'today'): ParsedRoute {
+  if (typeof window === 'undefined') {
+    return { tab: 'today', subView: 'today', quickLog: false };
+  }
+  const raw = window.location.hash.replace(/^#\/?/, '').trim();
+  if (!raw || raw === 'today' || raw === 'dashboard') {
+    return { tab: 'today', subView: readSavedHomeSubView(), quickLog: false };
+  }
+  if (raw === 'trends') {
+    return { tab: 'today', subView: 'trends', quickLog: false };
+  }
+  if (raw === 'log') {
+    return { tab: currentTab, quickLog: true };
+  }
+  if (VALID_TABS.has(raw as NavTab)) {
+    return { tab: raw as NavTab, quickLog: false };
+  }
+  return { tab: 'today', subView: readSavedHomeSubView(), quickLog: false };
+}
+
+function hashForTab(tab: NavTab, subView: HomeSubView): string {
+  if (tab === 'today' && subView === 'trends') return '#trends';
+  return `#${tab}`;
 }
 
 const AppContent: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<NavTab>(() => readTabFromHash());
-  const [returnTab, setReturnTab] = useState<NavTab>('dashboard');
+  const [initialRoute] = useState<ParsedRoute>(() => parseRouteFromHash('today'));
+  const [activeTab, setActiveTab] = useState<NavTab>(initialRoute.tab);
+  const [homeSubView, setHomeSubView] = useState<HomeSubView>(
+    () => initialRoute.subView ?? readSavedHomeSubView()
+  );
+  const [quickLogOpen, setQuickLogOpen] = useState<boolean>(initialRoute.quickLog);
   const [editingSession, setEditingSession] = useState<TrainingSession | null>(null);
   const [preselect, setPreselect] = useState<QuickLogPreselect | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
+  const activeTabRef = useRef<NavTab>(activeTab);
+  activeTabRef.current = activeTab;
+  const quickLogBeforeCloseRef = useRef<(() => boolean) | null>(null);
+
+  useEffect(() => {
+    saveHomeSubView(homeSubView);
+  }, [homeSubView]);
+
   useEffect(() => {
     const handleHashChange = () => {
-      const next = readTabFromHash();
-      setActiveTab((prev) => {
-        if (prev === next) return prev;
-        if (next !== 'log') {
-          setEditingSession(null);
-          setPreselect(null);
-        }
-        return next;
-      });
+      const next = parseRouteFromHash(activeTabRef.current);
+      setActiveTab(next.tab);
+      if (next.subView !== undefined) {
+        setHomeSubView(next.subView);
+      }
+      setQuickLogOpen(next.quickLog);
+      if (!next.quickLog) {
+        setEditingSession(null);
+        setPreselect(null);
+      }
     };
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
@@ -106,60 +168,74 @@ const AppContent: React.FC = () => {
 
   useEffect(() => {
     if (typeof document !== 'undefined') {
-      document.title =
-        activeTab === 'log' && editingSession ? 'Muokkaa treeniä — Reflexion' : TAB_TITLES[activeTab];
+      if (quickLogOpen) {
+        document.title = editingSession ? 'Muokkaa treeniä — Reflexion' : 'Kirjaa treeni — Reflexion';
+      } else if (activeTab === 'today' && homeSubView === 'trends') {
+        document.title = 'Trendit — Reflexion';
+      } else {
+        document.title = TAB_TITLES[activeTab];
+      }
     }
+  }, [activeTab, homeSubView, quickLogOpen, editingSession]);
+
+  useEffect(() => {
     if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
       if (!/jsdom/i.test(navigator.userAgent ?? '')) {
         window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
       }
     }
-  }, [activeTab, editingSession]);
+  }, [activeTab]);
 
-  const navigateToTab = (tab: NavTab) => {
-    setActiveTab(tab);
-    if (typeof window !== 'undefined') {
-      const nextHash = `#${tab}`;
-      if (window.location.hash !== nextHash) {
-        window.location.hash = nextHash;
-      }
+  const setHashSilentlyIfNeeded = (nextHash: string) => {
+    if (typeof window !== 'undefined' && window.location.hash !== nextHash) {
+      window.location.hash = nextHash;
     }
-  };
-
-  const handleOpenQuickLog = (opts?: QuickLogPreselect) => {
-    setReturnTab(activeTab === 'log' ? 'dashboard' : activeTab);
-    setEditingSession(null);
-    setPreselect(opts ?? null);
-    navigateToTab('log');
-  };
-
-  const handleEditSession = (session: TrainingSession) => {
-    setReturnTab(activeTab === 'log' ? 'history' : activeTab);
-    setPreselect(null);
-    setEditingSession(session);
-    navigateToTab('log');
   };
 
   const handleTabChange = (tab: NavTab) => {
-    if (tab !== 'log') {
-      setEditingSession(null);
-      setPreselect(null);
+    setQuickLogOpen(false);
+    setEditingSession(null);
+    setPreselect(null);
+    setActiveTab(tab);
+    setHashSilentlyIfNeeded(hashForTab(tab, homeSubView));
+  };
+
+  const handleOpenQuickLog = (opts?: QuickLogPreselect) => {
+    setEditingSession(null);
+    setPreselect(opts ?? null);
+    setQuickLogOpen(true);
+    setHashSilentlyIfNeeded('#log');
+  };
+
+  const handleEditSession = (session: TrainingSession) => {
+    setPreselect(null);
+    setEditingSession(session);
+    setQuickLogOpen(true);
+    setHashSilentlyIfNeeded('#log');
+  };
+
+  const handleCloseQuickLog = () => {
+    setQuickLogOpen(false);
+    setEditingSession(null);
+    setPreselect(null);
+    setHashSilentlyIfNeeded(hashForTab(activeTab, homeSubView));
+  };
+
+  const handleRequestCloseQuickLog = () => {
+    if (quickLogBeforeCloseRef.current && !quickLogBeforeCloseRef.current()) {
+      return;
     }
-    navigateToTab(tab);
+    handleCloseQuickLog();
   };
 
   const handleOpenSettings = () => {
-    setEditingSession(null);
-    setPreselect(null);
-    navigateToTab('settings');
+    handleTabChange('settings');
   };
 
-  const handleQuickLogDone = () => {
-    const target = editingSession || preselect ? returnTab : 'dashboard';
-    setEditingSession(null);
-    setPreselect(null);
-    navigateToTab(target);
-  };
+  const handleChangeHomeSubView = useCallback((nextSubView: HomeSubView) => {
+    setHomeSubView(nextSubView);
+    setHashSilentlyIfNeeded(hashForTab('today', nextSubView));
+  }, []);
 
   const openAuthModal = useCallback(() => setAuthModalOpen(true), []);
   const closeAuthModal = useCallback(() => setAuthModalOpen(false), []);
@@ -168,25 +244,21 @@ const AppContent: React.FC = () => {
     <>
       <Layout
         activeTab={activeTab}
+        quickLogOpen={quickLogOpen}
         onTabChange={handleTabChange}
+        onOpenQuickLog={() => handleOpenQuickLog()}
         onOpenAuth={openAuthModal}
         onOpenSyncSettings={handleOpenSettings}
       >
         <ViewErrorBoundary key={activeTab}>
           <Suspense fallback={<ViewSkeleton />}>
-            {activeTab === 'dashboard' && (
+            {activeTab === 'today' && (
               <DashboardView
+                subView={homeSubView}
+                onChangeSubView={handleChangeHomeSubView}
                 onQuickLog={handleOpenQuickLog}
                 onEditSession={handleEditSession}
                 onOpenTechniques={() => handleTabChange('techniques')}
-              />
-            )}
-            {activeTab === 'log' && (
-              <QuickLogView
-                editingSession={editingSession}
-                preselect={preselect}
-                onFinish={handleQuickLogDone}
-                onCancel={editingSession || preselect ? handleQuickLogDone : undefined}
               />
             )}
             {activeTab === 'techniques' && <TechniquesView onQuickLog={handleOpenQuickLog} />}
@@ -204,6 +276,34 @@ const AppContent: React.FC = () => {
           </Suspense>
         </ViewErrorBoundary>
       </Layout>
+
+      {quickLogOpen && (
+        <Modal
+          open={quickLogOpen}
+          onClose={handleRequestCloseQuickLog}
+          labelledBy="quicklog-overlay-title"
+          backdropClassName="modal-backdrop-sheet"
+          cardClassName="modal-card-sheet"
+          autoFocusDesktopOnly
+        >
+          <span id="quicklog-overlay-title" className="sr-only">
+            {editingSession ? 'Muokkaa treeniä' : 'Kirjaa treeni'}
+          </span>
+          <div className="quicklog-sheet-scroll">
+            <ViewErrorBoundary key={`quicklog-${editingSession?.id ?? 'new'}`}>
+              <Suspense fallback={<ViewSkeleton />}>
+                <QuickLogView
+                  editingSession={editingSession}
+                  preselect={preselect}
+                  beforeCloseRef={quickLogBeforeCloseRef}
+                  onFinish={handleCloseQuickLog}
+                  onCancel={handleCloseQuickLog}
+                />
+              </Suspense>
+            </ViewErrorBoundary>
+          </div>
+        </Modal>
+      )}
 
       {authModalOpen && (
         <Suspense fallback={null}>

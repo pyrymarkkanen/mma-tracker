@@ -434,9 +434,14 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     {yearSuffix}
                   </span>
                 </span>
-                <span className="week-group-count tabular-nums">
-                  {group.sessions.length === 1 ? '1 treeni' : `${group.sessions.length} treeniä`} &middot;{' '}
-                  {formatDurationHours(group.totalMinutes)}
+                <span className="week-group-summary tabular-nums">
+                  <span className="week-group-count">
+                    {group.sessions.length === 1 ? '1 treeni' : `${group.sessions.length} treeniä`} &middot;{' '}
+                    {formatDurationHours(group.totalMinutes)}
+                  </span>
+                  <span className="week-group-load-pill">
+                    Kuorma {group.totalLoad.toLocaleString('fi-FI')}
+                  </span>
                 </span>
               </button>
 

@@ -104,11 +104,8 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(
                 &middot;
               </span>
               <span className="session-duration tabular-nums">{session.durationMinutes} min</span>
-              <span className="session-meta-sep" aria-hidden="true">
-                &middot;
-              </span>
-              <span className={`session-rpe-text session-rpe-${rpeTone} tabular-nums`}>
-                RPE {session.rpe}
+              <span className={`session-load-pill session-load-${rpeTone} tabular-nums`}>
+                RPE {session.rpe} &middot; {sessionLoad.toLocaleString('fi-FI')}
               </span>
             </button>
 
@@ -137,15 +134,10 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(
 
           {(session.sessionTypes.length > 0 || validTopics.length > 0) && (
             <div className="session-meta-row">
-              {session.sessionTypes.map((st, idx) => (
-                <React.Fragment key={st}>
-                  {idx > 0 && (
-                    <span className="session-meta-sep" aria-hidden="true">
-                      &middot;
-                    </span>
-                  )}
-                  <span className="session-type-text">{SESSION_TYPE_LABELS[st]}</span>
-                </React.Fragment>
+              {session.sessionTypes.map((st) => (
+                <span key={st} className="session-type-chip">
+                  {SESSION_TYPE_LABELS[st]}
+                </span>
               ))}
               {session.sessionTypes.length > 0 && validTopics.length > 0 && (
                 <span className="session-badge-divider" aria-hidden="true" />

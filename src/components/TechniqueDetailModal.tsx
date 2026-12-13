@@ -210,8 +210,16 @@ export const TechniqueDetailModal: React.FC<TechniqueDetailModalProps> = ({
                   <h2 id={titleId} className="card-title modal-title-reset">
                     {name.trim() || technique.name}
                   </h2>
-                  <p className="card-subtitle">
-                    {topicMap.get(topicId)?.name ?? ''} &bull; {PROFICIENCY_LABELS[proficiency]}
+                  <p className="card-subtitle inline-row">
+                    {topicMap.get(topicId) && (
+                      <span
+                        className="color-dot"
+                        style={{ backgroundColor: topicMap.get(topicId)?.color ?? 'var(--text-muted)' }}
+                      />
+                    )}
+                    <span>
+                      {topicMap.get(topicId)?.name ?? ''} &bull; {PROFICIENCY_LABELS[proficiency]}
+                    </span>
                   </p>
                 </div>
                 <button

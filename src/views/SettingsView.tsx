@@ -163,93 +163,99 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
         </div>
       </div>
 
-      {/* Cloud Sync Card */}
-      <div className="card">
-        <div className="card-header">
-          <div>
-            <h2 className="card-title">Pilvisynkronointi</h2>
-            <p className="card-subtitle">
-              {user
-                ? `Kirjautunut: ${user.email}`
-                : 'Synkronoi treenit, tekniikat ja aihealueet turvallisesti laitteiden välillä.'}
-            </p>
-          </div>
-          {user && (
-            <span
-              className={`badge ${
-                syncStatus === 'synced'
-                  ? 'badge-success'
-                  : syncStatus === 'syncing'
-                    ? 'badge-info'
-                    : syncStatus === 'error'
-                      ? 'badge-accent'
-                      : syncStatus === 'offline'
-                        ? 'badge-warn'
-                        : ''
-              }`}
-            >
-              {syncStatus === 'synced' && 'Synkronoitu'}
-              {syncStatus === 'syncing' && 'Synkronoidaan…'}
-              {syncStatus === 'offline' && 'Offline — muutokset jonossa'}
-              {syncStatus === 'error' && 'Synkronointivirhe'}
-              {syncStatus === 'local' && 'Paikallinen'}
-            </span>
-          )}
-        </div>
-
-        {!isConfigured ? (
-          <p className="card-subtitle modal-subtitle-reset">
-            Paikallinen tallennus — treenit ja tekniikat säilyvät tässä selaimessa. Voit ottaa
-            varmuuskopion JSON-tiedostona alta.
-          </p>
-        ) : !user ? (
-          <div className="stack-sm">
-            <div className="inline-row">
-              <button type="button" className="btn btn-primary btn-sm" onClick={onOpenAuth}>
-                <LogIn size={15} />
-                Kirjaudu / Luo tili
-              </button>
-              <span className="muted-note">
-                Nykyiset paikalliset treenit yhdistetään tilillesi kirjautuessa.
-              </span>
+      {/* Cloud Sync Group */}
+      <section className="settings-section" aria-label="Pilvisynkronointi">
+        <h2 className="settings-section-label">Pilvisynkronointi</h2>
+        <div className="settings-group">
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <div className="settings-row-title">
+                {user ? user.email : 'Pilvitili'}
+              </div>
+              <div className="settings-row-desc">
+                {!isConfigured
+                  ? 'Paikallinen tallennus — treenit ja tekniikat säilyvät tässä selaimessa.'
+                  : user
+                    ? lastSyncedAt
+                      ? `Viimeksi synkronoitu ${formatSyncTimestamp(lastSyncedAt)}`
+                      : 'Tili yhdistetty pilvisynkronointiin.'
+                    : 'Synkronoi treenit, tekniikat ja aihealueet turvallisesti laitteiden välillä.'}
+              </div>
             </div>
-            {lastSyncedUserId && (
-              <p className="card-subtitle modal-subtitle-reset">
-                Huomio: tämä laite on ollut aiemmin yhdistettynä pilvitiliin. Toiselle tilille
-                kirjautuminen korvaa paikallisen välimuistin kyseisen tilin tiedoilla.
-              </p>
-            )}
-          </div>
-        ) : (
-          <div className="stack-sm">
-            <div className="inline-row">
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => void syncNow({ forceFull: true })}
-                disabled={syncStatus === 'syncing'}
-              >
-                <RefreshCw size={15} className={syncStatus === 'syncing' ? 'spin' : ''} />
-                {syncStatus === 'syncing' ? 'Synkronoidaan…' : 'Synkronoi nyt'}
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => void handleSignOut()}
-              >
-                <LogOut size={15} />
-                Kirjaudu ulos
-              </button>
-              {lastSyncedAt && (
-                <span className="muted-note">
-                  Viimeksi synkronoitu: {formatSyncTimestamp(lastSyncedAt)}
+
+            <div className="settings-row-control">
+              {user && (
+                <span
+                  className={`badge ${
+                    syncStatus === 'synced'
+                      ? 'badge-success'
+                      : syncStatus === 'syncing'
+                        ? 'badge-info'
+                        : syncStatus === 'error'
+                          ? 'badge-danger'
+                          : syncStatus === 'offline'
+                            ? 'badge-warn'
+                            : ''
+                  }`}
+                >
+                  {syncStatus === 'synced' && 'Synkronoitu'}
+                  {syncStatus === 'syncing' && 'Synkronoidaan…'}
+                  {syncStatus === 'offline' && 'Offline — jonossa'}
+                  {syncStatus === 'error' && 'Synkronointivirhe'}
+                  {syncStatus === 'local' && 'Paikallinen'}
                 </span>
               )}
+
+              {isConfigured && !user && (
+                <button type="button" className="btn btn-primary btn-sm" onClick={onOpenAuth}>
+                  <LogIn size={15} />
+                  Kirjaudu / Luo tili
+                </button>
+              )}
+
+              {user && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => void syncNow({ forceFull: true })}
+                    disabled={syncStatus === 'syncing'}
+                  >
+                    <RefreshCw size={15} className={syncStatus === 'syncing' ? 'spin' : ''} />
+                    {syncStatus === 'syncing' ? 'Synkronoidaan…' : 'Synkronoi nyt'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => void handleSignOut()}
+                  >
+                    <LogOut size={15} />
+                    Kirjaudu ulos
+                  </button>
+                </>
+              )}
             </div>
-            {hasPendingChanges && syncStatus !== 'syncing' && (
+          </div>
+
+          {isConfigured && !user && (
+            <div className="settings-row">
+              <p className="card-subtitle modal-subtitle-reset">
+                Nykyiset paikalliset treenit yhdistetään tilillesi kirjautuessa.
+                {lastSyncedUserId
+                  ? ' Huomio: tämä laite on ollut aiemmin yhdistettynä pilvitiliin — toiselle tilille kirjautuminen korvaa paikallisen välimuistin.'
+                  : ''}
+              </p>
+            </div>
+          )}
+
+          {user && hasPendingChanges && syncStatus !== 'syncing' && (
+            <div className="settings-row">
               <div className="text-warn">Paikallisia muutoksia odottaa synkronointia pilveen.</div>
-            )}
-            {syncStatus === 'offline' && (
+            </div>
+          )}
+
+          {user && syncStatus === 'offline' && (
+            <div className="settings-row">
               <div className="sync-offline-note">
                 <CloudOff size={14} />
                 <span>
@@ -257,8 +263,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
                   yhteyden palattua.
                 </span>
               </div>
-            )}
-            {syncError && (
+            </div>
+          )}
+
+          {user && syncError && (
+            <div className="settings-row">
               <div className="auth-alert auth-alert-error sync-error-banner" role="alert">
                 <span>{syncError}</span>
                 <button
@@ -269,26 +278,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
                   Yritä uudelleen
                 </button>
               </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Training Preferences & Local Summary Card */}
-      <div className="card">
-        <div className="card-header">
-          <div>
-            <h2 className="card-title">Harjoitusasetukset &amp; tiedot</h2>
-            <p className="card-subtitle">Viikkotavoite ja uuden kirjauksen oletusarvot</p>
-          </div>
+            </div>
+          )}
         </div>
+      </section>
 
-        <div className="cards-grid-2">
-          <div>
-            <label className="field-label" htmlFor="settings-goal-mode">
-              Viikkotavoite
-            </label>
-            <div className="inline-row">
+      {/* Training Preferences Group */}
+      <section className="settings-section" aria-label="Harjoitusasetukset">
+        <h2 className="settings-section-label">Harjoitusasetukset</h2>
+        <div className="settings-group">
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <label className="settings-row-title" htmlFor="settings-goal-mode">
+                Viikkotavoite
+              </label>
+              <div className="settings-row-desc">Tavoite Tänään-näkymän renkaassa</div>
+            </div>
+            <div className="settings-row-control">
               <select
                 id="settings-goal-mode"
                 className="select goal-mode-select"
@@ -325,14 +331,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
             </div>
           </div>
 
-          <div>
-            <label className="field-label" htmlFor="settings-default-duration">
-              Uuden treenin oletuskesto &amp; RPE
-            </label>
-            <div className="inline-row">
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <label className="settings-row-title" htmlFor="settings-default-duration">
+                Oletuskesto
+              </label>
+              <div className="settings-row-desc">Uuden treenikirjauksen esitäytetty kesto</div>
+            </div>
+            <div className="settings-row-control">
               <select
                 id="settings-default-duration"
-                className="select flex-1"
+                className="select settings-select-compact"
                 value={defaultDuration}
                 onChange={(e) => updatePreferences({ defaultDurationMinutes: Number(e.target.value) })}
               >
@@ -342,9 +351,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
                   </option>
                 ))}
               </select>
+            </div>
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <label className="settings-row-title" htmlFor="settings-default-rpe">
+                Oletus-RPE
+              </label>
+              <div className="settings-row-desc">Oletusrasitus uudelle treenikirjaukselle</div>
+            </div>
+            <div className="settings-row-control">
               <select
+                id="settings-default-rpe"
                 aria-label="Uuden treenin oletus-RPE"
-                className="select flex-1"
+                className="select settings-select-compact"
                 value={defaultRpe}
                 onChange={(e) => updatePreferences({ defaultRpe: Number(e.target.value) })}
               >
@@ -357,100 +378,130 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
             </div>
           </div>
         </div>
+      </section>
 
-        <div className="settings-summary-pills tabular-nums">
-          <span className="badge">{data.sessions.length} treeniä</span>
-          <span className="badge">{data.techniques.length} tekniikkaa</span>
-          <span className="badge">{data.topics.length} aihealuetta</span>
-          <span className="badge">{preferences.templates.length} treenipohjaa</span>
-        </div>
-      </div>
+      {/* Saved Data & Backup Group */}
+      <section className="settings-section" aria-label="Tallennetut tiedot ja varmuuskopiointi">
+        <h2 className="settings-section-label">Tallennetut tiedot &amp; varmuuskopiointi</h2>
+        <div className="settings-group">
+          <div className="settings-row">
+            <div className="settings-summary-pills tabular-nums">
+              <span className="badge">{data.sessions.length} treeniä</span>
+              <span className="badge">{data.techniques.length} tekniikkaa</span>
+              <span className="badge">{data.topics.length} aihealuetta</span>
+              <span className="badge">{preferences.templates.length} treenipohjaa</span>
+            </div>
+          </div>
 
-      {/* Backup & Import Card */}
-      <div className="card">
-        <div className="card-header">
-          <div>
-            <h2 className="card-title">Varmuuskopiointi &amp; vienti</h2>
-            <p className="card-subtitle">
-              Data tallentuu automaattisesti selaimeesi. Vie JSON varmuuskopioksi tai CSV
-              taulukkolaskentaan.
-            </p>
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <div className="settings-row-title">Täysi JSON-varmuuskopio</div>
+              <div className="settings-row-desc">
+                Sisältää kaikki treenit, tekniikat, aihealueet ja asetukset
+              </div>
+            </div>
+            <div className="settings-row-control">
+              <button type="button" className="btn btn-secondary btn-sm" onClick={handleExportJson}>
+                <Download size={15} />
+                Vie JSON
+              </button>
+            </div>
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <div className="settings-row-title">Treenihistoria CSV-muodossa</div>
+              <div className="settings-row-desc">Taulukkolaskentaan tai ulkoiseen analyysiin</div>
+            </div>
+            <div className="settings-row-control">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={handleExportCsv}
+                disabled={data.sessions.length === 0}
+                title={
+                  data.sessions.length === 0
+                    ? 'Ei kirjattuja treenejä vietäväksi'
+                    : 'Vie treenihistoria CSV-tiedostona'
+                }
+              >
+                <FileSpreadsheet size={15} />
+                Vie CSV
+              </button>
+            </div>
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <div className="settings-row-title">Tuo varmuuskopio</div>
+              <div className="settings-row-desc">Yhdistä nykyisiin tietoihin tai korvaa kaikki</div>
+            </div>
+            <div className="settings-row-control">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload size={15} />
+                Tuo JSON
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="application/json,.json"
+                className="sr-only-file-input"
+                aria-hidden="true"
+                tabIndex={-1}
+                onChange={handleImportFile}
+              />
+            </div>
           </div>
         </div>
+      </section>
 
-        <div className="inline-row">
-          <button type="button" className="btn btn-secondary btn-sm" onClick={handleExportJson}>
-            <Download size={15} />
-            Vie JSON
-          </button>
+      {/* Danger Zone Group */}
+      <section className="settings-section" aria-label="Vaaravyöhyke">
+        <h2 className="settings-section-label settings-section-label-danger">Vaaravyöhyke</h2>
+        <div className="settings-group settings-group-danger">
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <div className="settings-row-title">Lataa esimerkkidata</div>
+              <div className="settings-row-desc">
+                Korvaa nykyiset treenit ja tekniikat esimerkkiharjoituksilla
+              </div>
+            </div>
+            <div className="settings-row-control">
+              <button
+                type="button"
+                className={`btn btn-sm ${data.sessions.length > 0 ? 'btn-danger' : 'btn-secondary'}`}
+                onClick={() => setConfirmDemoOpen(true)}
+              >
+                <Sparkles size={15} />
+                Lataa esimerkkidata
+              </button>
+            </div>
+          </div>
 
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={handleExportCsv}
-            disabled={data.sessions.length === 0}
-            title={
-              data.sessions.length === 0
-                ? 'Ei kirjattuja treenejä vietäväksi'
-                : 'Vie treenihistoria CSV-tiedostona'
-            }
-          >
-            <FileSpreadsheet size={15} />
-            Vie CSV
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <Upload size={15} />
-            Tuo JSON
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="application/json,.json"
-            className="sr-only-file-input"
-            aria-hidden="true"
-            tabIndex={-1}
-            onChange={handleImportFile}
-          />
-        </div>
-      </div>
-
-      {/* Danger Zone Card */}
-      <div className="card danger-zone-card">
-        <div className="card-header">
-          <div>
-            <h2 className="card-title danger-zone-title">Vaaravyöhyke</h2>
-            <p className="card-subtitle">
-              Nämä toiminnot korvaavat tai poistavat nykyiset treenisi, omat tekniikkasi ja
-              aihealueesi.
-            </p>
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <div className="settings-row-title">Nollaa data</div>
+              <div className="settings-row-desc">
+                Poistaa kaikki kirjatut treenit, omat tekniikat ja aihealueet pysyvästi
+              </div>
+            </div>
+            <div className="settings-row-control">
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                onClick={() => setConfirmResetOpen(true)}
+              >
+                <RotateCcw size={15} />
+                Nollaa data
+              </button>
+            </div>
           </div>
         </div>
-
-        <div className="inline-row">
-          <button
-            type="button"
-            className={`btn btn-sm ${data.sessions.length > 0 ? 'btn-danger' : 'btn-secondary'}`}
-            onClick={() => setConfirmDemoOpen(true)}
-          >
-            <Sparkles size={15} />
-            Lataa esimerkkidata
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-danger btn-sm"
-            onClick={() => setConfirmResetOpen(true)}
-          >
-            <RotateCcw size={15} />
-            Nollaa data
-          </button>
-        </div>
-      </div>
+      </section>
 
       {/* Confirm Demo Data Overwrite */}
       <ConfirmDialog

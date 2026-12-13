@@ -23,6 +23,8 @@ Kevyt, käveltävä kartta `mma-tracker`-koodipohjasta (`src/`, `supabase/`, inf
 | Kuorma / Kuormitus | `durationMinutes * rpe` (laskennallinen) | [compute-analytics](processes/compute-analytics.md) |
 | Ruostumassa (≥ 21 pv) | `isRusty` / `RUSTY_THRESHOLD_DAYS = 21` | [compute-analytics](processes/compute-analytics.md) |
 | Synkronointimetadata | `SyncMeta` (`reflexion_sync_meta_v1`) | [sync-meta](objects/sync/sync-meta.md) |
+| Tänään / Trendit (kotinäkymä) | `DashboardView` + lazy `TrendsPanel` (`#today` / `#trends`) | [views](objects/ui/views.md) |
+| Pikakirjaus (`+ Kirjaa treeni`) | `QuickLogView`-overlay (`Modal`-sheet, `#log`) | [views](objects/ui/views.md) |
 
 ## Reititys
 

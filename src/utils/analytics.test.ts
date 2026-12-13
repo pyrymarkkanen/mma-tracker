@@ -10,6 +10,7 @@ import {
   filterSessionsByRange,
   getActiveFocusNote,
   getAcwrTrend,
+  getCurrentWeekDays,
   getCurrentWeekProgress,
   getHeatmapData,
   getProficiencyNudges,
@@ -244,7 +245,18 @@ describe('analytics', () => {
     expect(deltas).not.toBeNull();
     expect(deltas?.sessionCountPct).toBe(100);
     expect(deltas?.totalMinutesPct).toBe(100);
+    expect(deltas?.totalLoadPct).toBe(146);
     expect(deltas?.avgRpeDiff).toBe(1);
+
+    const zeroLoadDeltas = calculateKpiDeltas(curKpi, {
+      ...prevKpi!,
+      totalMinutes: 0,
+      totalLoad: 0,
+      avgRpe: 0,
+    });
+    expect(zeroLoadDeltas?.totalLoadPct).toBeNull();
+    expect(zeroLoadDeltas?.totalMinutesPct).toBeNull();
+    expect(zeroLoadDeltas?.avgRpeDiff).toBeNull();
 
     const jabTech = { ...DEFAULT_TECHNIQUES[0], id: 'tech-jab', proficiency: 'learning' as const };
     const techStats = getTechniqueStats(sessions, curFiltered, [jabTech], DEFAULT_TOPICS, now);
@@ -346,5 +358,93 @@ describe('analytics', () => {
     expect(allCells.find((c) => c.date === '2026-11-29')?.rpeLevel).toBe(2);
     expect(allCells.find((c) => c.date === '2026-11-22')?.rpeLevel).toBe(1);
     expect(allCells.find((c) => c.date === '2026-11-15')?.rpeLevel).toBe(3);
+  });
+
+  it('builds Monday-Sunday week days with local dates, future flags, and daily aggregation', () => {
+    const wednesday = new Date(2026, 11, 2); // 2026-12-02 (Ke)
+    const sessions = [
+      // Outside current week (prior Sunday & next Monday) -> excluded
+      makeSession({ id: 'prev-sun', date: '2026-11-29', durationMinutes: 60, rpe: 9 }),
+      makeSession({ id: 'next-mon', date: '2026-12-07', durationMinutes: 60, rpe: 9 }),
+      // Monday: 2 sessions -> aggregate minutes, load, maxRpe
+      makeSession({ id: 'mon-am', date: '2026-11-30', durationMinutes: 45, rpe: 6 }),
+      makeSession({ id: 'mon-pm', date: '2026-11-30', durationMinutes: 75, rpe: 9 }),
+      // Wednesday (today)
+      makeSession({ id: 'wed', date: '2026-12-02', durationMinutes: 60, rpe: 7 }),
+    ];
+
+    const days = getCurrentWeekDays(sessions, wednesday);
+    expect(days).toHaveLength(7);
+    expect(days.map((d) => d.shortLabel)).toEqual(['Ma', 'Ti', 'Ke', 'To', 'Pe', 'La', 'Su']);
+    expect(days[0]).toEqual({
+      date: '2026-11-30',
+      shortLabel: 'Ma',
+      sessionCount: 2,
+      minutes: 120,
+      load: 45 * 6 + 75 * 9,
+      maxRpe: 9,
+      isToday: false,
+      isFuture: false,
+    });
+    expect(days[1]).toMatchObject({
+      date: '2026-12-01',
+      shortLabel: 'Ti',
+      sessionCount: 0,
+      minutes: 0,
+      load: 0,
+      maxRpe: 0,
+      isToday: false,
+      isFuture: false,
+    });
+    expect(days[2]).toMatchObject({
+      date: '2026-12-02',
+      shortLabel: 'Ke',
+      sessionCount: 1,
+      minutes: 60,
+      load: 420,
+      maxRpe: 7,
+      isToday: true,
+      isFuture: false,
+    });
+    expect(days[3].isFuture).toBe(true);
+    expect(days[6]).toMatchObject({
+      date: '2026-12-06',
+      shortLabel: 'Su',
+      isToday: false,
+      isFuture: true,
+    });
+
+    // When `now` is Sunday, Monday must still be Nov 30 and no days are future
+    const sundayDays = getCurrentWeekDays(sessions, now);
+    expect(sundayDays[0].date).toBe('2026-11-30');
+    expect(sundayDays[6]).toMatchObject({
+      date: '2026-12-06',
+      shortLabel: 'Su',
+      isToday: true,
+      isFuture: false,
+    });
+    expect(sundayDays.some((d) => d.isFuture)).toBe(false);
+  });
+
+  it('computes rounded weekly avgRpe and null for empty weeks in getWeeklyLoadTrend', () => {
+    const sessions = [
+      // Current week (2026-11-30 .. 2026-12-06): 3 sessions, RPE 8 + 7 + 7 = 22 -> 7.3
+      makeSession({ id: 'w0-1', date: '2026-12-06', durationMinutes: 60, rpe: 8 }),
+      makeSession({ id: 'w0-2', date: '2026-12-04', durationMinutes: 45, rpe: 7 }),
+      makeSession({ id: 'w0-3', date: '2026-12-01', durationMinutes: 30, rpe: 7 }),
+      // 2 weeks prior (2026-11-16 .. 2026-11-22): 2 sessions, RPE 6 + 9 = 15 -> 7.5
+      makeSession({ id: 'w2-1', date: '2026-11-20', durationMinutes: 50, rpe: 6 }),
+      makeSession({ id: 'w2-2', date: '2026-11-18', durationMinutes: 50, rpe: 9 }),
+    ];
+
+    const trend = getWeeklyLoadTrend(sessions, 4, now);
+    expect(trend).toHaveLength(4);
+    expect(trend[0].sessions).toBe(0);
+    expect(trend[0].avgRpe).toBeNull();
+    expect(trend[1].avgRpe).toBe(7.5);
+    expect(trend[2].sessions).toBe(0);
+    expect(trend[2].avgRpe).toBeNull();
+    expect(trend[3].sessions).toBe(3);
+    expect(trend[3].avgRpe).toBe(7.3);
   });
 });

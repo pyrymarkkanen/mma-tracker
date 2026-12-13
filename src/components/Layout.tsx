@@ -1,7 +1,7 @@
 import React from 'react';
 import {
+  Activity,
   AlertCircle,
-  BarChart3,
   BookOpen,
   CalendarDays,
   CheckCircle2,
@@ -11,7 +11,7 @@ import {
   Info,
   LogIn,
   LucideIcon,
-  PlusCircle,
+  Plus,
   RefreshCw,
   Settings,
   Timer,
@@ -23,28 +23,21 @@ import { useTraining } from '../context/TrainingContext';
 import { ReflexionLogo } from './ReflexionLogo';
 import { TimerMiniBar } from './TimerMiniBar';
 
-export type NavTab = 'dashboard' | 'log' | 'techniques' | 'timer' | 'history' | 'settings';
+export type NavTab = 'today' | 'techniques' | 'timer' | 'history' | 'settings';
 
 interface LayoutProps {
   activeTab: NavTab;
+  quickLogOpen: boolean;
   onTabChange: (tab: NavTab) => void;
+  onOpenQuickLog: () => void;
   onOpenAuth: () => void;
   onOpenSyncSettings?: () => void;
   children: React.ReactNode;
 }
 
-const SIDEBAR_NAV_ITEMS: { id: NavTab; label: string; icon: LucideIcon }[] = [
-  { id: 'dashboard', label: 'Tilastot', icon: BarChart3 },
+const PRIMARY_NAV_ITEMS: { id: Exclude<NavTab, 'settings'>; label: string; icon: LucideIcon }[] = [
+  { id: 'today', label: 'Tänään', icon: Activity },
   { id: 'techniques', label: 'Tekniikat', icon: BookOpen },
-  { id: 'timer', label: 'Ajastin', icon: Timer },
-  { id: 'history', label: 'Historia', icon: CalendarDays },
-  { id: 'settings', label: 'Asetukset', icon: Settings },
-];
-
-const MOBILE_NAV_ITEMS: { id: NavTab; label: string; icon: LucideIcon }[] = [
-  { id: 'dashboard', label: 'Tilastot', icon: BarChart3 },
-  { id: 'techniques', label: 'Tekniikat', icon: BookOpen },
-  { id: 'log', label: 'Kirjaa', icon: PlusCircle },
   { id: 'timer', label: 'Ajastin', icon: Timer },
   { id: 'history', label: 'Historia', icon: CalendarDays },
 ];
@@ -62,7 +55,9 @@ function formatRelativeSyncTime(iso: string): string {
 
 export const Layout: React.FC<LayoutProps> = ({
   activeTab,
+  quickLogOpen,
   onTabChange,
+  onOpenQuickLog,
   onOpenAuth,
   onOpenSyncSettings,
   children,
@@ -81,7 +76,7 @@ export const Layout: React.FC<LayoutProps> = ({
     syncNow,
   } = useTraining();
 
-  const showTimerBar = activeTab !== 'timer' && isSessionInProgress;
+  const showTimerBar = (activeTab !== 'timer' || quickLogOpen) && isSessionInProgress;
 
   const renderSyncBadge = () => {
     if (!user) {
@@ -151,7 +146,7 @@ export const Layout: React.FC<LayoutProps> = ({
       </a>
 
       <aside className="sidebar">
-        <div>
+        <div className="sidebar-top">
           <div className="brand-lockup">
             <ReflexionLogo size={30} />
             <div className="brand-title brand-wordmark">
@@ -161,16 +156,17 @@ export const Layout: React.FC<LayoutProps> = ({
 
           <button
             type="button"
-            onClick={() => onTabChange('log')}
-            aria-current={activeTab === 'log' ? 'page' : undefined}
-            className={`btn btn-primary sidebar-cta-btn ${activeTab === 'log' ? 'active' : ''}`}
+            onClick={onOpenQuickLog}
+            aria-expanded={quickLogOpen}
+            aria-haspopup="dialog"
+            className={`btn btn-primary sidebar-cta-btn ${quickLogOpen ? 'active' : ''}`}
           >
-            <PlusCircle size={18} />
+            <Plus size={18} strokeWidth={2.4} />
             <span>Kirjaa treeni</span>
           </button>
 
           <nav className="sidebar-nav" aria-label="Päänavigaatio">
-            {SIDEBAR_NAV_ITEMS.map((item) => {
+            {PRIMARY_NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               return (
                 <button
@@ -188,83 +184,95 @@ export const Layout: React.FC<LayoutProps> = ({
           </nav>
         </div>
 
-        {!user && !isConfigured ? (
-          <div className="sidebar-footer sidebar-footer-quiet">
-            <span className="tabular-nums">Paikallinen &middot; {data.sessions.length} treeniä</span>
-          </div>
-        ) : (
-          <div className="sidebar-footer sync-card-footer">
-            <div className="sync-header-row">
-              <span className="sync-status-label" style={{ color: syncBadge.color }}>
-                {syncBadge.icon}
-                {syncBadge.label}
-              </span>
+        <div className="sidebar-bottom">
+          <button
+            type="button"
+            onClick={() => onTabChange('settings')}
+            aria-current={activeTab === 'settings' ? 'page' : undefined}
+            className={`sidebar-nav-btn sidebar-settings-btn ${activeTab === 'settings' ? 'active' : ''}`}
+          >
+            <Settings size={18} />
+            <span>Asetukset</span>
+          </button>
 
-              {user && isConfigured && (
+          {!user && !isConfigured ? (
+            <div className="sidebar-footer sidebar-footer-quiet">
+              <span className="tabular-nums">Paikallinen &middot; {data.sessions.length} treeniä</span>
+            </div>
+          ) : (
+            <div className="sidebar-footer sync-card-footer">
+              <div className="sync-header-row">
+                <span className="sync-status-label" style={{ color: syncBadge.color }}>
+                  {syncBadge.icon}
+                  {syncBadge.label}
+                </span>
+
+                {user && isConfigured && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm sync-refresh-btn"
+                    onClick={() => void syncNow()}
+                    disabled={syncStatus === 'syncing'}
+                    title="Synkronoi nyt"
+                    aria-label="Synkronoi nyt"
+                  >
+                    <RefreshCw size={13} className={syncStatus === 'syncing' ? 'spin' : ''} />
+                  </button>
+                )}
+              </div>
+
+              {user?.email && (
+                <div className="sync-meta-text sync-user-email" title={user.email}>
+                  {user.email}
+                </div>
+              )}
+
+              {user && lastSyncedAt && (
+                <div className="sync-meta-text">
+                  Synkronoitu {formatRelativeSyncTime(lastSyncedAt)}
+                </div>
+              )}
+
+              {user && hasPendingChanges && syncStatus !== 'syncing' && (
+                <div className="sync-pending-text">Odottavia paikallisia muutoksia</div>
+              )}
+
+              {user && isConfigured && syncError && (
+                <div className="sync-error-box">
+                  <div className="sync-error-text">{syncError}</div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm full-width"
+                    onClick={() => void syncNow()}
+                  >
+                    <RefreshCw size={13} />
+                    Yritä uudelleen
+                  </button>
+                </div>
+              )}
+
+              <div className={`tabular-nums ${!user && isConfigured ? 'sync-counts-spaced' : ''}`}>
+                {data.sessions.length} treeniä &middot; {data.techniques.length} tekniikkaa
+              </div>
+
+              {!user && isConfigured && (
                 <button
                   type="button"
-                  className="btn btn-ghost btn-sm sync-refresh-btn"
-                  onClick={() => void syncNow()}
-                  disabled={syncStatus === 'syncing'}
-                  title="Synkronoi nyt"
-                  aria-label="Synkronoi nyt"
+                  className="btn btn-secondary btn-sm full-width sync-login-btn"
+                  onClick={onOpenAuth}
                 >
-                  <RefreshCw size={13} className={syncStatus === 'syncing' ? 'spin' : ''} />
+                  <LogIn size={14} />
+                  <span>Kirjaudu</span>
                 </button>
               )}
             </div>
-
-            {user?.email && (
-              <div className="sync-meta-text sync-user-email" title={user.email}>
-                {user.email}
-              </div>
-            )}
-
-            {user && lastSyncedAt && (
-              <div className="sync-meta-text">
-                Synkronoitu {formatRelativeSyncTime(lastSyncedAt)}
-              </div>
-            )}
-
-            {user && hasPendingChanges && syncStatus !== 'syncing' && (
-              <div className="sync-pending-text">Odottavia paikallisia muutoksia</div>
-            )}
-
-            {user && isConfigured && syncError && (
-              <div className="sync-error-box">
-                <div className="sync-error-text">{syncError}</div>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm full-width"
-                  onClick={() => void syncNow()}
-                >
-                  <RefreshCw size={13} />
-                  Yritä uudelleen
-                </button>
-              </div>
-            )}
-
-            <div className={`tabular-nums ${!user && isConfigured ? 'sync-counts-spaced' : ''}`}>
-              {data.sessions.length} treeniä &middot; {data.techniques.length} tekniikkaa
-            </div>
-
-            {!user && isConfigured && (
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm full-width sync-login-btn"
-                onClick={onOpenAuth}
-              >
-                <LogIn size={14} />
-                <span>Kirjaudu</span>
-              </button>
-            )}
-          </div>
-        )}
+          )}
+        </div>
       </aside>
 
       <header className="mobile-header">
         <div className="brand-lockup" aria-label="Reflexion">
-          <ReflexionLogo size={28} />
+          <ReflexionLogo size={26} />
           <span className="brand-wordmark brand-wordmark-mobile">
             REFLE<span className="brand-wordmark-accent">XION</span>
           </span>
@@ -312,23 +320,53 @@ export const Layout: React.FC<LayoutProps> = ({
         {children}
       </main>
 
-      <TimerMiniBar activeTab={activeTab} onOpenTimer={() => onTabChange('timer')} />
+      <TimerMiniBar
+        activeTab={activeTab}
+        quickLogOpen={quickLogOpen}
+        onOpenTimer={() => onTabChange('timer')}
+      />
 
       <nav className="bottom-nav" aria-label="Mobiilinavigaatio">
-        {MOBILE_NAV_ITEMS.map((item) => {
+        {PRIMARY_NAV_ITEMS.slice(0, 2).map((item) => {
           const Icon = item.icon;
-          const isPrimaryLog = item.id === 'log';
           return (
             <button
               key={item.id}
               type="button"
               onClick={() => onTabChange(item.id)}
               aria-current={activeTab === item.id ? 'page' : undefined}
-              className={`bottom-nav-btn ${activeTab === item.id ? 'active' : ''} ${
-                isPrimaryLog ? 'bottom-nav-btn-primary' : ''
-              }`}
+              className={`bottom-nav-btn ${activeTab === item.id ? 'active' : ''}`}
             >
-              <Icon size={isPrimaryLog ? 22 : 19} />
+              <Icon size={19} />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+
+        <button
+          type="button"
+          onClick={onOpenQuickLog}
+          aria-label="Kirjaa treeni"
+          aria-expanded={quickLogOpen}
+          aria-haspopup="dialog"
+          className={`bottom-nav-btn bottom-nav-btn-primary ${quickLogOpen ? 'active' : ''}`}
+        >
+          <span className="bottom-nav-fab" aria-hidden="true">
+            <Plus size={22} strokeWidth={2.5} />
+          </span>
+        </button>
+
+        {PRIMARY_NAV_ITEMS.slice(2).map((item) => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onTabChange(item.id)}
+              aria-current={activeTab === item.id ? 'page' : undefined}
+              className={`bottom-nav-btn ${activeTab === item.id ? 'active' : ''}`}
+            >
+              <Icon size={19} />
               <span>{item.label}</span>
             </button>
           );

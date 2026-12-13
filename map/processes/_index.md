@@ -2,6 +2,6 @@
 # Processes
 
 - [backup-restore](backup-restore.md) - JSON-varmuuskopion vienti/tuonti, esimerkkidatan lataus ja datan nollaus (verified)
-- [compute-analytics](compute-analytics.md) - Paikallisen päivämäärälaskennan, KPI-lukujen, viikkoputken, heatmapin ja ruostumisen laskenta (verified)
-- [log-session](log-session.md) - Treenin kirjaaminen, muokkaus tai poisto UI:sta paikalliseen tilaan ja synkronointijonoon (verified)
+- [compute-analytics](compute-analytics.md) - Paikallisen päivämäärälaskennan, KPI-lukujen, viikon rytmin, heatmapin ja ruostumisen laskenta (verified)
+- [log-session](log-session.md) - Treenin kirjaaminen, muokkaus tai poisto QuickLog-overlaysta paikalliseen tilaan ja synkronointijonoon (verified)
 - [sync-cloud](sync-cloud.md) - Offline-first kaksisuuntainen pilvisynkronointi Supabasen kanssa (pull -> LWW merge -> push) (verified)

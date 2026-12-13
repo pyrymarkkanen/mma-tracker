@@ -3,8 +3,8 @@ type: object
 cluster: domain
 universe: live
 status: verified
-verified_at: 2026-12-06
-verified_ref: main@0512a55
+verified_at: 2026-12-13
+verified_ref: redesign/oura-whoop
 description: Aihealue tai laji (Topic), johon tekniikat ja treenit ryhmitellään
 entity: src/types/training.ts
 ---
@@ -23,7 +23,7 @@ Aihealue erottaa MMA-osa-alueet (`category: 'mma'`) muusta urheilusta (`category
 - Väripaletti: `TOPIC_COLOR_PRESETS` (10 hex-väriä)
 - Tallennusjärjestys säilytetään pilvessä `sort_order`-kentällä (`RemoteTopicRow`)
 
-Citations: `src/types/training.ts:7-14`, `src/types/training.ts:87-98`, `src/utils/sync.ts:29-38`
+Citations: `src/types/training.ts:7-14`, `src/types/training.ts:152-177`, `src/utils/sync.ts:33-42`
 
 ## Connected to
 
@@ -43,7 +43,7 @@ Citations: `src/types/training.ts:7-14`, `src/types/training.ts:87-98`, `src/uti
 | :--- | :--- |
 | `TrainingContext` | reads / writes (`addTopic`, `updateTopic`, `deleteTopic`) |
 | `QuickLogView`, `TechniquesView` | reads / writes |
-| `DashboardView`, `HistoryView` | reads (tutkakaavio, suodatus, badget) |
+| `DashboardView`, `TrendsPanel`, `HistoryView` | reads (tutkakaavio/jakauma, suodatus, badget) |
 
 ## See
 

@@ -830,7 +830,14 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
                   className="tech-meta-proficiency"
                   title="Taitotaso — avaa kortti muokataksesi"
                 >
-                  <span className="proficiency-bars" aria-hidden="true">
+                  <span
+                    className={`proficiency-bars ${
+                      technique.proficiency === 'go_to'
+                        ? 'proficiency-bars-gold'
+                        : 'proficiency-bars-sapphire'
+                    }`}
+                    aria-hidden="true"
+                  >
                     {[0, 1, 2, 3].map((i) => (
                       <span
                         key={i}
@@ -848,25 +855,24 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
                     <span>{technique.positionTag}</span>
                   </>
                 )}
-                <span className="tech-meta-sep" aria-hidden="true">
-                  &middot;
-                </span>
                 {stat.daysSinceLastPracticed !== null ? (
                   <span
-                    className={`tabular-nums ${
+                    className={`tech-freshness-pill tabular-nums ${
                       stat.isRusty
-                        ? 'tech-meta-rusty'
+                        ? 'tech-freshness-pill-rusty'
                         : stat.daysSinceLastPracticed <= 10
-                          ? 'tech-meta-fresh'
-                          : 'tech-meta-fading'
+                          ? 'tech-freshness-pill-fresh'
+                          : 'tech-freshness-pill-age'
                     }`}
                   >
                     {stat.daysSinceLastPracticed === 0
                       ? 'Tänään'
-                      : `${stat.daysSinceLastPracticed} pv sitten`}
+                      : stat.isRusty
+                        ? `Ruostumassa · ${stat.daysSinceLastPracticed} pv`
+                        : `${stat.daysSinceLastPracticed} pv`}
                   </span>
                 ) : (
-                  <span className="tech-meta-none">Kokeilematta</span>
+                  <span className="tech-freshness-pill tech-freshness-pill-none">Kokeilematta</span>
                 )}
               </div>
 

@@ -3,8 +3,8 @@ type: object
 cluster: sync
 universe: live
 status: verified
-verified_at: 2026-12-06
-verified_ref: main@0512a55
+verified_at: 2026-12-13
+verified_ref: redesign/oura-whoop
 description: Supabase-asiakas (src/lib/supabase.ts) ja autentikaatiokonteksti (AuthContext)
 entity: src/context/AuthContext.tsx
 ---
@@ -35,7 +35,7 @@ Citations: `src/lib/supabase.ts:3-16`, `src/context/AuthContext.tsx:10-46`, `src
 
 ## If you change this
 
-- **Hits:** `src/lib/supabase.ts`, `src/context/AuthContext.tsx`, `src/components/AuthModal.tsx`, `src/components/Layout.tsx`, `src/views/HistoryView.tsx`, `src/context/TrainingContext.tsx`, `.github/workflows/deploy.yml` (env-muuttujat)
+- **Hits:** `src/lib/supabase.ts`, `src/context/AuthContext.tsx`, `src/components/AuthModal.tsx`, `src/components/Layout.tsx`, `src/views/HistoryView.tsx`, `src/views/SettingsView.tsx`, `src/context/TrainingContext.tsx`, `.github/workflows/deploy.yml` (env-muuttujat)
 - **Does not hit:** `src/utils/analytics.ts`, `src/utils/storage.ts`, `src/views/DashboardView.tsx`, `src/views/QuickLogView.tsx`, `src/views/TechniquesView.tsx`
 
 ## Surfaces
@@ -43,7 +43,8 @@ Citations: `src/lib/supabase.ts:3-16`, `src/context/AuthContext.tsx:10-46`, `src
 | Surface | Role |
 | :--- | :--- |
 | `AuthModal` | writes (`signIn`, `signUp`, `resetPassword`) |
-| `HistoryView` | reads (`user`, `isConfigured`), writes (`signOut`) |
+| `HistoryView` | reads (`user`) |
+| `SettingsView` | reads (`user`, `isConfigured`), writes (`signOut`) |
 | `Layout`, `TrainingContext` | reads (`user`, `isConfigured`) |
 
 ## See

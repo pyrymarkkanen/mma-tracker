@@ -22,6 +22,7 @@ Suomenkielinen, offline-first PWA-sovellus MMA- ja urheilutreenien seurantaan (R
 | Korjaa laskentaa, heatmapia tai päivämääriä | [compute-analytics](map/processes/compute-analytics.md) |
 | Ymmärrä kirjautuminen tai offline-synkronointi | [sync-cloud](map/processes/sync-cloud.md) |
 | Muokkaa eräajastinta, esiasetuksia tai ääniefektejä | [views](map/objects/ui/views.md) + `src/context/TimerContext.tsx` + `src/utils/timerAudio.ts` |
+| Muokkaa navigaatiota, modaaleja tai ulkoasua (CSS-teema) | [navigation-shell](map/objects/ui/navigation-shell.md) + [views](map/objects/ui/views.md) |
 
 ## Komennot ja tarkistukset
 

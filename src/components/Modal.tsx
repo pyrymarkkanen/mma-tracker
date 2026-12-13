@@ -12,6 +12,7 @@ interface ModalProps {
   labelledBy: string;
   describedBy?: string;
   cardClassName?: string;
+  backdropClassName?: string;
   initialFocusRef?: React.RefObject<HTMLElement>;
   autoFocusDesktopOnly?: boolean;
   backdropClose?: boolean;
@@ -24,6 +25,7 @@ export const Modal: React.FC<ModalProps> = ({
   labelledBy,
   describedBy,
   cardClassName,
+  backdropClassName,
   initialFocusRef,
   autoFocusDesktopOnly = false,
   backdropClose = true,
@@ -101,7 +103,7 @@ export const Modal: React.FC<ModalProps> = ({
 
   return (
     <div
-      className="modal-backdrop"
+      className={backdropClassName ? `modal-backdrop ${backdropClassName}` : 'modal-backdrop'}
       onClick={(e) => {
         if (backdropClose && e.target === e.currentTarget) {
           onClose();

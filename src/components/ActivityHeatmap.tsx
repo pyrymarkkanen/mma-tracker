@@ -32,6 +32,13 @@ const MONTH_SHORT_FI = [
   'joulu',
 ];
 
+function getRpeTone(rpe: number): 'low' | 'mid' | 'hard' | 'max' {
+  if (rpe <= 4) return 'low';
+  if (rpe <= 6) return 'mid';
+  if (rpe <= 8) return 'hard';
+  return 'max';
+}
+
 function formatFinnishDate(dateStr: string): string {
   const d = parseISODate(dateStr);
   return d.toLocaleDateString('fi-FI', {
@@ -188,12 +195,36 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
 
   const activeCell = selectedDate ? cellMap.get(selectedDate) ?? null : null;
 
+  const { activeDays, activeWeeks, consistencyPct } = useMemo(() => {
+    let days = 0;
+    let activeWks = 0;
+    for (const week of weeks) {
+      let weekHasSession = false;
+      for (const cell of week.cells) {
+        if (!cell.isFuture && cell.count > 0) {
+          days += 1;
+          weekHasSession = true;
+        }
+      }
+      if (weekHasSession) activeWks += 1;
+    }
+    const pct = weeks.length > 0 ? Math.round((activeWks / weeks.length) * 100) : 0;
+    return { activeDays: days, activeWeeks: activeWks, consistencyPct: pct };
+  }, [weeks]);
+
   return (
     <div className="card">
       <div className="card-header">
         <div>
           <h2 className="card-title">Aktiivisuus</h2>
-          <p className="card-subtitle">Viimeiset 12 viikkoa &bull; punaisen sävy kuvaa RPE-intensiteettiä</p>
+          <p className="card-subtitle">Viimeiset 12 viikkoa &bull; sävyn kirkkaus kuvaa RPE-intensiteettiä</p>
+        </div>
+
+        <div className="heatmap-consistency-stats" aria-label="12 viikon johdonmukaisuus">
+          <span className="heatmap-stat-pill tabular-nums">{activeDays} aktiivista pv</span>
+          <span className="heatmap-stat-pill tabular-nums">
+            {activeWeeks}/{weeks.length} vko ({consistencyPct} %)
+          </span>
         </div>
       </div>
 
@@ -331,42 +362,48 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
                 const techNames = session.techniqueIds
                   .map((id) => techMap.get(id)?.name)
                   .filter((n): n is string => Boolean(n));
+                const validTopics = session.topicIds
+                  .map((tid) => topicMap.get(tid))
+                  .filter((topic): topic is NonNullable<typeof topic> => Boolean(topic));
                 const load = getSessionLoad(session);
+                const rpeTone = getRpeTone(session.rpe);
                 return (
                   <div key={session.id} className="heatmap-day-session">
                     <div className="heatmap-day-session-body">
                       <div className="inline-row">
                         <span className="heatmap-day-session-meta tabular-nums">
-                          {session.durationMinutes} min &bull; RPE {session.rpe}/10 &bull; Kuorma{' '}
-                          {load.toLocaleString('fi-FI')}
+                          {session.durationMinutes} min
+                        </span>
+                        <span className={`session-load-pill session-load-${rpeTone} tabular-nums`}>
+                          RPE {session.rpe} &middot; {load.toLocaleString('fi-FI')}
                         </span>
                         {session.sparringRounds && (
-                          <span className="badge">
+                          <span className="session-type-chip tabular-nums">
                             {session.sparringRounds}
                             {session.roundDurationMinutes
                               ? ` × ${session.roundDurationMinutes} min sparria`
                               : ' sparrierää'}
                           </span>
                         )}
-                        {session.sessionTypes.map((st) => (
-                          <span key={st} className="badge">
-                            {SESSION_TYPE_LABELS[st]}
-                          </span>
-                        ))}
-                        {session.topicIds.map((tid) => {
-                          const topic = topicMap.get(tid);
-                          if (!topic) return null;
-                          return (
-                            <span key={tid} className="badge">
-                              <span
-                                className="color-dot"
-                                style={{ backgroundColor: topic.color }}
-                              />
-                              {topic.name}
-                            </span>
-                          );
-                        })}
                       </div>
+                      {(session.sessionTypes.length > 0 || validTopics.length > 0) && (
+                        <div className="session-meta-row">
+                          {session.sessionTypes.map((st) => (
+                            <span key={st} className="session-type-chip">
+                              {SESSION_TYPE_LABELS[st]}
+                            </span>
+                          ))}
+                          {session.sessionTypes.length > 0 && validTopics.length > 0 && (
+                            <span className="session-badge-divider" aria-hidden="true" />
+                          )}
+                          {validTopics.map((topic) => (
+                            <span key={topic.id} className="session-topic-item">
+                              <span className="color-dot" style={{ backgroundColor: topic.color }} />
+                              <span>{topic.name}</span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
                       {techNames.length > 0 && (
                         <div className="heatmap-day-session-detail">
                           <strong>Tekniikat:</strong> {techNames.join(', ')}

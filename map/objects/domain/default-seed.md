@@ -3,8 +3,8 @@ type: object
 cluster: domain
 universe: live
 status: verified
-verified_at: 2026-12-06
-verified_ref: main@0512a55
+verified_at: 2026-12-13
+verified_ref: redesign/oura-whoop
 description: Deterministiset oletusaiheet, tekniikat (positioilla ja Gameplan-ketjuilla) ja 26 esimerkkiharjoituksen demodata
 entity: src/data/defaultSeed.ts
 ---
@@ -44,7 +44,7 @@ Citations: `src/data/defaultSeed.ts:4-12`, `src/data/defaultSeed.ts:16-252`, `sr
 | :--- | :--- |
 | `storage.ts` (`loadAppData`) | reads (`createInitialAppData` ensikäynnistyksessä) |
 | `TrainingContext` | reads (`loadDemoData`, `resetData`, tilin vaihto) |
-| `DashboardView`, `HistoryView` | triggers `loadDemoData` / `resetData` |
+| `DashboardView`, `SettingsView` | triggers `loadDemoData` / `resetData` |
 
 ## See
 

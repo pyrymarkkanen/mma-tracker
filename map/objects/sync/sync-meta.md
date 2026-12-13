@@ -3,8 +3,8 @@ type: object
 cluster: sync
 universe: live
 status: verified
-verified_at: 2026-12-06
-verified_ref: main@0512a55
+verified_at: 2026-12-13
+verified_ref: redesign/oura-whoop
 description: Paikallinen synkronointimetadata (SyncMeta), aikaleimat ja tombstone-poistot
 entity: src/utils/sync.ts
 ---
@@ -25,7 +25,7 @@ Paikallisesti `localStorage`-avaimella `reflexion_sync_meta_v1` säilytettävä 
 - `preferencesUpdatedAt: string | null`, `hasPendingChanges: boolean`, `lastSyncedAt: string | null`, `lastSyncedUserId: string | null`
 - `SyncStatus`: `'local' | 'syncing' | 'synced' | 'offline' | 'error'`
 
-Citations: `src/utils/sync.ts:12-27`, `src/utils/sync.ts:108-167`, `src/utils/sync.ts:169-227`
+Citations: `src/utils/sync.ts:15-31`, `src/utils/sync.ts:133-220`
 
 ## Connected to
 
@@ -44,7 +44,7 @@ Citations: `src/utils/sync.ts:12-27`, `src/utils/sync.ts:108-167`, `src/utils/sy
 | Surface | Role |
 | :--- | :--- |
 | `TrainingContext` | reads / writes (joka mutaatio ja synkronointikierros) |
-| `Layout`, `HistoryView` | reads (`syncStatus`, `lastSyncedAt`, `hasPendingChanges`, `syncError`) |
+| `Layout`, `HistoryView`, `SettingsView` | reads (`syncStatus`, `lastSyncedAt`, `hasPendingChanges`, `syncError`) |
 
 ## See
 

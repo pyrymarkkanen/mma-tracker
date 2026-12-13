@@ -8,6 +8,7 @@ interface StickySaveBarProps {
   topicCount: number;
   techniqueCount: number;
   isEditing: boolean;
+  formId?: string;
 }
 
 export const StickySaveBar: React.FC<StickySaveBarProps> = ({
@@ -17,6 +18,7 @@ export const StickySaveBar: React.FC<StickySaveBarProps> = ({
   topicCount,
   techniqueCount,
   isEditing,
+  formId,
 }) => (
   <div className="sticky-action-bar">
     <div className="sticky-summary">
@@ -30,7 +32,7 @@ export const StickySaveBar: React.FC<StickySaveBarProps> = ({
     </div>
 
     <div className="sticky-save-actions">
-      <button type="submit" className="btn btn-primary sticky-submit-btn">
+      <button type="submit" form={formId} className="btn btn-primary sticky-submit-btn">
         <Save size={17} />
         {isEditing ? 'Tallenna muutokset' : 'Tallenna treeni'}
       </button>
