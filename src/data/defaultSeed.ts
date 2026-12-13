@@ -23,6 +23,19 @@ export const DEFAULT_TECHNIQUES: Technique[] = [
     positionTag: 'Pysty / Etäisyys',
     relatedTechniqueIds: ['tech-cross', 'tech-low-kick', 'tech-double-leg'],
     notes: 'Pidä takakäsi leuassa ja astu kevyesti etujalalla eteen.',
+    stanceAware: true,
+    stances: {
+      orthodox: {
+        proficiency: 'go_to',
+        notes: 'Pidä takakäsi leuassa ja astu kevyesti etujalalla eteen.',
+        relatedTechniqueIds: ['tech-cross', 'tech-low-kick', 'tech-double-leg'],
+      },
+      southpaw: {
+        proficiency: 'drilling',
+        notes: 'Taistele etujalan ulkopuolen kulmasta ortodoksia vastaan ja avaa linja takasuoralle.',
+        relatedTechniqueIds: ['tech-cross', 'tech-body-kick'],
+      },
+    },
     createdAt: SEED_TIMESTAMP,
   },
   {
@@ -33,6 +46,19 @@ export const DEFAULT_TECHNIQUES: Technique[] = [
     positionTag: 'Pysty / Etäisyys',
     relatedTechniqueIds: ['tech-lead-hook', 'tech-low-kick', 'tech-head-kick'],
     notes: 'Lantion kierto loppuun asti, olkapää suojaa leukaa.',
+    stanceAware: true,
+    stances: {
+      orthodox: {
+        proficiency: 'sparring_ready',
+        notes: 'Lantion kierto loppuun asti, olkapää suojaa leukaa.',
+        relatedTechniqueIds: ['tech-lead-hook', 'tech-low-kick', 'tech-head-kick'],
+      },
+      southpaw: {
+        proficiency: 'drilling',
+        notes: 'Suora linja etukäsien välistä keskelle, pidä oikea käsi ylhäällä vastaiskujen varalta.',
+        relatedTechniqueIds: ['tech-lead-hook', 'tech-body-kick'],
+      },
+    },
     createdAt: SEED_TIMESTAMP,
   },
   {
@@ -43,6 +69,19 @@ export const DEFAULT_TECHNIQUES: Technique[] = [
     positionTag: 'Lähietäisyys',
     relatedTechniqueIds: ['tech-low-kick', 'tech-double-leg'],
     notes: 'Kyynärpää vaakatasoon, painonsiirto etujalalta takajalalle.',
+    stanceAware: true,
+    stances: {
+      orthodox: {
+        proficiency: 'sparring_ready',
+        notes: 'Kyynärpää vaakatasoon, painonsiirto etujalalta takajalalle.',
+        relatedTechniqueIds: ['tech-low-kick', 'tech-double-leg'],
+      },
+      southpaw: {
+        proficiency: 'learning',
+        notes: 'Keskity oikean käden tiiviiseen kiertoon ja vartalon käyttöön vasemman jatkoksi.',
+        relatedTechniqueIds: ['tech-low-kick'],
+      },
+    },
     createdAt: SEED_TIMESTAMP,
   },
   {
@@ -53,6 +92,19 @@ export const DEFAULT_TECHNIQUES: Technique[] = [
     positionTag: 'Lähietäisyys',
     relatedTechniqueIds: ['tech-lead-hook', 'tech-thai-clinch'],
     notes: 'Toimii hyvin clinchin avauksessa ja tasonmuutoksen jälkeen.',
+    stanceAware: true,
+    stances: {
+      orthodox: {
+        proficiency: 'drilling',
+        notes: 'Toimii hyvin clinchin avauksessa ja tasonmuutoksen jälkeen.',
+        relatedTechniqueIds: ['tech-lead-hook', 'tech-thai-clinch'],
+      },
+      southpaw: {
+        proficiency: 'learning',
+        notes: 'Lyhyt nosto polvista etujalan puolelta suojausten välistä.',
+        relatedTechniqueIds: ['tech-lead-hook'],
+      },
+    },
     createdAt: SEED_TIMESTAMP,
   },
   {
@@ -63,6 +115,19 @@ export const DEFAULT_TECHNIQUES: Technique[] = [
     positionTag: 'Pysty / Vastaisku',
     relatedTechniqueIds: ['tech-cross', 'tech-low-kick'],
     notes: 'Pivotti etujalan päkiällä sivuun ryntäävän vastustajan alta.',
+    stanceAware: true,
+    stances: {
+      orthodox: {
+        proficiency: 'drilling',
+        notes: 'Pivotti etujalan päkiällä sivuun ryntäävän vastustajan alta.',
+        relatedTechniqueIds: ['tech-cross', 'tech-low-kick'],
+      },
+      southpaw: {
+        proficiency: 'learning',
+        notes: 'Astu oikealla jalalla ulos linjalta vastustajan takakäden alta.',
+        relatedTechniqueIds: ['tech-cross'],
+      },
+    },
     createdAt: SEED_TIMESTAMP,
   },
   {
@@ -73,6 +138,19 @@ export const DEFAULT_TECHNIQUES: Technique[] = [
     positionTag: 'Pysty / Vastaisku',
     relatedTechniqueIds: ['tech-cross', 'tech-double-leg'],
     notes: 'Väistö ulkopuolelle ja välitön vastahyökkäys vartaloon tai päähän.',
+    stanceAware: true,
+    stances: {
+      orthodox: {
+        proficiency: 'learning',
+        notes: 'Väistö ulkopuolelle ja välitön vastahyökkäys vartaloon tai päähän.',
+        relatedTechniqueIds: ['tech-cross', 'tech-double-leg'],
+      },
+      southpaw: {
+        proficiency: 'learning',
+        notes: 'Pidä pää pois keskiviivalta ja kuittaa vasemmalla suoralla tai vartalokoukulla.',
+        relatedTechniqueIds: ['tech-cross'],
+      },
+    },
     createdAt: SEED_TIMESTAMP,
   },
 
@@ -85,6 +163,19 @@ export const DEFAULT_TECHNIQUES: Technique[] = [
     positionTag: 'Pysty / Etäisyys',
     relatedTechniqueIds: ['tech-jab', 'tech-body-kick'],
     notes: 'Etäisyydenhallinta: nosta polvi ensin ylös ja työnnä lantiolla läpi.',
+    stanceAware: true,
+    stances: {
+      orthodox: {
+        proficiency: 'go_to',
+        notes: 'Etäisyydenhallinta: nosta polvi ensin ylös ja työnnä lantiolla läpi.',
+        relatedTechniqueIds: ['tech-jab', 'tech-body-kick'],
+      },
+      southpaw: {
+        proficiency: 'sparring_ready',
+        notes: 'Etujalan teep pitää ortodoksin takakäden kurissa, takajalan teep avaa vartalon.',
+        relatedTechniqueIds: ['tech-jab', 'tech-cross'],
+      },
+    },
     createdAt: SEED_TIMESTAMP,
   },
   {
@@ -95,6 +186,19 @@ export const DEFAULT_TECHNIQUES: Technique[] = [
     positionTag: 'Pysty / Etäisyys',
     relatedTechniqueIds: ['tech-head-kick', 'tech-cross'],
     notes: 'Aseta käsillä (jab-cross) ennen potkua, käännä tukijalkaa.',
+    stanceAware: true,
+    stances: {
+      orthodox: {
+        proficiency: 'sparring_ready',
+        notes: 'Aseta käsillä (jab-cross) ennen potkua, käännä tukijalkaa.',
+        relatedTechniqueIds: ['tech-head-kick', 'tech-cross'],
+      },
+      southpaw: {
+        proficiency: 'drilling',
+        notes: 'Sisäalapotku etujalalla etujalkaan tai vasen potku pohkeeseen.',
+        relatedTechniqueIds: ['tech-cross'],
+      },
+    },
     createdAt: SEED_TIMESTAMP,
   },
   {
@@ -105,6 +209,19 @@ export const DEFAULT_TECHNIQUES: Technique[] = [
     positionTag: 'Pysty / Etäisyys',
     relatedTechniqueIds: ['tech-head-kick', 'tech-thai-clinch'],
     notes: 'Hyvä ajoitus vastustajan jabiin tai kätisyyden vaihtoon.',
+    stanceAware: true,
+    stances: {
+      orthodox: {
+        proficiency: 'drilling',
+        notes: 'Hyvä ajoitus vastustajan jabiin tai kätisyyden vaihtoon.',
+        relatedTechniqueIds: ['tech-head-kick', 'tech-thai-clinch'],
+      },
+      southpaw: {
+        proficiency: 'sparring_ready',
+        notes: 'Vasen takajalan vartalopotku suoraan ortodoksin avoimeen kylkeen.',
+        relatedTechniqueIds: ['tech-head-kick', 'tech-cross'],
+      },
+    },
     createdAt: SEED_TIMESTAMP,
   },
   {
@@ -114,6 +231,18 @@ export const DEFAULT_TECHNIQUES: Technique[] = [
     proficiency: 'learning',
     positionTag: 'Pysty / Etäisyys',
     notes: 'Piilota alapotkun tai oikean suoran taakse.',
+    stanceAware: true,
+    stances: {
+      orthodox: {
+        proficiency: 'learning',
+        notes: 'Piilota alapotkun tai oikean suoran taakse.',
+      },
+      southpaw: {
+        proficiency: 'learning',
+        notes: 'Piilota vasen pääpotku saman puolen vartalopotkun tai etukäden koukun taakse.',
+        relatedTechniqueIds: ['tech-body-kick'],
+      },
+    },
     createdAt: SEED_TIMESTAMP,
   },
   {
@@ -124,6 +253,19 @@ export const DEFAULT_TECHNIQUES: Technique[] = [
     positionTag: 'Clinch / Lähietäisyys',
     relatedTechniqueIds: ['tech-underhook', 'tech-body-lock'],
     notes: 'Työnnä lantio eteenpäin ja vedä niskasta tai hartioista vastaan.',
+    stanceAware: true,
+    stances: {
+      orthodox: {
+        proficiency: 'drilling',
+        notes: 'Työnnä lantio eteenpäin ja vedä niskasta tai hartioista vastaan.',
+        relatedTechniqueIds: ['tech-underhook', 'tech-body-lock'],
+      },
+      southpaw: {
+        proficiency: 'learning',
+        notes: 'Harjoittele step-up-polvea myös vasemmalla jalalla suoraan clinchistä.',
+        relatedTechniqueIds: ['tech-underhook'],
+      },
+    },
     createdAt: SEED_TIMESTAMP,
   },
 
@@ -168,6 +310,19 @@ export const DEFAULT_TECHNIQUES: Technique[] = [
     positionTag: 'Pysty / Tasonmuutos',
     relatedTechniqueIds: ['tech-guard-pass', 'tech-back-control'],
     notes: 'Tasonmuutos lyöntien alle, pää pystyssä, aja kulmaan eikä taakse.',
+    stanceAware: true,
+    stances: {
+      orthodox: {
+        proficiency: 'sparring_ready',
+        notes: 'Tasonmuutos lyöntien alle, pää pystyssä, aja kulmaan eikä taakse.',
+        relatedTechniqueIds: ['tech-guard-pass', 'tech-back-control'],
+      },
+      southpaw: {
+        proficiency: 'learning',
+        notes: 'Penetraatioaskel oikealla jalalla, varmista pään puoli ulkopuolelle.',
+        relatedTechniqueIds: ['tech-guard-pass'],
+      },
+    },
     createdAt: SEED_TIMESTAMP,
   },
   {
@@ -178,6 +333,19 @@ export const DEFAULT_TECHNIQUES: Technique[] = [
     positionTag: 'Pysty / Häkki',
     relatedTechniqueIds: ['tech-guard-pass', 'tech-double-leg'],
     notes: 'Purista jalka tiukasti polven yläpuolelta ja käännä "run the pipe".',
+    stanceAware: true,
+    stances: {
+      orthodox: {
+        proficiency: 'drilling',
+        notes: 'Purista jalka tiukasti polven yläpuolelta ja käännä "run the pipe".',
+        relatedTechniqueIds: ['tech-guard-pass', 'tech-double-leg'],
+      },
+      southpaw: {
+        proficiency: 'learning',
+        notes: 'Poimi oikealla puolella etujalka avoimesta asennosta ja käännä kulmaan.',
+        relatedTechniqueIds: ['tech-guard-pass'],
+      },
+    },
     createdAt: SEED_TIMESTAMP,
   },
   {
@@ -188,6 +356,19 @@ export const DEFAULT_TECHNIQUES: Technique[] = [
     positionTag: 'Alasvientipuolustus',
     relatedTechniqueIds: ['tech-guillotine', 'tech-back-control', 'tech-underhook'],
     notes: 'Lantio raskaasti alas, kengännauhat mattoon, kaiva underhook.',
+    stanceAware: true,
+    stances: {
+      orthodox: {
+        proficiency: 'go_to',
+        notes: 'Lantio raskaasti alas, kengännauhat mattoon, kaiva underhook.',
+        relatedTechniqueIds: ['tech-guillotine', 'tech-back-control', 'tech-underhook'],
+      },
+      southpaw: {
+        proficiency: 'sparring_ready',
+        notes: 'Heitä oikea etujalka nopeasti taakse shootin tieltä ja lukitse front headlock.',
+        relatedTechniqueIds: ['tech-guillotine', 'tech-underhook'],
+      },
+    },
     createdAt: SEED_TIMESTAMP,
   },
   {
@@ -198,6 +379,19 @@ export const DEFAULT_TECHNIQUES: Technique[] = [
     positionTag: 'Clinch / Häkki',
     relatedTechniqueIds: ['tech-guard-pass', 'tech-back-control'],
     notes: 'Lantio tiukasti kiinni ja kaato sivuttaisella tripillä.',
+    stanceAware: true,
+    stances: {
+      orthodox: {
+        proficiency: 'learning',
+        notes: 'Lantio tiukasti kiinni ja kaato sivuttaisella tripillä.',
+        relatedTechniqueIds: ['tech-guard-pass', 'tech-back-control'],
+      },
+      southpaw: {
+        proficiency: 'learning',
+        notes: 'Hae pää ulkopuolelle tai rintakehään ja trippaa oikealta puolelta.',
+        relatedTechniqueIds: ['tech-guard-pass'],
+      },
+    },
     createdAt: SEED_TIMESTAMP,
   },
 
@@ -308,6 +502,24 @@ function cloneDefaultTechniques(): Technique[] {
   return DEFAULT_TECHNIQUES.map((t) => ({
     ...t,
     ...(t.relatedTechniqueIds ? { relatedTechniqueIds: [...t.relatedTechniqueIds] } : {}),
+    ...(t.stances
+      ? {
+          stances: {
+            orthodox: {
+              ...t.stances.orthodox,
+              ...(t.stances.orthodox.relatedTechniqueIds
+                ? { relatedTechniqueIds: [...t.stances.orthodox.relatedTechniqueIds] }
+                : {}),
+            },
+            southpaw: {
+              ...t.stances.southpaw,
+              ...(t.stances.southpaw.relatedTechniqueIds
+                ? { relatedTechniqueIds: [...t.stances.southpaw.relatedTechniqueIds] }
+                : {}),
+            },
+          },
+        }
+      : {}),
   }));
 }
 

@@ -28,6 +28,10 @@ import {
 } from '../utils/preferences';
 import { importAppDataJson, loadAppData, saveAppData } from '../utils/storage';
 import {
+  normalizeTechniqueStanceFields,
+  removeRelatedTechniqueId,
+} from '../utils/stance';
+import {
   buildMetaAfterFullReplace,
   createEmptySyncMeta,
   loadSyncMeta,
@@ -82,14 +86,27 @@ interface TrainingContextValue {
     topicId: string,
     proficiency?: ProficiencyLevel,
     notes?: string,
-    extra?: Partial<Pick<Technique, 'videoUrl' | 'positionTag' | 'relatedTechniqueIds'>>
+    extra?: Partial<
+      Pick<
+        Technique,
+        'videoUrl' | 'positionTag' | 'relatedTechniqueIds' | 'stanceAware' | 'stances'
+      >
+    >
   ) => Technique;
   updateTechnique: (
     id: string,
     patch: Partial<
       Pick<
         Technique,
-        'name' | 'topicId' | 'proficiency' | 'notes' | 'videoUrl' | 'positionTag' | 'relatedTechniqueIds'
+        | 'name'
+        | 'topicId'
+        | 'proficiency'
+        | 'notes'
+        | 'videoUrl'
+        | 'positionTag'
+        | 'relatedTechniqueIds'
+        | 'stanceAware'
+        | 'stances'
       >
     >
   ) => void;
@@ -666,9 +683,14 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       topicId: string,
       proficiency: ProficiencyLevel = 'learning',
       notes: string = '',
-      extra?: Partial<Pick<Technique, 'videoUrl' | 'positionTag' | 'relatedTechniqueIds'>>
+      extra?: Partial<
+        Pick<
+          Technique,
+          'videoUrl' | 'positionTag' | 'relatedTechniqueIds' | 'stanceAware' | 'stances'
+        >
+      >
     ): Technique => {
-      const tech: Technique = {
+      const tech = normalizeTechniqueStanceFields({
         id: generateId('tech'),
         name: name.trim(),
         topicId,
@@ -680,7 +702,8 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ...(extra?.relatedTechniqueIds && extra.relatedTechniqueIds.length > 0
           ? { relatedTechniqueIds: extra.relatedTechniqueIds }
           : {}),
-      };
+        ...(extra?.stanceAware ? { stanceAware: true, stances: extra.stances } : {}),
+      });
       commitLocalUpdate((prevData, prevMeta, now) => {
         const nextDeletedTechs = { ...prevMeta.deletedTechniques };
         delete nextDeletedTechs[tech.id];
@@ -709,7 +732,15 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       patch: Partial<
         Pick<
           Technique,
-          'name' | 'topicId' | 'proficiency' | 'notes' | 'videoUrl' | 'positionTag' | 'relatedTechniqueIds'
+          | 'name'
+          | 'topicId'
+          | 'proficiency'
+          | 'notes'
+          | 'videoUrl'
+          | 'positionTag'
+          | 'relatedTechniqueIds'
+          | 'stanceAware'
+          | 'stances'
         >
       >
     ) => {
@@ -730,7 +761,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               if (!merged.relatedTechniqueIds || merged.relatedTechniqueIds.length === 0) {
                 delete merged.relatedTechniqueIds;
               }
-              return merged;
+              return normalizeTechniqueStanceFields(merged);
             }),
           },
           meta: {
@@ -794,19 +825,20 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             }
           : undefined;
 
+        const nextTechniques = prevData.techniques
+          .filter((t) => t.id !== id)
+          .map((t) => {
+            const cleaned = removeRelatedTechniqueId(t, id);
+            if (cleaned.changed) {
+              nextTechUpdatedAt[t.id] = now;
+            }
+            return cleaned.tech;
+          });
+
         return {
           data: {
             ...prevData,
-            techniques: prevData.techniques
-              .filter((t) => t.id !== id)
-              .map((t) =>
-                t.relatedTechniqueIds?.includes(id)
-                  ? {
-                      ...t,
-                      relatedTechniqueIds: t.relatedTechniqueIds.filter((rid) => rid !== id),
-                    }
-                  : t
-              ),
+            techniques: nextTechniques,
             sessions: prevData.sessions.map((s) => ({
               ...s,
               techniqueIds: s.techniqueIds.filter((tid) => tid !== id),

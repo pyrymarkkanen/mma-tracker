@@ -10,6 +10,11 @@ import {
   UserPreferences,
 } from '../types/training';
 import { sanitizePreferences } from './preferences';
+import {
+  isStanceAware,
+  normalizeTechniqueStanceFields,
+  sanitizeRelatedIds,
+} from './stance';
 import { sanitizeSafeUrl } from './storage';
 
 export const SYNC_META_KEY = 'reflexion_sync_meta_v1';
@@ -51,6 +56,8 @@ export interface RemoteTechniqueRow {
   video_url?: string;
   position_tag?: string;
   related_technique_ids?: string[];
+  stance_aware?: boolean;
+  stances?: unknown;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
@@ -294,17 +301,10 @@ function sanitizeTechniqueFromRemote(row: RemoteTechniqueRow): Technique {
     typeof row.position_tag === 'string' && row.position_tag.trim().length > 0
       ? row.position_tag.trim()
       : undefined;
-  const relatedTechniqueIds = Array.isArray(row.related_technique_ids)
-    ? Array.from(
-        new Set(
-          row.related_technique_ids.filter(
-            (id): id is string => typeof id === 'string' && id.trim().length > 0 && id !== row.id
-          )
-        )
-      )
-    : undefined;
+  const relatedTechniqueIds = sanitizeRelatedIds(row.related_technique_ids, row.id);
+  const stanceAware = row.stance_aware === true;
 
-  return {
+  return normalizeTechniqueStanceFields({
     id: row.id,
     name: row.name,
     topicId: row.topic_id,
@@ -313,8 +313,9 @@ function sanitizeTechniqueFromRemote(row: RemoteTechniqueRow): Technique {
     createdAt: row.created_at,
     ...(videoUrl ? { videoUrl } : {}),
     ...(positionTag ? { positionTag } : {}),
-    ...(relatedTechniqueIds && relatedTechniqueIds.length > 0 ? { relatedTechniqueIds } : {}),
-  };
+    ...(relatedTechniqueIds ? { relatedTechniqueIds } : {}),
+    ...(stanceAware ? { stanceAware: true, stances: row.stances as Technique['stances'] } : {}),
+  });
 }
 
 function sanitizeSessionFromRemote(row: RemoteSessionRow): TrainingSession {
@@ -558,20 +559,26 @@ export function mergeAppDataWithRemote(
     localUpdatedAt: localMeta.techniqueUpdatedAt,
     localDeleted: localMeta.deletedTechniques,
     remoteRows: remote.techniques,
-    toRemote: (tech, updatedAt) => ({
-      user_id: userId,
-      id: tech.id,
-      name: tech.name,
-      topic_id: tech.topicId,
-      proficiency: tech.proficiency,
-      notes: tech.notes,
-      video_url: tech.videoUrl ?? '',
-      position_tag: tech.positionTag ?? '',
-      related_technique_ids: tech.relatedTechniqueIds ?? [],
-      created_at: tech.createdAt,
-      updated_at: updatedAt,
-      deleted_at: null,
-    }),
+    toRemote: (tech, updatedAt) => {
+      const normalized = normalizeTechniqueStanceFields(tech);
+      const stanceAware = isStanceAware(normalized);
+      return {
+        user_id: userId,
+        id: normalized.id,
+        name: normalized.name,
+        topic_id: normalized.topicId,
+        proficiency: normalized.proficiency,
+        notes: normalized.notes,
+        video_url: normalized.videoUrl ?? '',
+        position_tag: normalized.positionTag ?? '',
+        related_technique_ids: normalized.relatedTechniqueIds ?? [],
+        stance_aware: stanceAware,
+        stances: stanceAware ? normalized.stances : null,
+        created_at: normalized.createdAt,
+        updated_at: updatedAt,
+        deleted_at: null,
+      };
+    },
     fromRemote: sanitizeTechniqueFromRemote,
     isDeltaPull,
     lastSyncedMs,
@@ -845,14 +852,35 @@ export async function pushSyncPlan(
       .upsert(plan.techniquesToUpsert, { onConflict: 'user_id,id' });
     if (error) {
       if (isMissingTableOrColumnError(error)) {
-        const legacyRows = plan.techniquesToUpsert.map(
-          ({ video_url: _v, position_tag: _p, related_technique_ids: _r, ...rest }) => rest
+        const withoutStances = plan.techniquesToUpsert.map(
+          ({ stance_aware: _sa, stances: _st, ...rest }) => rest
         );
-        const retry = await client
+        const retryWithoutStances = await client
           .from('techniques')
-          .upsert(legacyRows, { onConflict: 'user_id,id' });
-        if (retry.error) {
-          throw new Error(`Tekniikoiden tallennus epäonnistui: ${retry.error.message}`);
+          .upsert(withoutStances, { onConflict: 'user_id,id' });
+        if (retryWithoutStances.error) {
+          if (isMissingTableOrColumnError(retryWithoutStances.error)) {
+            const legacyRows = plan.techniquesToUpsert.map(
+              ({
+                stance_aware: _sa,
+                stances: _st,
+                video_url: _v,
+                position_tag: _p,
+                related_technique_ids: _r,
+                ...rest
+              }) => rest
+            );
+            const retryLegacy = await client
+              .from('techniques')
+              .upsert(legacyRows, { onConflict: 'user_id,id' });
+            if (retryLegacy.error) {
+              throw new Error(`Tekniikoiden tallennus epäonnistui: ${retryLegacy.error.message}`);
+            }
+          } else {
+            throw new Error(
+              `Tekniikoiden tallennus epäonnistui: ${retryWithoutStances.error.message}`
+            );
+          }
         }
       } else {
         throw new Error(`Tekniikoiden tallennus epäonnistui: ${error.message}`);

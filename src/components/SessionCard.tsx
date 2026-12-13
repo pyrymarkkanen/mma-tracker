@@ -40,11 +40,10 @@ export function formatCompactSessionDate(
   });
 }
 
-function getRpeTone(rpe: number): 'low' | 'mid' | 'hard' | 'max' {
-  if (rpe <= 4) return 'low';
-  if (rpe <= 6) return 'mid';
-  if (rpe <= 8) return 'hard';
-  return 'max';
+function getRpeHighlightClass(rpe: number): string {
+  if (rpe >= 9) return 'is-max';
+  if (rpe === 8) return 'is-hard';
+  return '';
 }
 
 export const SessionCard: React.FC<SessionCardProps> = React.memo(
@@ -66,35 +65,42 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(
       .map((id) => techMap.get(id)?.name)
       .filter((name): name is string => Boolean(name));
 
-    const validTopics = session.topicIds
-      .map((tid) => topicMap.get(tid))
-      .filter((topic): topic is Topic => Boolean(topic));
+    const validTopicNames = session.topicIds
+      .map((tid) => topicMap.get(tid)?.name)
+      .filter((name): name is string => Boolean(name));
+
+    const typeLabels = session.sessionTypes
+      .map((st) => SESSION_TYPE_LABELS[st])
+      .filter(Boolean);
 
     const dateLabel = formatCompactSessionDate(session.date, todayStr, yesterdayStr, currentYear);
     const sessionLoad = getSessionLoad(session);
-    const rpeTone = getRpeTone(session.rpe);
+    const rpeHighlightClass = getRpeHighlightClass(session.rpe);
 
     return (
       <div className="timeline-entry">
-        <span className={`timeline-dot timeline-dot-rpe-${rpeTone}`} aria-hidden="true" />
+        <span
+          className={`timeline-dot-mono ${isExpanded ? 'is-expanded' : ''}`}
+          aria-hidden="true"
+        />
         <article
-          className={`session-item ${isExpanded ? 'expanded' : ''}`}
+          className={`session-card-mono ${isExpanded ? 'expanded' : ''}`}
           onClick={(e) => {
             if ((e.target as HTMLElement).closest('button, a')) return;
             onToggleExpand(session.id);
           }}
         >
-          <div className="session-item-header">
-            <button
-              ref={toggleBtnRef}
-              type="button"
-              className="session-item-toggle"
-              aria-expanded={isExpanded}
-              aria-label={`${dateLabel}, ${session.durationMinutes} min, RPE ${session.rpe} — ${
-                isExpanded ? 'piilota tiedot' : 'näytä tiedot'
-              }`}
-              onClick={() => onToggleExpand(session.id)}
-            >
+          <button
+            ref={toggleBtnRef}
+            type="button"
+            className="session-card-mono-toggle"
+            aria-expanded={isExpanded}
+            aria-label={`${dateLabel}, ${session.durationMinutes} min, RPE ${session.rpe} — ${
+              isExpanded ? 'piilota tiedot' : 'näytä tiedot'
+            }`}
+            onClick={() => onToggleExpand(session.id)}
+          >
+            <span className="session-card-mono-left">
               <ChevronDown
                 size={16}
                 className={`session-chevron ${isExpanded ? 'open' : ''}`}
@@ -104,55 +110,27 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(
                 &middot;
               </span>
               <span className="session-duration tabular-nums">{session.durationMinutes} min</span>
-              <span className={`session-load-pill session-load-${rpeTone} tabular-nums`}>
-                RPE {session.rpe} &middot; {sessionLoad.toLocaleString('fi-FI')}
-              </span>
-            </button>
+            </span>
 
-            <div className="session-item-actions">
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm session-action-btn"
-                aria-label={`Kopioi treeni ${dateLabel} tänään`}
-                title="Kirjaa samanlainen treeni tänään"
-                onClick={() => onRepeat(session)}
-              >
-                <Copy size={14} />
-                <span className="desktop-only">Kopioi</span>
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm session-action-btn"
-                aria-label={`Muokkaa treeniä ${dateLabel}`}
-                onClick={() => onEdit(session)}
-              >
-                <Edit3 size={15} />
-                <span className="desktop-only">Muokkaa</span>
-              </button>
-            </div>
-          </div>
+            <span className={`session-card-rpe tabular-nums ${rpeHighlightClass}`}>
+              RPE {session.rpe} &middot; {sessionLoad.toLocaleString('fi-FI')}
+            </span>
+          </button>
 
-          {(session.sessionTypes.length > 0 || validTopics.length > 0) && (
-            <div className="session-meta-row">
-              {session.sessionTypes.map((st) => (
-                <span key={st} className="session-type-chip">
-                  {SESSION_TYPE_LABELS[st]}
+          {(typeLabels.length > 0 || validTopicNames.length > 0) && (
+            <div className="session-card-mono-meta">
+              {typeLabels.length > 0 && <span>{typeLabels.join(', ')}</span>}
+              {typeLabels.length > 0 && validTopicNames.length > 0 && (
+                <span className="session-card-mono-sep" aria-hidden="true">
+                  &middot;
                 </span>
-              ))}
-              {session.sessionTypes.length > 0 && validTopics.length > 0 && (
-                <span className="session-badge-divider" aria-hidden="true" />
               )}
-              {validTopics.map((topic) => (
-                <span key={topic.id} className="session-topic-item">
-                  <span className="color-dot" style={{ backgroundColor: topic.color }} />
-                  <span>{topic.name}</span>
-                </span>
-              ))}
+              {validTopicNames.length > 0 && <span>{validTopicNames.join(', ')}</span>}
             </div>
           )}
 
           {!isExpanded && session.notes && (
-            <p className="session-notes-preview">{session.notes}</p>
+            <p className="session-card-mono-preview">{session.notes}</p>
           )}
 
           {isExpanded && (
@@ -186,7 +164,29 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(
                 </div>
               )}
 
-              <div className="session-details-footer">
+              <div className="session-card-mono-actions">
+                <div className="session-card-mono-actions-left">
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    aria-label={`Kopioi treeni ${dateLabel} tänään`}
+                    title="Kirjaa samanlainen treeni tänään"
+                    onClick={() => onRepeat(session)}
+                  >
+                    <Copy size={14} />
+                    Kopioi
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    aria-label={`Muokkaa treeniä ${dateLabel}`}
+                    onClick={() => onEdit(session)}
+                  >
+                    <Edit3 size={14} />
+                    Muokkaa
+                  </button>
+                </div>
+
                 <button
                   type="button"
                   className="btn btn-ghost-danger btn-sm"

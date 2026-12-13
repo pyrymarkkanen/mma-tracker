@@ -1,8 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   AlertCircle,
   ChevronDown,
+  Clock,
   CloudOff,
+  Flame,
+  Gauge,
   PlusCircle,
   RefreshCw,
   Search,
@@ -13,15 +17,17 @@ import { useAuth } from '../context/AuthContext';
 import { useTraining } from '../context/TrainingContext';
 import {
   QuickLogPreselect,
-  SESSION_TYPE_COLORS,
   SESSION_TYPE_LABELS,
   SessionType,
   TrainingSession,
 } from '../types/training';
 import {
   addDays,
-  diffDays,
+  calculateKpis,
+  filterSessionsByRange,
+  formatDecimalFi,
   formatDurationHours,
+  getSparringStats,
   groupSessionsByWeek,
   parseISODate,
   toISODate,
@@ -33,6 +39,8 @@ interface HistoryViewProps {
   onOpenSettings: () => void;
 }
 
+type HistoryQuickRange = 'all' | '30d' | '90d';
+
 const PAGE_SIZE = 25;
 const HISTORY_STATE_KEY = 'reflexion_history_filters_v1';
 
@@ -40,7 +48,7 @@ interface SavedHistoryState {
   search: string;
   topicFilter: string;
   typeFilter: SessionType | 'all';
-  quickRange: 'all' | '30d';
+  quickRange: HistoryQuickRange;
   visibleLimit: number;
 }
 
@@ -57,6 +65,8 @@ function loadSavedHistoryState(): SavedHistoryState {
       };
     }
     const parsed = JSON.parse(raw) as Partial<SavedHistoryState>;
+    const quickRange: HistoryQuickRange =
+      parsed.quickRange === '30d' || parsed.quickRange === '90d' ? parsed.quickRange : 'all';
     return {
       search: typeof parsed.search === 'string' ? parsed.search : '',
       topicFilter: typeof parsed.topicFilter === 'string' ? parsed.topicFilter : 'all',
@@ -64,7 +74,7 @@ function loadSavedHistoryState(): SavedHistoryState {
         parsed.typeFilter && (parsed.typeFilter === 'all' || parsed.typeFilter in SESSION_TYPE_LABELS)
           ? parsed.typeFilter
           : 'all',
-      quickRange: parsed.quickRange === '30d' ? '30d' : 'all',
+      quickRange,
       visibleLimit:
         typeof parsed.visibleLimit === 'number' && parsed.visibleLimit >= PAGE_SIZE
           ? parsed.visibleLimit
@@ -90,6 +100,15 @@ function formatSearchDate(dateStr: string): string {
   });
 }
 
+function getAvgRpeDescriptor(avgRpe: number): string {
+  if (avgRpe <= 0) return 'Ei arvioita';
+  if (avgRpe < 4.5) return 'Kevyt';
+  if (avgRpe < 6.5) return 'Kohtalainen';
+  if (avgRpe < 8.0) return 'Reipas';
+  if (avgRpe < 9.0) return 'Kova';
+  return 'Maksimaalinen';
+}
+
 export const HistoryView: React.FC<HistoryViewProps> = ({
   onEditSession,
   onQuickLog,
@@ -102,7 +121,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   const [search, setSearch] = useState(initialFilters.search);
   const [topicFilter, setTopicFilter] = useState<string>(initialFilters.topicFilter);
   const [typeFilter, setTypeFilter] = useState<SessionType | 'all'>(initialFilters.typeFilter);
-  const [quickRange, setQuickRange] = useState<'all' | '30d'>(initialFilters.quickRange);
+  const [quickRange, setQuickRange] = useState<HistoryQuickRange>(initialFilters.quickRange);
   const [visibleLimit, setVisibleLimit] = useState(initialFilters.visibleLimit);
   const [expandedSessionIds, setExpandedSessionIds] = useState<Set<string>>(() => new Set());
   const [collapsedWeeks, setCollapsedWeeks] = useState<Set<string>>(() => new Set());
@@ -181,15 +200,11 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
   const filteredSessions = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const now = new Date();
-    return [...data.sessions]
+    const ranged = filterSessionsByRange(data.sessions, quickRange, new Date());
+    return ranged
       .filter((s) => {
         if (topicFilter !== 'all' && !s.topicIds.includes(topicFilter)) return false;
         if (typeFilter !== 'all' && !s.sessionTypes.includes(typeFilter)) return false;
-        if (quickRange === '30d') {
-          const daysAgo = diffDays(s.date, now);
-          if (daysAgo < 0 || daysAgo > 29) return false;
-        }
         if (q) {
           const topicNames = s.topicIds
             .map((id) => topicMap.get(id)?.name ?? '')
@@ -213,6 +228,22 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         b.date !== a.date ? b.date.localeCompare(a.date) : b.createdAt.localeCompare(a.createdAt)
       );
   }, [data.sessions, search, topicFilter, typeFilter, quickRange, topicMap, techMap, dateLabelCache]);
+
+  const historyKpis = useMemo(
+    () => calculateKpis(filteredSessions, data.sessions),
+    [filteredSessions, data.sessions]
+  );
+
+  const sparringStats = useMemo(() => getSparringStats(filteredSessions), [filteredSessions]);
+
+  const avgDuration =
+    historyKpis.sessionCount > 0
+      ? Math.round(historyKpis.totalMinutes / historyKpis.sessionCount)
+      : 0;
+  const avgLoad =
+    historyKpis.sessionCount > 0
+      ? Math.round(historyKpis.totalLoad / historyKpis.sessionCount)
+      : 0;
 
   const allWeeklyGroups = useMemo(
     () => groupSessionsByWeek(filteredSessions),
@@ -275,18 +306,45 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     [visibleOrderIds, deleteSession]
   );
 
+  const eyebrowLabel = hasActiveFilters
+    ? `LOKI · ${filteredSessions.length} / ${data.sessions.length} TREENIÄ`
+    : data.sessions.length === 1
+      ? 'LOKI · 1 TREENI'
+      : `LOKI · ${data.sessions.length} TREENIÄ`;
+
   return (
     <div className="page-narrow stack-md">
       <div className="page-header page-header-tight">
         <div>
+          <div className="home-date-eyebrow tabular-nums">{eyebrowLabel}</div>
           <h1 className="page-title">Historia</h1>
-          <p className="page-subtitle tabular-nums">
-            {hasActiveFilters
-              ? `${filteredSessions.length} / ${data.sessions.length} treeniä`
-              : data.sessions.length === 1
-                ? '1 treeni'
-                : `${data.sessions.length} treeniä`}
-          </p>
+        </div>
+
+        <div className="segmented-control segmented-control-sm" role="group" aria-label="Aikaväli">
+          <button
+            type="button"
+            aria-pressed={quickRange === 'all'}
+            className={`segmented-btn ${quickRange === 'all' ? 'active' : ''}`}
+            onClick={() => setQuickRange('all')}
+          >
+            Kaikki
+          </button>
+          <button
+            type="button"
+            aria-pressed={quickRange === '30d'}
+            className={`segmented-btn ${quickRange === '30d' ? 'active' : ''}`}
+            onClick={() => setQuickRange('30d')}
+          >
+            30 pv
+          </button>
+          <button
+            type="button"
+            aria-pressed={quickRange === '90d'}
+            className={`segmented-btn ${quickRange === '90d' ? 'active' : ''}`}
+            onClick={() => setQuickRange('90d')}
+          >
+            90 pv
+          </button>
         </div>
       </div>
 
@@ -298,11 +356,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           }`}
         >
           <span className="sync-banner-text">
-            {syncStatus === 'error' ? (
-              <AlertCircle size={15} />
-            ) : (
-              <CloudOff size={15} />
-            )}
+            {syncStatus === 'error' ? <AlertCircle size={15} /> : <CloudOff size={15} />}
             <span>
               {syncStatus === 'error'
                 ? 'Pilvisynkronoinnissa tapahtui virhe.'
@@ -328,83 +382,130 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         </div>
       )}
 
-      {/* Filters */}
-      <div className="card">
-        <div className="stack-sm">
-          <div className="inline-row">
-            <div className="input-clear-wrap flex-1-wide">
-              <Search size={15} className="input-search-icon" />
-              <input
-                type="text"
-                className="input input-has-search-icon"
-                aria-label="Hae treeneistä"
-                placeholder="Hae muistiinpanoista, aiheista, tekniikoista tai päivästä..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-              {search && (
-                <button
-                  type="button"
-                  className="input-clear-btn"
-                  aria-label="Tyhjennä haku"
-                  onClick={() => setSearch('')}
-                >
-                  <X size={15} />
-                </button>
-              )}
-            </div>
-
-            <select
-              className="select filter-select"
-              aria-label="Suodata aihealueen mukaan"
-              value={topicFilter}
-              onChange={(e) => setTopicFilter(e.target.value)}
-            >
-              <option value="all">Kaikki aihealueet</option>
-              {data.topics.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-
-            <button
-              type="button"
-              aria-pressed={quickRange === '30d'}
-              className={`pill-btn history-range-btn ${quickRange === '30d' ? 'active' : ''}`}
-              onClick={() => setQuickRange((prev) => (prev === '30d' ? 'all' : '30d'))}
-            >
-              Viimeiset 30 pv
-            </button>
+      {/* Telemetry Strip for filtered view */}
+      <section className="card telemetry-strip" aria-label="Historian tunnusluvut">
+        <div className="telemetry-strip-cell">
+          <div className="telemetry-cell-label">
+            <span>Treenit</span>
+            <Activity size={14} className="telemetry-cell-icon" aria-hidden="true" />
           </div>
+          <div className="telemetry-cell-value-row">
+            <div className="telemetry-cell-value tabular-nums">{historyKpis.sessionCount}</div>
+          </div>
+          <div className="telemetry-cell-sub tabular-nums">
+            {sparringStats.totalRounds > 0
+              ? `${sparringStats.totalRounds} sparrierää`
+              : hasActiveFilters
+                ? 'Suodatettu näkymä'
+                : 'Koko historia'}
+          </div>
+        </div>
 
-          <div className="inline-row row-between">
-            <div className="pill-group pill-row-scroll">
-              {(Object.keys(SESSION_TYPE_LABELS) as SessionType[]).map((type) => (
-                <button
-                  key={type}
-                  type="button"
-                  aria-pressed={typeFilter === type}
-                  className={`pill-btn pill-btn-type ${typeFilter === type ? 'active' : ''}`}
-                  style={{ '--pill-color': SESSION_TYPE_COLORS[type] } as React.CSSProperties}
-                  onClick={() => setTypeFilter((prev) => (prev === type ? 'all' : type))}
-                >
-                  <span
-                    className="color-dot"
-                    style={{ backgroundColor: SESSION_TYPE_COLORS[type] }}
-                  />
-                  {SESSION_TYPE_LABELS[type]}
-                </button>
-              ))}
+        <div className="telemetry-strip-cell">
+          <div className="telemetry-cell-label">
+            <span>Treeniaika</span>
+            <Clock size={14} className="telemetry-cell-icon" aria-hidden="true" />
+          </div>
+          <div className="telemetry-cell-value-row">
+            <div className="telemetry-cell-value tabular-nums">
+              {historyKpis.totalMinutes > 0
+                ? formatDurationHours(historyKpis.totalMinutes)
+                : '0 min'}
             </div>
+          </div>
+          <div className="telemetry-cell-sub tabular-nums">
+            {avgDuration > 0 ? `ka. ${avgDuration} min / treeni` : 'Ei treenejä'}
+          </div>
+        </div>
 
-            {hasActiveFilters && (
-              <button type="button" className="btn btn-ghost btn-sm" onClick={clearFilters}>
-                <X size={14} />
-                Tyhjennä suodattimet
+        <div className="telemetry-strip-cell">
+          <div className="telemetry-cell-label">
+            <span>Kuorma</span>
+            <Flame size={14} className="telemetry-cell-icon" aria-hidden="true" />
+          </div>
+          <div className="telemetry-cell-value-row">
+            <div className="telemetry-cell-value tabular-nums">
+              {historyKpis.totalLoad.toLocaleString('fi-FI')}
+            </div>
+          </div>
+          <div className="telemetry-cell-sub tabular-nums">
+            {avgLoad > 0 ? `ka. ${avgLoad.toLocaleString('fi-FI')} / treeni` : 'Kesto × RPE'}
+          </div>
+        </div>
+
+        <div className="telemetry-strip-cell">
+          <div className="telemetry-cell-label">
+            <span>Keskim. RPE</span>
+            <Gauge size={14} className="telemetry-cell-icon" aria-hidden="true" />
+          </div>
+          <div className="telemetry-cell-value-row">
+            <div className="telemetry-cell-value tabular-nums">
+              {historyKpis.avgRpe > 0 ? formatDecimalFi(historyKpis.avgRpe, 1) : '—'}
+            </div>
+          </div>
+          <div className="telemetry-cell-sub">{getAvgRpeDescriptor(historyKpis.avgRpe)}</div>
+        </div>
+      </section>
+
+      {/* Lightweight Monochrome Filter Bar */}
+      <div className="history-filter-bar">
+        <div className="mono-filter-controls">
+          <div className="input-clear-wrap flex-1-wide">
+            <Search size={15} className="input-search-icon" />
+            <input
+              type="text"
+              className="input input-has-search-icon"
+              aria-label="Hae treeneistä"
+              placeholder="Hae muistiinpanoista, aiheista, tekniikoista tai päivästä..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            {search && (
+              <button
+                type="button"
+                className="input-clear-btn"
+                aria-label="Tyhjennä haku"
+                onClick={() => setSearch('')}
+              >
+                <X size={15} />
               </button>
             )}
           </div>
+
+          <select
+            className="select filter-select"
+            aria-label="Suodata aihealueen mukaan"
+            value={topicFilter}
+            onChange={(e) => setTopicFilter(e.target.value)}
+          >
+            <option value="all">Kaikki aihealueet</option>
+            {data.topics.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+
+          {hasActiveFilters && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={clearFilters}>
+              <X size={14} />
+              Tyhjennä
+            </button>
+          )}
+        </div>
+
+        <div className="mono-filter-pills" role="group" aria-label="Suodata treenityypin mukaan">
+          {(Object.keys(SESSION_TYPE_LABELS) as SessionType[]).map((type) => (
+            <button
+              key={type}
+              type="button"
+              aria-pressed={typeFilter === type}
+              className={`mono-filter-pill ${typeFilter === type ? 'active' : ''}`}
+              onClick={() => setTypeFilter((prev) => (prev === type ? 'all' : type))}
+            >
+              {SESSION_TYPE_LABELS[type]}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -419,34 +520,30 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             <section key={group.weekStart} className="stack-sm">
               <button
                 type="button"
-                className="week-group-header"
+                className="week-group-mono"
                 aria-expanded={!isWeekCollapsed}
                 onClick={() => toggleWeekCollapsed(group.weekStart)}
               >
-                <span className="week-group-title">
+                <span className="week-group-mono-title">
                   <ChevronDown
                     size={15}
                     className={`week-group-chevron ${isWeekCollapsed ? 'collapsed' : ''}`}
                   />
-                  <span className="week-group-code tabular-nums">VKO {group.weekNumber}</span>
-                  <span className="week-group-range tabular-nums">
+                  <span className="week-group-mono-code tabular-nums">VKO {group.weekNumber}</span>
+                  <span className="week-group-mono-range tabular-nums">
                     &middot; {group.rangeLabel}
                     {yearSuffix}
                   </span>
                 </span>
-                <span className="week-group-summary tabular-nums">
-                  <span className="week-group-count">
-                    {group.sessions.length === 1 ? '1 treeni' : `${group.sessions.length} treeniä`} &middot;{' '}
-                    {formatDurationHours(group.totalMinutes)}
-                  </span>
-                  <span className="week-group-load-pill">
-                    Kuorma {group.totalLoad.toLocaleString('fi-FI')}
-                  </span>
+                <span className="week-group-mono-summary tabular-nums">
+                  {group.sessions.length === 1 ? '1 treeni' : `${group.sessions.length} treeniä`} &middot;{' '}
+                  {formatDurationHours(group.totalMinutes)} &middot; Kuorma{' '}
+                  {group.totalLoad.toLocaleString('fi-FI')}
                 </span>
               </button>
 
               {!isWeekCollapsed && (
-                <div className="timeline-list">
+                <div className="timeline-list-mono">
                   {group.sessions.map((session) => (
                     <SessionCard
                       key={session.id}

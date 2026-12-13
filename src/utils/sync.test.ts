@@ -580,4 +580,123 @@ describe('sync merge engine', () => {
     expect(sessionUpsertCalls).toHaveLength(2);
     expect('next_focus' in sessionUpsertCalls[1]).toBe(false);
   });
+
+  it('round-trips stance_aware and stances and falls back when stance columns are missing', () => {
+    const localData = createInitialAppData();
+    const localMeta = createEmptySyncMeta();
+    const now = '2026-12-13T10:00:00.000Z';
+
+    const merged = mergeAppDataWithRemote(
+      localData,
+      localMeta,
+      { topics: [], techniques: [], sessions: [] },
+      USER_ID,
+      now
+    );
+
+    const jabRow = merged.pushPlan.techniquesToUpsert.find((r) => r.id === 'tech-jab');
+    expect(jabRow?.stance_aware).toBe(true);
+    expect(jabRow?.stances).toBeDefined();
+
+    const rncRow = merged.pushPlan.techniquesToUpsert.find((r) => r.id === 'tech-rnc');
+    expect(rncRow?.stance_aware).toBe(false);
+    expect(rncRow?.stances).toBeNull();
+
+    // Pull back remote stance-aware technique
+    const pulled = mergeAppDataWithRemote(
+      { version: 1, topics: [], techniques: [], sessions: [] },
+      createEmptySyncMeta(),
+      {
+        topics: [],
+        techniques: [
+          {
+            user_id: USER_ID,
+            id: 'tech-custom-jab',
+            name: 'Custom Jab',
+            topic_id: 'topic-boxing',
+            proficiency: 'learning',
+            notes: '',
+            stance_aware: true,
+            stances: {
+              orthodox: { proficiency: 'go_to', notes: 'Eliitti' },
+              southpaw: {
+                proficiency: 'drilling',
+                notes: 'Keskiverto',
+                related_technique_ids: ['ignored'],
+                relatedTechniqueIds: ['tech-cross'],
+              },
+            },
+            created_at: now,
+            updated_at: now,
+            deleted_at: null,
+          },
+        ],
+        sessions: [],
+      },
+      USER_ID,
+      now
+    );
+
+    const custom = pulled.data.techniques.find((t) => t.id === 'tech-custom-jab');
+    expect(custom?.stanceAware).toBe(true);
+    expect(custom?.proficiency).toBe('go_to');
+    expect(custom?.stances?.southpaw).toEqual({
+      proficiency: 'drilling',
+      notes: 'Keskiverto',
+      relatedTechniqueIds: ['tech-cross'],
+    });
+  });
+
+  it('drops stance columns cleanly in pushSyncPlan when remote DB lacks stance migration', async () => {
+    const upsertAttempts: Array<Record<string, unknown>> = [];
+    const legacyClient = {
+      from: (table: string) => ({
+        upsert: (rows: unknown) => {
+          if (table === 'techniques') {
+            const first = (rows as Array<Record<string, unknown>>)[0];
+            upsertAttempts.push(first);
+            if ('stance_aware' in first) {
+              return Promise.resolve({
+                error: { code: 'PGRST204', message: 'Could not find column stance_aware' },
+              });
+            }
+          }
+          return Promise.resolve({ error: null });
+        },
+      }),
+    } as unknown as SupabaseClient;
+
+    await expect(
+      pushSyncPlan(legacyClient, USER_ID, {
+        topicsToUpsert: [],
+        techniquesToUpsert: [
+          {
+            user_id: USER_ID,
+            id: 'tech-jab',
+            name: 'Jab',
+            topic_id: 'topic-boxing',
+            proficiency: 'go_to',
+            notes: 'Etukäsi',
+            video_url: '',
+            position_tag: 'Pysty',
+            related_technique_ids: [],
+            stance_aware: true,
+            stances: { orthodox: { proficiency: 'go_to', notes: 'Etukäsi' } },
+            created_at: '2026-12-13T10:00:00.000Z',
+            updated_at: '2026-12-13T10:00:00.000Z',
+            deleted_at: null,
+          },
+        ],
+        sessionsToUpsert: [],
+        topicsToSoftDelete: [],
+        techniquesToSoftDelete: [],
+        sessionsToSoftDelete: [],
+      })
+    ).resolves.toBeUndefined();
+
+    expect(upsertAttempts).toHaveLength(2);
+    expect('stance_aware' in upsertAttempts[1]).toBe(false);
+    expect('stances' in upsertAttempts[1]).toBe(false);
+    expect('position_tag' in upsertAttempts[1]).toBe(true);
+  });
 });

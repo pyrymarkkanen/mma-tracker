@@ -2,6 +2,21 @@ export type SessionType = 'technique' | 'drill' | 'sparring' | 'conditioning' | 
 
 export type ProficiencyLevel = 'learning' | 'drilling' | 'sparring_ready' | 'go_to';
 
+export type Stance = 'orthodox' | 'southpaw';
+
+export const STANCE_LABELS: Record<Stance, string> = {
+  orthodox: 'Orthodox',
+  southpaw: 'Southpaw',
+};
+
+export interface StanceData {
+  proficiency: ProficiencyLevel;
+  notes: string;
+  relatedTechniqueIds?: string[];
+}
+
+export type TechniqueStances = Record<Stance, StanceData>;
+
 export type TimeRange = '7d' | '30d' | '90d' | 'all';
 
 export type TopicCategory = 'mma' | 'other';
@@ -23,6 +38,8 @@ export interface Technique {
   videoUrl?: string;
   positionTag?: string;
   relatedTechniqueIds?: string[];
+  stanceAware?: boolean;
+  stances?: TechniqueStances;
 }
 
 export interface TrainingSession {

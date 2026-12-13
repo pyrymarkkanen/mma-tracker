@@ -258,13 +258,38 @@ describe('analytics', () => {
     expect(zeroLoadDeltas?.totalMinutesPct).toBeNull();
     expect(zeroLoadDeltas?.avgRpeDiff).toBeNull();
 
-    const jabTech = { ...DEFAULT_TECHNIQUES[0], id: 'tech-jab', proficiency: 'learning' as const };
+    const jabTech = {
+      ...DEFAULT_TECHNIQUES[0],
+      id: 'tech-jab',
+      proficiency: 'learning' as const,
+      stanceAware: false,
+      stances: undefined,
+    };
     const techStats = getTechniqueStats(sessions, curFiltered, [jabTech], DEFAULT_TOPICS, now);
     const nudges = getProficiencyNudges(techStats, {});
     expect(nudges).toHaveLength(1);
     expect(nudges[0].suggestedLevel).toBe('drilling');
 
     expect(getProficiencyNudges(techStats, { 'tech-jab': 'learning' })).toHaveLength(0);
+
+    // Stance-aware techniques are excluded from automatic proficiency nudges
+    const stanceAwareTech = {
+      ...DEFAULT_TECHNIQUES[0],
+      id: 'tech-jab',
+      stanceAware: true,
+      stances: {
+        orthodox: { proficiency: 'learning' as const, notes: '' },
+        southpaw: { proficiency: 'learning' as const, notes: '' },
+      },
+    };
+    const stanceStats = getTechniqueStats(
+      sessions,
+      curFiltered,
+      [stanceAwareTech],
+      DEFAULT_TOPICS,
+      now
+    );
+    expect(getProficiencyNudges(stanceStats, {})).toHaveLength(0);
   });
 
   it('computes active focus note with staleness, dismissal, and custom override', () => {

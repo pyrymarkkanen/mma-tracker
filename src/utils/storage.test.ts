@@ -171,4 +171,55 @@ describe('storage JSON export/import', () => {
     expect(emptyFocus.customFocusNote).toBeUndefined();
     expect(emptyFocus.customFocusUpdatedAt).toBeUndefined();
   });
+
+  it('validates and sanitizes stance-aware techniques while preserving legacy techniques', () => {
+    const payload = {
+      version: 1,
+      topics: [{ id: 't1', name: 'Nyrkkeily', color: '#C25D6A', category: 'mma' }],
+      techniques: [
+        {
+          id: 'tech-jab',
+          name: 'Jab',
+          topicId: 't1',
+          proficiency: 'learning',
+          notes: 'Old root',
+          createdAt: '2026-12-01T10:00:00.000Z',
+          stanceAware: true,
+          stances: {
+            orthodox: {
+              proficiency: 'go_to',
+              notes: 'Ortodoksi jab',
+              relatedTechniqueIds: ['tech-cross', 'tech-jab'],
+            },
+            southpaw: {
+              proficiency: 'drilling',
+              notes: 'Southpaw jab',
+            },
+          },
+        },
+        {
+          id: 'tech-rnc',
+          name: 'RNC',
+          topicId: 't1',
+          proficiency: 'sparring_ready',
+          notes: 'Ei asentoja',
+          createdAt: '2026-12-01T10:00:00.000Z',
+        },
+      ],
+      sessions: [],
+    };
+
+    const imported = importAppDataJson(JSON.stringify(payload));
+    expect(imported.techniques[0].stanceAware).toBe(true);
+    expect(imported.techniques[0].proficiency).toBe('go_to');
+    expect(imported.techniques[0].notes).toBe('Ortodoksi jab');
+    expect(imported.techniques[0].relatedTechniqueIds).toEqual(['tech-cross']);
+    expect(imported.techniques[0].stances?.southpaw).toEqual({
+      proficiency: 'drilling',
+      notes: 'Southpaw jab',
+    });
+
+    expect(imported.techniques[1].stanceAware).toBeUndefined();
+    expect(imported.techniques[1].stances).toBeUndefined();
+  });
 });

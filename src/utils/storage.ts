@@ -10,6 +10,7 @@ import {
   UserPreferences,
 } from '../types/training';
 import { sanitizePreferences } from './preferences';
+import { normalizeTechniqueStanceFields, sanitizeRelatedIds } from './stance';
 
 export const STORAGE_KEY = 'reflexion_data_v1';
 
@@ -110,27 +111,22 @@ export function validateAppData(raw: unknown): AppData {
       typeof item.positionTag === 'string' && item.positionTag.trim().length > 0
         ? item.positionTag.trim()
         : undefined;
-    const relatedTechniqueIds = Array.isArray(item.relatedTechniqueIds)
-      ? Array.from(
-          new Set(
-            item.relatedTechniqueIds.filter(
-              (rid): rid is string => typeof rid === 'string' && rid.trim().length > 0 && rid !== item.id
-            )
-          )
-        )
-      : undefined;
+    const relatedTechniqueIds = sanitizeRelatedIds(item.relatedTechniqueIds, item.id);
+    const notes = typeof item.notes === 'string' ? item.notes : '';
+    const stanceAware = item.stanceAware === true;
 
-    return {
+    return normalizeTechniqueStanceFields({
       id: item.id,
       name: item.name.trim(),
       topicId: item.topicId,
       proficiency,
-      notes: typeof item.notes === 'string' ? item.notes : '',
+      notes,
       createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString(),
       ...(videoUrl ? { videoUrl } : {}),
       ...(positionTag ? { positionTag } : {}),
-      ...(relatedTechniqueIds && relatedTechniqueIds.length > 0 ? { relatedTechniqueIds } : {}),
-    };
+      ...(relatedTechniqueIds ? { relatedTechniqueIds } : {}),
+      ...(stanceAware ? { stanceAware: true, stances: item.stances as Technique['stances'] } : {}),
+    });
   });
 
   const sessions: TrainingSession[] = raw.sessions.map((item, idx) => {

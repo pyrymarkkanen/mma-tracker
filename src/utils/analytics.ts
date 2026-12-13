@@ -8,6 +8,7 @@ import {
   TrainingSession,
   UserPreferences,
 } from '../types/training';
+import { isStanceAware } from './stance';
 
 export const RUSTY_THRESHOLD_DAYS = 21;
 export const FOCUS_STALE_DAYS = 14;
@@ -272,6 +273,7 @@ export function getProficiencyNudges(
   const nudges: ProficiencyNudge[] = [];
 
   for (const stat of techStats) {
+    if (isStanceAware(stat.technique)) continue;
     const rule = NEXT_PROFICIENCY_THRESHOLD[stat.technique.proficiency];
     if (!rule) continue;
     if (stat.totalCount < rule.minSessions) continue;

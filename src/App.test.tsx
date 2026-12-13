@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { App } from './App';
 
@@ -383,8 +383,10 @@ describe('Reflexion App integration', () => {
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       });
 
-      // Open Historia and edit the logged session
+      // Open Historia, expand the logged session card, and edit it
       fireEvent.click(screen.getAllByRole('button', { name: /Historia/i })[0]);
+      const expandBtn = await screen.findByRole('button', { name: /näytä tiedot/i });
+      fireEvent.click(expandBtn);
       const editBtn = await screen.findByRole('button', { name: /Muokkaa treeniä/i });
       fireEvent.click(editBtn);
 
@@ -408,6 +410,220 @@ describe('Reflexion App integration', () => {
       });
       expect(screen.getByRole('heading', { name: 'Muokkaa treeniä' })).toBeInTheDocument();
       expect(screen.getByLabelText(/Kesto \(minuuttia\)/i)).toHaveValue(45);
+    },
+    15000
+  );
+
+  it(
+    'supports monochrome topic groups, status tabs, modals in Tekniikat and telemetry/range filters in Historia',
+    async () => {
+      render(<App />);
+
+      expect(
+        await screen.findByRole('heading', { name: 'Tänään' }, { timeout: 10000 })
+      ).toBeInTheDocument();
+
+      // Load demo data so Tekniikat and Historia are populated
+      fireEvent.click(screen.getByRole('button', { name: /Lataa esimerkkidata/i }));
+      expect(await screen.findByRole('meter', { name: 'Viikkotavoite' })).toBeInTheDocument();
+
+      // Navigate to Tekniikat
+      fireEvent.click(screen.getAllByRole('button', { name: /Tekniikat/i })[0]);
+      expect(
+        await screen.findByRole('heading', { name: 'Tekniikat' }, { timeout: 5000 })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('region', { name: 'Tekniikkakirjaston yhteenveto' })
+      ).toBeInTheDocument();
+
+      // Topic block is collapsible
+      const boxingHeader = screen.getByRole('button', { name: /Nyrkkeily/i });
+      expect(boxingHeader).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByRole('button', { name: 'Jab' })).toBeInTheDocument();
+      fireEvent.click(boxingHeader);
+      expect(boxingHeader).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByRole('button', { name: 'Jab' })).not.toBeInTheDocument();
+      fireEvent.click(boxingHeader);
+      expect(boxingHeader).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByRole('button', { name: 'Jab' })).toBeInTheDocument();
+
+      // Status segmented tabs
+      const focusTab = screen.getByRole('tab', { name: /Fokus/i });
+      const rustyTab = screen.getByRole('tab', { name: /Ruostumassa/i });
+      const unpracticedTab = screen.getByRole('tab', { name: /Kokeilematta/i });
+      const allTab = screen.getByRole('tab', { name: 'Kaikki' });
+
+      fireEvent.click(focusTab);
+      expect(focusTab).toHaveAttribute('aria-selected', 'true');
+      fireEvent.click(rustyTab);
+      expect(rustyTab).toHaveAttribute('aria-selected', 'true');
+      fireEvent.click(unpracticedTab);
+      expect(unpracticedTab).toHaveAttribute('aria-selected', 'true');
+      fireEvent.click(allTab);
+      expect(allTab).toHaveAttribute('aria-selected', 'true');
+
+      // Open AddTechniqueModal and create a new technique
+      fireEvent.click(screen.getByRole('button', { name: /Uusi tekniikka/i }));
+      expect(
+        await screen.findByRole('heading', { name: 'Uusi tekniikka' })
+      ).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText('Tekniikan nimi'), {
+        target: { value: 'Calf Kick' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Tallenna tekniikka' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
+      expect(screen.getByRole('button', { name: 'Calf Kick' })).toBeInTheDocument();
+
+      // Open ManageTopicsModal and verify color picker was removed
+      fireEvent.click(screen.getByRole('button', { name: /Aihealueet/i }));
+      expect(
+        await screen.findByRole('heading', { name: 'Hallitse aihealueita' })
+      ).toBeInTheDocument();
+      expect(screen.queryAllByRole('button', { name: /^Väri:/i })).toHaveLength(0);
+      fireEvent.click(screen.getByRole('button', { name: 'Sulje' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
+
+      // Navigate to Historia
+      fireEvent.click(screen.getAllByRole('button', { name: /Historia/i })[0]);
+      expect(
+        await screen.findByRole('heading', { name: 'Historia' }, { timeout: 5000 })
+      ).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Historian tunnusluvut' })).toBeInTheDocument();
+
+      // Range segmented selector: Kaikki / 30 pv / 90 pv
+      const btnAll = screen.getByRole('button', { name: 'Kaikki' });
+      const btn30 = screen.getByRole('button', { name: '30 pv' });
+      const btn90 = screen.getByRole('button', { name: '90 pv' });
+      expect(btnAll).toHaveAttribute('aria-pressed', 'true');
+
+      fireEvent.click(btn30);
+      expect(btn30).toHaveAttribute('aria-pressed', 'true');
+      fireEvent.click(btn90);
+      expect(btn90).toHaveAttribute('aria-pressed', 'true');
+
+      // Monochrome session type filter + clear button
+      const sparriFilter = screen.getByRole('button', { name: 'Sparri' });
+      fireEvent.click(sparriFilter);
+      expect(sparriFilter).toHaveAttribute('aria-pressed', 'true');
+
+      const clearBtn = screen.getByRole('button', { name: 'Tyhjennä' });
+      fireEvent.click(clearBtn);
+      expect(btnAll).toHaveAttribute('aria-pressed', 'true');
+      expect(sparriFilter).toHaveAttribute('aria-pressed', 'false');
+    },
+    15000
+  );
+
+  it(
+    'supports Orthodox/Southpaw stance switching, stance-aware creation, and dual-stance editing in Tekniikat',
+    async () => {
+      render(<App />);
+
+      expect(
+        await screen.findByRole('heading', { name: 'Tänään' }, { timeout: 10000 })
+      ).toBeInTheDocument();
+
+      // Navigate to Tekniikat
+      fireEvent.click(screen.getAllByRole('button', { name: /Tekniikat/i })[0]);
+      expect(
+        await screen.findByRole('heading', { name: 'Tekniikat' }, { timeout: 5000 })
+      ).toBeInTheDocument();
+
+      // Default stance is Orthodox: Jab is Eliitti (go_to), RNC is Edistynyt (sparring_ready)
+      const stanceList = screen.getByRole('tablist', { name: 'Otteluasento' });
+      expect(stanceList).toBeInTheDocument();
+      const orthodoxTab = screen.getByRole('tab', { name: 'Orthodox' });
+      const southpawTab = screen.getByRole('tab', { name: 'Southpaw' });
+      expect(orthodoxTab).toHaveAttribute('aria-selected', 'true');
+
+      const jabRow = screen.getByRole('button', { name: 'Jab' }).closest('.tech-row') as HTMLElement;
+      expect(jabRow).toBeTruthy();
+      expect(within(jabRow).getByLabelText('Taitotaso: Eliitti')).toBeInTheDocument();
+      expect(within(jabRow).getByText('Orthodox')).toBeInTheDocument();
+
+      const rncRow = screen.getByRole('button', { name: 'RNC' }).closest('.tech-row') as HTMLElement;
+      expect(rncRow).toBeTruthy();
+      expect(within(rncRow).getByLabelText('Taitotaso: Edistynyt')).toBeInTheDocument();
+
+      // Switch to Southpaw: Jab updates to Keskiverto, RNC stays Edistynyt
+      fireEvent.click(southpawTab);
+      expect(southpawTab).toHaveAttribute('aria-selected', 'true');
+      expect(within(jabRow).getByLabelText('Taitotaso: Keskiverto')).toBeInTheDocument();
+      expect(within(jabRow).getByText('Southpaw')).toBeInTheDocument();
+      expect(within(rncRow).getByLabelText('Taitotaso: Edistynyt')).toBeInTheDocument();
+
+      // Create a new stance-aware technique via AddTechniqueModal
+      fireEvent.click(screen.getByRole('button', { name: /Uusi tekniikka/i }));
+      expect(
+        await screen.findByRole('heading', { name: 'Uusi tekniikka' })
+      ).toBeInTheDocument();
+
+      fireEvent.change(screen.getByLabelText('Tekniikan nimi'), {
+        target: { value: 'Spinning Back Kick' },
+      });
+      const addToggle = screen.getByLabelText(/Huomioi asennot/i);
+      expect(addToggle).not.toBeChecked();
+      fireEvent.click(addToggle);
+      expect(addToggle).toBeChecked();
+
+      // Modal opened with initialStance = Southpaw; set Southpaw = Eliitti, Orthodox = Aloittelija
+      fireEvent.click(screen.getByRole('button', { name: 'Eliitti' }));
+      fireEvent.change(screen.getByLabelText(/Muistiinpanot \/ Avainpointit/i), {
+        target: { value: 'Vasen jalka takana' },
+      });
+
+      const modalStanceTabs = screen.getByRole('tablist', { name: 'Muokattava asento' });
+      fireEvent.click(within(modalStanceTabs).getByRole('tab', { name: 'Orthodox' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Aloittelija' }));
+      fireEvent.change(screen.getByLabelText(/Muistiinpanot \/ Avainpointit/i), {
+        target: { value: 'Harjoittele kiertoa' },
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Tallenna tekniikka' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
+
+      // Verify in Southpaw view, then Orthodox view
+      const newTechRow = screen
+        .getByRole('button', { name: 'Spinning Back Kick' })
+        .closest('.tech-row') as HTMLElement;
+      expect(within(newTechRow).getByLabelText('Taitotaso: Eliitti')).toBeInTheDocument();
+
+      fireEvent.click(orthodoxTab);
+      expect(within(newTechRow).getByLabelText('Taitotaso: Aloittelija')).toBeInTheDocument();
+
+      // Open TechniqueDetailModal and edit both stances + Gameplan
+      fireEvent.click(screen.getByRole('button', { name: 'Spinning Back Kick' }));
+      expect(
+        await screen.findByRole('heading', { name: 'Spinning Back Kick' })
+      ).toBeInTheDocument();
+
+      const detailDialog = screen.getByRole('dialog');
+      // Update Orthodox proficiency to Keskiverto and add Gameplan link in Orthodox
+      fireEvent.click(within(detailDialog).getByRole('button', { name: 'Keskiverto' }));
+      fireEvent.click(within(detailDialog).getByRole('tab', { name: /Gameplan/i }));
+      fireEvent.click(within(detailDialog).getByRole('button', { name: /Teep/i }));
+      expect(within(detailDialog).getByRole('tab', { name: 'Gameplan (1)' })).toBeInTheDocument();
+
+      // Switch to Southpaw inside modal -> Gameplan count is 0 there
+      const detailStanceTabs = within(detailDialog).getByRole('tablist', {
+        name: 'Muokattava asento',
+      });
+      fireEvent.click(within(detailStanceTabs).getByRole('tab', { name: 'Southpaw' }));
+      expect(within(detailDialog).getByRole('tab', { name: 'Gameplan (0)' })).toBeInTheDocument();
+
+      fireEvent.click(within(detailDialog).getByRole('button', { name: 'Tallenna muutokset' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
+
+      expect(within(newTechRow).getByLabelText('Taitotaso: Keskiverto')).toBeInTheDocument();
+      expect(within(newTechRow).getByText('1 jatkoa')).toBeInTheDocument();
     },
     15000
   );
