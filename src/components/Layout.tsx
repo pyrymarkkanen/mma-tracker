@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useMemo } from 'react';
+import { motion } from 'framer-motion';
 import {
   Activity,
   AlertCircle,
@@ -7,9 +8,7 @@ import {
   CheckCircle2,
   Cloud,
   CloudOff,
-  HardDrive,
   Info,
-  LogIn,
   LucideIcon,
   Plus,
   RefreshCw,
@@ -20,6 +19,8 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useTimer } from '../context/TimerContext';
 import { useTraining } from '../context/TrainingContext';
+import { triggerHaptic } from '../utils/haptics';
+import { HeaderActionsContext, MobileHeaderSyncPill } from './MobileHeaderActions';
 import { ReflexionLogo } from './ReflexionLogo';
 import { TimerMiniBar } from './TimerMiniBar';
 
@@ -42,23 +43,11 @@ const PRIMARY_NAV_ITEMS: { id: Exclude<NavTab, 'settings'>; label: string; icon:
   { id: 'history', label: 'Historia', icon: CalendarDays },
 ];
 
-function formatRelativeSyncTime(iso: string): string {
-  const diffMs = Date.now() - new Date(iso).getTime();
-  if (!Number.isFinite(diffMs) || diffMs < 60_000) return 'juuri äsken';
-  const mins = Math.floor(diffMs / 60_000);
-  if (mins < 60) return `${mins} min sitten`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours} h sitten`;
-  const days = Math.floor(hours / 24);
-  return `${days} pv sitten`;
-}
-
 export const Layout: React.FC<LayoutProps> = ({
   activeTab,
   quickLogOpen,
   onTabChange,
   onOpenQuickLog,
-  onOpenAuth,
   onOpenSyncSettings,
   children,
 }) => {
@@ -70,7 +59,6 @@ export const Layout: React.FC<LayoutProps> = ({
     dismissToast,
     setToastPaused,
     syncStatus,
-    lastSyncedAt,
     syncError,
     hasPendingChanges,
     syncNow,
@@ -78,136 +66,121 @@ export const Layout: React.FC<LayoutProps> = ({
 
   const showTimerBar = (activeTab !== 'timer' || quickLogOpen) && isSessionInProgress;
 
-  const renderSyncBadge = () => {
-    if (!user) {
+  // Dynamic sync alert: hidden when healthy or local-only; shown only when syncing, pending, offline, or error.
+  const dynamicSyncAlert: MobileHeaderSyncPill | null = useMemo(() => {
+    if (!user) return null;
+    if (syncStatus === 'syncing') {
       return {
-        label: 'Paikallinen tallennus',
-        shortLabel: 'Paikallinen',
-        color: 'var(--text-primary)',
-        pillClass: '',
-        icon: <HardDrive size={14} color="var(--text-secondary)" />,
+        label: 'Synkronoidaan…',
+        shortLabel: 'Synkronoi…',
+        pillClass: 'mobile-sync-pill-info',
+        icon: <RefreshCw size={14} className="spin" />,
       };
     }
-    switch (syncStatus) {
-      case 'syncing':
-        return {
-          label: 'Synkronoidaan…',
-          shortLabel: 'Synkronoi…',
-          color: 'var(--info)',
-          pillClass: 'mobile-sync-pill-info',
-          icon: <RefreshCw size={14} color="var(--info)" className="spin" />,
-        };
-      case 'synced':
-        return {
-          label: hasPendingChanges ? 'Muutoksia jonossa' : 'Synkronoitu',
-          shortLabel: hasPendingChanges ? 'Jonossa' : 'Synkronoitu',
-          color: hasPendingChanges ? 'var(--warning)' : 'var(--success)',
-          pillClass: hasPendingChanges ? 'mobile-sync-pill-warn' : 'mobile-sync-pill-ok',
-          icon: (
-            <Cloud
-              size={14}
-              color={hasPendingChanges ? 'var(--warning)' : 'var(--success)'}
-            />
-          ),
-        };
-      case 'offline':
-        return {
-          label: 'Offline (jonossa)',
-          shortLabel: 'Offline',
-          color: 'var(--warning)',
-          pillClass: 'mobile-sync-pill-warn',
-          icon: <CloudOff size={14} color="var(--warning)" />,
-        };
-      case 'error':
-        return {
-          label: 'Synkronointivirhe',
-          shortLabel: 'Virhe',
-          color: 'var(--accent-text)',
-          pillClass: 'mobile-sync-pill-error',
-          icon: <AlertCircle size={14} color="var(--accent)" />,
-        };
-      default:
-        return {
-          label: 'Paikallinen tallennus',
-          shortLabel: 'Paikallinen',
-          color: 'var(--text-primary)',
-          pillClass: '',
-          icon: <HardDrive size={14} color="var(--text-secondary)" />,
-        };
+    if (syncStatus === 'error') {
+      return {
+        label: 'Synkronointivirhe',
+        shortLabel: 'Virhe',
+        pillClass: 'mobile-sync-pill-error',
+        icon: <AlertCircle size={14} />,
+      };
     }
-  };
+    if (syncStatus === 'offline') {
+      return {
+        label: 'Offline (jonossa)',
+        shortLabel: 'Offline',
+        pillClass: 'mobile-sync-pill-warn',
+        icon: <CloudOff size={14} />,
+      };
+    }
+    if (hasPendingChanges) {
+      return {
+        label: 'Muutoksia jonossa',
+        shortLabel: 'Jonossa',
+        pillClass: 'mobile-sync-pill-warn',
+        icon: <Cloud size={14} />,
+      };
+    }
+    return null;
+  }, [user, syncStatus, hasPendingChanges]);
 
-  const syncBadge = renderSyncBadge();
+  const headerActionsCtx = useMemo(
+    () => ({
+      isSettingsActive: activeTab === 'settings',
+      onOpenSettings: () => onTabChange('settings'),
+      onOpenSyncSettings: () =>
+        onOpenSyncSettings ? onOpenSyncSettings() : onTabChange('settings'),
+      syncPill: dynamicSyncAlert,
+    }),
+    [activeTab, onTabChange, onOpenSyncSettings, dynamicSyncAlert]
+  );
+
+  const showSidebarSyncCard = Boolean(user && isConfigured && (dynamicSyncAlert || syncError));
 
   return (
-    <div className={`app-shell ${showTimerBar ? 'has-timer-bar' : ''}`}>
-      <a href="#main-content" className="skip-link">
-        Siirry sisältöön
-      </a>
+    <HeaderActionsContext.Provider value={headerActionsCtx}>
+      <div className={`app-shell ${showTimerBar ? 'has-timer-bar' : ''}`}>
+        <a href="#main-content" className="skip-link">
+          Siirry sisältöön
+        </a>
 
-      <aside className="sidebar">
-        <div className="sidebar-top">
-          <div className="brand-lockup">
-            <ReflexionLogo size={30} />
-            <div className="brand-title brand-wordmark">
-              REFLE<span className="brand-wordmark-accent">XION</span>
+        <aside className="sidebar">
+          <div className="sidebar-top">
+            <div className="brand-lockup">
+              <ReflexionLogo size={28} />
+              <div className="brand-title brand-wordmark">
+                REFLE<span className="brand-wordmark-accent">XION</span>
+              </div>
             </div>
+
+            <button
+              type="button"
+              onClick={onOpenQuickLog}
+              aria-expanded={quickLogOpen}
+              aria-haspopup="dialog"
+              className={`btn btn-primary sidebar-cta-btn ${quickLogOpen ? 'active' : ''}`}
+            >
+              <Plus size={18} strokeWidth={2.4} />
+              <span>Kirjaa treeni</span>
+            </button>
+
+            <nav className="sidebar-nav" aria-label="Päänavigaatio">
+              {PRIMARY_NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onTabChange(item.id)}
+                    aria-current={activeTab === item.id ? 'page' : undefined}
+                    className={`sidebar-nav-btn ${activeTab === item.id ? 'active' : ''}`}
+                  >
+                    <Icon size={18} />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
           </div>
 
-          <button
-            type="button"
-            onClick={onOpenQuickLog}
-            aria-expanded={quickLogOpen}
-            aria-haspopup="dialog"
-            className={`btn btn-primary sidebar-cta-btn ${quickLogOpen ? 'active' : ''}`}
-          >
-            <Plus size={18} strokeWidth={2.4} />
-            <span>Kirjaa treeni</span>
-          </button>
+          <div className="sidebar-bottom">
+            <button
+              type="button"
+              onClick={() => onTabChange('settings')}
+              aria-current={activeTab === 'settings' ? 'page' : undefined}
+              className={`sidebar-nav-btn sidebar-settings-btn ${activeTab === 'settings' ? 'active' : ''}`}
+            >
+              <Settings size={18} />
+              <span>Asetukset</span>
+            </button>
 
-          <nav className="sidebar-nav" aria-label="Päänavigaatio">
-            {PRIMARY_NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onTabChange(item.id)}
-                  aria-current={activeTab === item.id ? 'page' : undefined}
-                  className={`sidebar-nav-btn ${activeTab === item.id ? 'active' : ''}`}
-                >
-                  <Icon size={18} />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-
-        <div className="sidebar-bottom">
-          <button
-            type="button"
-            onClick={() => onTabChange('settings')}
-            aria-current={activeTab === 'settings' ? 'page' : undefined}
-            className={`sidebar-nav-btn sidebar-settings-btn ${activeTab === 'settings' ? 'active' : ''}`}
-          >
-            <Settings size={18} />
-            <span>Asetukset</span>
-          </button>
-
-          {!user && !isConfigured ? (
-            <div className="sidebar-footer sidebar-footer-quiet">
-              <span className="tabular-nums">Paikallinen &middot; {data.sessions.length} treeniä</span>
-            </div>
-          ) : (
-            <div className="sidebar-footer sync-card-footer">
-              <div className="sync-header-row">
-                <span className="sync-status-label" style={{ color: syncBadge.color }}>
-                  {syncBadge.icon}
-                  {syncBadge.label}
-                </span>
-
-                {user && isConfigured && (
+            {showSidebarSyncCard && dynamicSyncAlert ? (
+              <div className="sidebar-footer sync-card-footer">
+                <div className="sync-header-row">
+                  <span className="sync-status-label">
+                    {dynamicSyncAlert.icon}
+                    {dynamicSyncAlert.label}
+                  </span>
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm sync-refresh-btn"
@@ -218,211 +191,154 @@ export const Layout: React.FC<LayoutProps> = ({
                   >
                     <RefreshCw size={13} className={syncStatus === 'syncing' ? 'spin' : ''} />
                   </button>
+                </div>
+
+                {syncError && (
+                  <div className="sync-error-box">
+                    <div className="sync-error-text">{syncError}</div>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm full-width"
+                      onClick={() => void syncNow()}
+                    >
+                      <RefreshCw size={13} />
+                      Yritä uudelleen
+                    </button>
+                  </div>
                 )}
               </div>
-
-              {user?.email && (
-                <div className="sync-meta-text sync-user-email" title={user.email}>
-                  {user.email}
-                </div>
-              )}
-
-              {user && lastSyncedAt && (
-                <div className="sync-meta-text">
-                  Synkronoitu {formatRelativeSyncTime(lastSyncedAt)}
-                </div>
-              )}
-
-              {user && hasPendingChanges && syncStatus !== 'syncing' && (
-                <div className="sync-pending-text">Odottavia paikallisia muutoksia</div>
-              )}
-
-              {user && isConfigured && syncError && (
-                <div className="sync-error-box">
-                  <div className="sync-error-text">{syncError}</div>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm full-width"
-                    onClick={() => void syncNow()}
-                  >
-                    <RefreshCw size={13} />
-                    Yritä uudelleen
-                  </button>
-                </div>
-              )}
-
-              <div className={`tabular-nums ${!user && isConfigured ? 'sync-counts-spaced' : ''}`}>
-                {data.sessions.length} treeniä &middot; {data.techniques.length} tekniikkaa
+            ) : (
+              <div className="sidebar-footer sidebar-footer-quiet">
+                <span className="tabular-nums">
+                  {data.sessions.length} treeniä &middot; {data.techniques.length} tekniikkaa
+                </span>
               </div>
+            )}
+          </div>
+        </aside>
 
-              {!user && isConfigured && (
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm full-width sync-login-btn"
-                  onClick={onOpenAuth}
-                >
-                  <LogIn size={14} />
-                  <span>Kirjaudu</span>
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-      </aside>
+        <main id="main-content" tabIndex={-1} className="main-content">
+          {children}
+        </main>
 
-      <header className="mobile-header">
-        <div className="brand-lockup" aria-label="Reflexion">
-          <ReflexionLogo size={26} />
-          <span className="brand-wordmark brand-wordmark-mobile">
-            REFLE<span className="brand-wordmark-accent">XION</span>
-          </span>
-        </div>
-        <div className="mobile-header-actions">
-          {user ? (
-            <button
-              type="button"
-              className={`mobile-sync-pill ${syncBadge.pillClass}`}
-              onClick={() => (onOpenSyncSettings ? onOpenSyncSettings() : onTabChange('settings'))}
-              title={syncBadge.label}
-              aria-label={`Pilvisynkronointi: ${syncBadge.label}`}
-            >
-              {syncBadge.icon}
-              <span>{syncBadge.shortLabel}</span>
-            </button>
-          ) : (
-            isConfigured && (
+        <TimerMiniBar
+          activeTab={activeTab}
+          quickLogOpen={quickLogOpen}
+          onOpenTimer={() => onTabChange('timer')}
+        />
+
+        <nav className="bottom-nav" aria-label="Mobiilinavigaatio">
+          {PRIMARY_NAV_ITEMS.slice(0, 2).map((item) => {
+            const Icon = item.icon;
+            return (
               <button
+                key={item.id}
                 type="button"
-                className="mobile-sync-pill"
-                onClick={onOpenAuth}
-                title="Kirjaudu ja synkronoi"
-                aria-label="Kirjaudu ja synkronoi"
+                onClick={() => {
+                  triggerHaptic('tap');
+                  onTabChange(item.id);
+                }}
+                aria-current={activeTab === item.id ? 'page' : undefined}
+                className={`bottom-nav-btn ${activeTab === item.id ? 'active' : ''}`}
               >
-                <LogIn size={15} />
-                <span>Kirjaudu</span>
+                <Icon size={19} />
+                <span>{item.label}</span>
               </button>
-            )
-          )}
+            );
+          })}
+
           <button
             type="button"
-            className={`mobile-icon-btn ${activeTab === 'settings' ? 'active' : ''}`}
-            onClick={() => onTabChange('settings')}
-            aria-current={activeTab === 'settings' ? 'page' : undefined}
-            aria-label="Asetukset"
-            title="Asetukset"
+            onClick={() => {
+              triggerHaptic('tap');
+              onOpenQuickLog();
+            }}
+            aria-label="Kirjaa treeni"
+            aria-expanded={quickLogOpen}
+            aria-haspopup="dialog"
+            className={`bottom-nav-btn bottom-nav-btn-primary ${quickLogOpen ? 'active' : ''}`}
           >
-            <Settings size={18} />
+            <motion.span
+              className="bottom-nav-fab"
+              whileTap={{ scale: 0.92 }}
+              transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+              aria-hidden="true"
+            >
+              <Plus size={22} strokeWidth={2.4} />
+            </motion.span>
           </button>
-        </div>
-      </header>
 
-      <main id="main-content" tabIndex={-1} className="main-content">
-        {children}
-      </main>
+          {PRIMARY_NAV_ITEMS.slice(2).map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  triggerHaptic('tap');
+                  onTabChange(item.id);
+                }}
+                aria-current={activeTab === item.id ? 'page' : undefined}
+                className={`bottom-nav-btn ${activeTab === item.id ? 'active' : ''}`}
+              >
+                <Icon size={19} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
 
-      <TimerMiniBar
-        activeTab={activeTab}
-        quickLogOpen={quickLogOpen}
-        onOpenTimer={() => onTabChange('timer')}
-      />
-
-      <nav className="bottom-nav" aria-label="Mobiilinavigaatio">
-        {PRIMARY_NAV_ITEMS.slice(0, 2).map((item) => {
-          const Icon = item.icon;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onTabChange(item.id)}
-              aria-current={activeTab === item.id ? 'page' : undefined}
-              className={`bottom-nav-btn ${activeTab === item.id ? 'active' : ''}`}
-            >
-              <Icon size={19} />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
-
-        <button
-          type="button"
-          onClick={onOpenQuickLog}
-          aria-label="Kirjaa treeni"
-          aria-expanded={quickLogOpen}
-          aria-haspopup="dialog"
-          className={`bottom-nav-btn bottom-nav-btn-primary ${quickLogOpen ? 'active' : ''}`}
-        >
-          <span className="bottom-nav-fab" aria-hidden="true">
-            <Plus size={22} strokeWidth={2.5} />
-          </span>
-        </button>
-
-        {PRIMARY_NAV_ITEMS.slice(2).map((item) => {
-          const Icon = item.icon;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onTabChange(item.id)}
-              aria-current={activeTab === item.id ? 'page' : undefined}
-              className={`bottom-nav-btn ${activeTab === item.id ? 'active' : ''}`}
-            >
-              <Icon size={19} />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
-      </nav>
-
-      {toast && (
-        <div
-          key={toast.id}
-          role={toast.variant === 'error' ? 'alert' : 'status'}
-          aria-live={toast.variant === 'error' ? 'assertive' : 'polite'}
-          className={`toast ${
-            toast.variant === 'error'
-              ? 'toast-error'
-              : toast.variant === 'success'
-                ? 'toast-success'
-                : 'toast-info'
-          }`}
-          onMouseEnter={() => setToastPaused(true)}
-          onMouseLeave={() => setToastPaused(false)}
-          onFocus={() => setToastPaused(true)}
-          onBlur={() => setToastPaused(false)}
-        >
-          <div className="toast-content">
-            {toast.variant === 'success' && <CheckCircle2 size={16} color="var(--success)" />}
-            {toast.variant === 'error' && <AlertCircle size={16} color="var(--accent)" />}
-            {toast.variant === 'info' && <Info size={16} color="var(--info)" />}
-            <span>{toast.text}</span>
-          </div>
-          <div className="toast-actions">
-            {toast.actionLabel && toast.onAction && (
+        {toast && (
+          <div
+            key={toast.id}
+            role={toast.variant === 'error' ? 'alert' : 'status'}
+            aria-live={toast.variant === 'error' ? 'assertive' : 'polite'}
+            className={`toast ${
+              toast.variant === 'error'
+                ? 'toast-error'
+                : toast.variant === 'success'
+                  ? 'toast-success'
+                  : 'toast-info'
+            }`}
+            onMouseEnter={() => setToastPaused(true)}
+            onMouseLeave={() => setToastPaused(false)}
+            onFocus={() => setToastPaused(true)}
+            onBlur={() => setToastPaused(false)}
+          >
+            <div className="toast-content">
+              {toast.variant === 'success' && <CheckCircle2 size={16} color="var(--success)" />}
+              {toast.variant === 'error' && <AlertCircle size={16} color="var(--danger)" />}
+              {toast.variant === 'info' && <Info size={16} color="var(--text-primary)" />}
+              <span>{toast.text}</span>
+            </div>
+            <div className="toast-actions">
+              {toast.actionLabel && toast.onAction && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm toast-action-btn"
+                  onClick={toast.onAction}
+                >
+                  {toast.actionLabel}
+                </button>
+              )}
               <button
                 type="button"
-                className="btn btn-secondary btn-sm toast-action-btn"
-                onClick={toast.onAction}
+                className="toast-close-btn"
+                onClick={dismissToast}
+                aria-label="Sulje ilmoitus"
               >
-                {toast.actionLabel}
+                <X size={15} />
               </button>
+            </div>
+            {toast.actionLabel && (
+              <div
+                className="toast-progress"
+                style={{ animationDuration: `${toast.durationMs}ms` }}
+              />
             )}
-            <button
-              type="button"
-              className="toast-close-btn"
-              onClick={dismissToast}
-              aria-label="Sulje ilmoitus"
-            >
-              <X size={15} />
-            </button>
           </div>
-          {toast.actionLabel && (
-            <div
-              className="toast-progress"
-              style={{ animationDuration: `${toast.durationMs}ms` }}
-            />
-          )}
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+    </HeaderActionsContext.Provider>
   );
 };

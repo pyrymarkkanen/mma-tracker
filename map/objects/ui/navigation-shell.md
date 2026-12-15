@@ -3,15 +3,15 @@ type: object
 cluster: ui
 universe: live
 status: verified
-verified_at: 2026-12-13
-verified_ref: redesign/oura-whoop
-description: Sovelluskuori (App, Layout, Modal, AuthModal), 4 välilehteä + QuickLog-overlay, toastit ja biometriset väritokenit
+verified_at: 2026-12-15
+verified_ref: tactical-obsidian-overhaul
+description: Sovelluskuori (App, Layout, Modal, AuthModal, SegmentedControl, MobileHeaderActions), 4 välilehteä + QuickLog-overlay, Framer Motion -jousianimaatiot ja Tactical Obsidian -väritokenit
 entity: src/App.tsx
 ---
 
 # NavigationShell (Sovelluskuori, navigaatio & tyylit)
 
-Sovelluksen pääkehys (**Reflexion**): provider-hierarkia (`App.tsx`), näkymäkohtaisesti nollautuva `ViewErrorBoundary key={activeTab}`, lazy-ladatut näkymät (`React.lazy` + `Suspense` ja `ViewSkeleton`), URL-hash-reititys (`#today` / `#trends` / `#techniques` / `#timer` / `#history` / `#settings` ja takautuvasti yhteensopiva `#dashboard` sekä globaali `#log`-overlay), ohut `220px` desktop-sivupalkki (`ReflexionLogo` + `REFLEXION`, hopeavalkoinen `+ Kirjaa treeni` -toimintopainike, 4 päävälilehteä `Tänään`, `Tekniikat`, `Ajastin`, `Historia`, alareunan `Asetukset` ja rauhallinen `.sidebar-footer-quiet`), mobiilin viisipaikkainen alapalkki (`[Tänään] [Tekniikat] [+ pyöreä pikakirjaus] [Ajastin] [Historia]`) ja mobiiliheader (`ReflexionLogo`, kompakti synkronointitilapilleri sekä oikean yläkulman `Asetukset`-painike) (`Layout.tsx`), saavutettava skip-linkki (`#main-content`), yhteinen modaalipino (`Modal.tsx` + `.modal-backdrop-sheet` / `.modal-card-sheet`-liukuoverlay), kirjautumismodaali (`AuthModal.tsx`), vahvistusdialogi (`ConfirmDialog.tsx`) sekä Oura + Whoop -henkinen obsidiaani/safiiri/kulta-värijärjestelmä (`--bg-base: #07090d`, `--bg-surface: #0e1219`, `--bg-elevated: #151b26`, `--cta-bg: #f4f7fb`, `--accent: #38bdf8`, `--gold: #fbbf24`), porrastetut z-indeksit (`.mobile-header: 30`, `.bottom-nav: 40`, `.timer-focus-mode: 70`, `.modal-backdrop-sheet: 75`, `.timer-mini-bar: 82`, `.modal-backdrop: 85`, `.toast: 95`) ja WCAG AA -kontrastit (`index.css`).
+Sovelluksen pääkehys (**Reflexion**): `<MotionConfig reducedMotion="user">` (`framer-motion`) ja provider-hierarkia (`AuthProvider` → `TrainingProvider` → `TimerProvider` → `AppContent`), näkymäkohtaisesti nollautuva `ViewErrorBoundary key={activeTab}`, lazy-ladatut näkymät (`React.lazy` + `Suspense` ja `ViewSkeleton`), URL-hash-reititys (`#today` / `#trends` / `#techniques` / `#timer` / `#history` / `#settings` ja takautuvasti yhteensopiva `#dashboard` sekä globaali `#log`-overlay), ohut `220px` desktop-sivupalkki (`#09090b`, `ReflexionLogo` + `REFLEXION`, lämmin `#ebebe6` `+ Kirjaa treeni` -toimintopainike, 4 päävälilehteä `Tänään`, `Tekniikat`, `Ajastin`, `Historia`, alareunan `Asetukset` ja rauhallinen `.sidebar-footer-quiet` ilman pysyvää vihreää synkronointimerkkiä), mobiilin huurrelasinen viisipaikkainen alapalkki (`rgba(10, 10, 12, 0.82)`, `backdrop-filter: blur(20px)`, koneistetusta obsidiaanista tehty pyöreä `+` FAB yläreunakorostuksella) sekä näkymäotsikoihin upotettava `MobileHeaderActions` (dynaaminen synkronointipilleri vain tiloissa `syncing`/`offline`/`error`/odottavat muutokset + oikean yläkulman `Asetukset`-ratas; toistuva mobiililogopalkki poistettu), jaettu `SegmentedControl` jousianimoidulla `layoutId`-indikaattorilla, yhteinen Framer Motion -jousimodali (`Modal.tsx`), kirjautumismodaali (`AuthModal.tsx`), vahvistusdialogi (`ConfirmDialog.tsx`), haptinen palautetuki (`src/utils/haptics.ts`) sekä Tactical Obsidian -värijärjestelmä (`--bg-base: #000000`, `--bg-surface: #121214`, `--bg-elevated: #18181b`, `--text-primary: #f4f4f2`, `--cta-bg: #ebebe6`, `--font-display`/`--font-data`: `Inter Tight` ilman vinoviivanollia, `--font-sans`: `Inter`), porrastetut z-indeksit ja WCAG AA -kontrastit (`index.css`).
 
 ## Why this shape
 
@@ -28,11 +28,11 @@ Sovellus käyttää kevyttä URL-hash-synkronoitua välilehtireititystä (`activ
 - Toast-ilmoitukset renderöidään `Layout.tsx`:ssä `z-index: 95` -tasolla (`--bg-elevated`, `3px` semanttinen vasen reunus, hover/focus-tauotus, `X`-sulkunappi ja aikapalkki 7 s Kumoa-toasteille; `role="alert"` virheille)
 - `AuthModal.tsx` käyttää `.modal-icon-badge-info`-kuvaketta ja yhtenäistä `.segmented-control`-tilavalintaa
 
-Citations: `src/App.tsx:19-327`, `src/components/Layout.tsx:1-428`, `src/components/Modal.tsx:1-126`, `src/components/TimerMiniBar.tsx:1-77`, `src/components/AuthModal.tsx:14-120`, `src/index.css:1-86`
+Citations: `src/App.tsx:1-329`, `src/components/Layout.tsx:1-306`, `src/components/MobileHeaderActions.tsx:1-60`, `src/components/SegmentedControl.tsx:1-79`, `src/components/Modal.tsx:1-139`, `src/components/TimerMiniBar.tsx:1-82`, `src/components/AuthModal.tsx:14-145`, `src/utils/haptics.ts:1-31`, `src/index.css:1-86`
 
 ## Connected to
 
-- **owns:** [views](views.md) (renderöi aktiivisen näkymän), `ReflexionLogo`, `Modal`, `AuthModal`, `ConfirmDialog`, `TimerMiniBar`
+- **owns:** [views](views.md) (renderöi aktiivisen näkymän), `ReflexionLogo`, `MobileHeaderActions`, `SegmentedControl`, `Modal`, `AuthModal`, `ConfirmDialog`, `TimerMiniBar`, `src/utils/haptics.ts`
 - **owned-by:** `src/main.tsx` (`#root`)
 - **joins:** [auth-session](../sync/auth-session.md), [sync-meta](../sync/sync-meta.md) (näyttää synkronointitilan badgen sivupalkissa ja mobiiliheaderissa)
 - **looks-like-but-is-not:** URL-reititin — välilehden vaihto ei muuta selaimen URL-polkua.

@@ -3,6 +3,7 @@ import { Cloud, Eye, EyeOff, Lock, Mail, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTraining } from '../context/TrainingContext';
 import { Modal } from './Modal';
+import { SegmentedControl } from './SegmentedControl';
 
 interface AuthModalProps {
   open: boolean;
@@ -124,28 +125,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
       </div>
 
       {mode !== 'reset' ? (
-        <div
-          className="segmented-control segmented-control-full auth-mode-switch"
+        <SegmentedControl<'signin' | 'signup'>
           role="group"
-          aria-label="Kirjautumistapa"
-        >
-          <button
-            type="button"
-            aria-pressed={mode === 'signin'}
-            className={`segmented-btn flex-1 ${mode === 'signin' ? 'active' : ''}`}
-            onClick={() => handleModeChange('signin')}
-          >
-            Kirjaudu sisään
-          </button>
-          <button
-            type="button"
-            aria-pressed={mode === 'signup'}
-            className={`segmented-btn flex-1 ${mode === 'signup' ? 'active' : ''}`}
-            onClick={() => handleModeChange('signup')}
-          >
-            Luo tili
-          </button>
-        </div>
+          ariaLabel="Kirjautumistapa"
+          fullWidth
+          className="auth-mode-switch"
+          layoutGroupId="auth-mode-tab"
+          value={mode === 'signup' ? 'signup' : 'signin'}
+          onChange={(next) => handleModeChange(next)}
+          options={[
+            { value: 'signin', label: 'Kirjaudu sisään' },
+            { value: 'signup', label: 'Luo tili' },
+          ]}
+        />
       ) : (
         <p className="card-subtitle auth-reset-subtitle">
           Syötä sähköpostiosoitteesi saadaksesi salasanan palautuslinkin.

@@ -11,6 +11,7 @@ import {
 import { SESSION_TYPE_COLORS, SESSION_TYPE_LABELS } from '../../types/training';
 import { SessionTypeBreakdownItem, TopicDistributionItem } from '../../utils/analytics';
 import { CHART_COLORS } from '../../utils/chartTheme';
+import { SegmentedControl } from '../SegmentedControl';
 
 type DistributionTab = 'topics' | 'types';
 
@@ -118,56 +119,48 @@ export const TrainingDistributionCard: React.FC<TrainingDistributionCardProps> =
           </div>
 
           <div className="distribution-controls">
-            <div
-              className="segmented-control segmented-control-sm"
+            <SegmentedControl<DistributionTab>
               role="tablist"
-              aria-label="Harjoitusjakauma"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'topics'}
-                className={`segmented-btn ${activeTab === 'topics' ? 'active' : ''}`}
-                onClick={() => setActiveTab('topics')}
-              >
-                Aihealueet
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'types'}
-                className={`segmented-btn ${activeTab === 'types' ? 'active' : ''}`}
-                onClick={() => setActiveTab('types')}
-              >
-                Treenityypit
-              </button>
-            </div>
+              ariaLabel="Harjoitusjakauma"
+              size="sm"
+              layoutGroupId="dist-tab"
+              value={activeTab}
+              onChange={setActiveTab}
+              options={[
+                { value: 'topics', label: 'Aihealueet' },
+                { value: 'types', label: 'Treenityypit' },
+              ]}
+            />
 
             {activeTab === 'topics' && (
-              <div
-                className="segmented-control segmented-control-sm"
+              <SegmentedControl<'sessions' | 'minutes'>
                 role="group"
-                aria-label="Aihealueiden mittari"
-              >
-                <button
-                  type="button"
-                  aria-pressed={topicMetric === 'sessions'}
-                  className={`segmented-btn ${topicMetric === 'sessions' ? 'active' : ''}`}
-                  onClick={() => onChangeMetric('sessions')}
-                >
-                  <Hash size={13} />
-                  <span>Kerrat</span>
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={topicMetric === 'minutes'}
-                  className={`segmented-btn ${topicMetric === 'minutes' ? 'active' : ''}`}
-                  onClick={() => onChangeMetric('minutes')}
-                >
-                  <Clock size={13} />
-                  <span>Aika</span>
-                </button>
-              </div>
+                ariaLabel="Aihealueiden mittari"
+                size="sm"
+                layoutGroupId="dist-metric-tab"
+                value={topicMetric}
+                onChange={onChangeMetric}
+                options={[
+                  {
+                    value: 'sessions',
+                    label: (
+                      <>
+                        <Hash size={13} />
+                        <span>Kerrat</span>
+                      </>
+                    ),
+                  },
+                  {
+                    value: 'minutes',
+                    label: (
+                      <>
+                        <Clock size={13} />
+                        <span>Aika</span>
+                      </>
+                    ),
+                  },
+                ]}
+              />
             )}
           </div>
         </div>

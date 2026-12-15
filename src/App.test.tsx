@@ -73,7 +73,7 @@ describe('Reflexion App integration', () => {
       fireEvent.click(boxingBtn);
 
       fireEvent.click(
-        screen.getByRole('button', { name: /Muistiinpanot & Seuraava fokus/i })
+        screen.getByRole('button', { name: /Muistiinpanot & Seuraava focus/i })
       );
       const notesInput = screen.getByLabelText(/Muistiinpanot & huomiot/i);
       fireEvent.change(notesInput, { target: { value: 'Hyvä jab-harjoitus' } });
@@ -144,16 +144,16 @@ describe('Reflexion App integration', () => {
       fireEvent.click(screen.getAllByRole('button', { name: /Kirjaa/i })[0]);
       const notesToggle = await screen.findByRole(
         'button',
-        { name: /Muistiinpanot & Seuraava fokus/i },
+        { name: /Muistiinpanot & Seuraava focus/i },
         { timeout: 5000 }
       );
       fireEvent.click(notesToggle);
       expect(
-        await screen.findByLabelText(/Seuraavan treenin fokus/i, {}, { timeout: 5000 })
+        await screen.findByLabelText(/Seuraavan treenin focus/i, {}, { timeout: 5000 })
       ).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: 'Nyrkkeily' }));
-      fireEvent.change(screen.getByLabelText(/Seuraavan treenin fokus/i), {
+      fireEvent.change(screen.getByLabelText(/Seuraavan treenin focus/i), {
         target: { value: 'Pidä suojaus ylhäällä koukkuja vastaan' },
       });
       fireEvent.click(screen.getByRole('button', { name: /Tallenna treeni/i }));
@@ -181,7 +181,7 @@ describe('Reflexion App integration', () => {
       // Verify QuickLogView surfaces active focus reminder + TimerMiniBar + has-timer-bar class
       fireEvent.click(screen.getAllByRole('button', { name: /Kirjaa/i })[0]);
       expect(
-        await screen.findByRole('region', { name: 'Tämän treenin fokus' }, { timeout: 5000 })
+        await screen.findByRole('region', { name: 'Tämän treenin focus' }, { timeout: 5000 })
       ).toBeInTheDocument();
       expect(
         await screen.findByRole('region', { name: 'Käynnissä oleva eräajastin' }, { timeout: 5000 })
@@ -199,7 +199,7 @@ describe('Reflexion App integration', () => {
       fireEvent.click(screen.getAllByRole('button', { name: /Tänään/i })[0]);
       const dismissFocusBtn = await screen.findByRole(
         'button',
-        { name: 'Kuittaa fokus tehdyksi' },
+        { name: 'Kuittaa focus tehdyksi' },
         { timeout: 5000 }
       );
       fireEvent.click(dismissFocusBtn);
@@ -215,7 +215,7 @@ describe('Reflexion App integration', () => {
 
       // Open themed focus technique picker, search, and pin a technique
       fireEvent.click(screen.getByRole('button', { name: 'Lisää tekniikka' }));
-      const pickerSearch = await screen.findByLabelText('Hae fokustekniikkaa');
+      const pickerSearch = await screen.findByLabelText('Hae focustekniikkaa');
       fireEvent.change(pickerSearch, { target: { value: 'Cross' } });
       fireEvent.click(screen.getByRole('button', { name: /Cross/i }));
       expect(
@@ -427,6 +427,11 @@ describe('Reflexion App integration', () => {
       fireEvent.click(screen.getByRole('button', { name: /Lataa esimerkkidata/i }));
       expect(await screen.findByRole('meter', { name: 'Viikkotavoite' })).toBeInTheDocument();
 
+      // Seuraava treeni card renders streamlined (no verbose subtitle or Ehdotus suggestions)
+      expect(screen.getByRole('region', { name: 'Seuraava treeni' })).toBeInTheDocument();
+      expect(screen.queryByText(/kiinnitetyt tekniikat/i)).not.toBeInTheDocument();
+      expect(screen.queryByText('Ehdotus:')).not.toBeInTheDocument();
+
       // Navigate to Tekniikat
       fireEvent.click(screen.getAllByRole('button', { name: /Tekniikat/i })[0]);
       expect(
@@ -447,9 +452,10 @@ describe('Reflexion App integration', () => {
       expect(boxingHeader).toHaveAttribute('aria-expanded', 'true');
       expect(screen.getByRole('button', { name: 'Jab' })).toBeInTheDocument();
 
-      // Status segmented tabs
-      const focusTab = screen.getByRole('tab', { name: /Fokus/i });
+      // Status KPI filter tabs (Kaikki, Focus, Ruostumassa, Eliitti, Kokeilematta)
+      const focusTab = screen.getByRole('tab', { name: /Focus/i });
       const rustyTab = screen.getByRole('tab', { name: /Ruostumassa/i });
+      const eliteTab = screen.getByRole('tab', { name: /Eliitti/i });
       const unpracticedTab = screen.getByRole('tab', { name: /Kokeilematta/i });
       const allTab = screen.getByRole('tab', { name: 'Kaikki' });
 
@@ -457,6 +463,8 @@ describe('Reflexion App integration', () => {
       expect(focusTab).toHaveAttribute('aria-selected', 'true');
       fireEvent.click(rustyTab);
       expect(rustyTab).toHaveAttribute('aria-selected', 'true');
+      fireEvent.click(eliteTab);
+      expect(eliteTab).toHaveAttribute('aria-selected', 'true');
       fireEvent.click(unpracticedTab);
       expect(unpracticedTab).toHaveAttribute('aria-selected', 'true');
       fireEvent.click(allTab);
@@ -476,8 +484,9 @@ describe('Reflexion App integration', () => {
       });
       expect(screen.getByRole('button', { name: 'Calf Kick' })).toBeInTheDocument();
 
-      // Open ManageTopicsModal and verify color picker was removed
-      fireEvent.click(screen.getByRole('button', { name: /Aihealueet/i }));
+      // Open Suodata drawer -> ManageTopicsModal and verify color picker was removed
+      fireEvent.click(screen.getByRole('button', { name: /Suodata/i }));
+      fireEvent.click(await screen.findByRole('button', { name: /Hallitse aihealueita/i }));
       expect(
         await screen.findByRole('heading', { name: 'Hallitse aihealueita' })
       ).toBeInTheDocument();
@@ -545,16 +554,42 @@ describe('Reflexion App integration', () => {
       expect(within(jabRow).getByLabelText('Taitotaso: Eliitti')).toBeInTheDocument();
       expect(within(jabRow).getByText('Orthodox')).toBeInTheDocument();
 
+      const crossRow = screen.getByRole('button', { name: 'Cross' }).closest('.tech-row') as HTMLElement;
+      expect(crossRow).toBeTruthy();
+      expect(within(crossRow).getByText('Orthodox')).toBeInTheDocument();
+
       const rncRow = screen.getByRole('button', { name: 'RNC' }).closest('.tech-row') as HTMLElement;
       expect(rncRow).toBeTruthy();
       expect(within(rncRow).getByLabelText('Taitotaso: Edistynyt')).toBeInTheDocument();
 
-      // Switch to Southpaw: Jab updates to Keskiverto, RNC stays Edistynyt
+      // Per-row stance toggle flips only that technique without opening the detail modal
+      fireEvent.click(
+        within(jabRow).getByRole('button', { name: /Vaihda tekniikan Jab asento/i })
+      );
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(within(jabRow).getByText('Southpaw')).toBeInTheDocument();
+      expect(within(jabRow).getByLabelText('Taitotaso: Keskiverto')).toBeInTheDocument();
+      expect(within(crossRow).getByText('Orthodox')).toBeInTheDocument();
+
+      // Switch global selector to Southpaw: all stance-aware techniques move to Southpaw
       fireEvent.click(southpawTab);
       expect(southpawTab).toHaveAttribute('aria-selected', 'true');
       expect(within(jabRow).getByLabelText('Taitotaso: Keskiverto')).toBeInTheDocument();
       expect(within(jabRow).getByText('Southpaw')).toBeInTheDocument();
+      expect(within(crossRow).getByText('Southpaw')).toBeInTheDocument();
       expect(within(rncRow).getByLabelText('Taitotaso: Edistynyt')).toBeInTheDocument();
+
+      // Flip Cross individually to Orthodox, then switch global Orthodox to verify override reset
+      fireEvent.click(
+        within(crossRow).getByRole('button', { name: /Vaihda tekniikan Cross asento/i })
+      );
+      expect(within(crossRow).getByText('Orthodox')).toBeInTheDocument();
+      expect(within(jabRow).getByText('Southpaw')).toBeInTheDocument();
+
+      fireEvent.click(orthodoxTab);
+      expect(within(jabRow).getByText('Orthodox')).toBeInTheDocument();
+      expect(within(crossRow).getByText('Orthodox')).toBeInTheDocument();
+      fireEvent.click(southpawTab);
 
       // Create a new stance-aware technique via AddTechniqueModal
       fireEvent.click(screen.getByRole('button', { name: /Uusi tekniikka/i }));

@@ -12,7 +12,6 @@ interface FocusBriefCardProps {
   topicMap: Map<string, Topic>;
   activeFocus: ActiveFocusNote | null;
   focusTechDaysMap: Map<string, number | null>;
-  rustySuggestions: { technique: Technique }[];
   onToggleFocusTechnique: (techId: string) => void;
   onSaveFocusNote: (text: string) => void;
   onDismissFocusNote: () => void;
@@ -44,7 +43,6 @@ export const FocusBriefCard: React.FC<FocusBriefCardProps> = React.memo(
     topicMap,
     activeFocus,
     focusTechDaysMap,
-    rustySuggestions,
     onToggleFocusTechnique,
     onSaveFocusNote,
     onDismissFocusNote,
@@ -128,15 +126,10 @@ export const FocusBriefCard: React.FC<FocusBriefCardProps> = React.memo(
     return (
       <section className="card focus-brief-card" aria-label="Seuraava treeni">
         <div className="card-header card-header-compact">
-          <div>
-            <h2 className="card-title">
-              <Target size={18} color="var(--accent)" />
-              Seuraava treeni
-            </h2>
-            <p className="card-subtitle">
-              Fokushuomio ja kiinnitetyt tekniikat (max {MAX_FOCUS_TECHNIQUES})
-            </p>
-          </div>
+          <h2 className="card-title">
+            <Target size={18} color="var(--gold)" />
+            Seuraava treeni
+          </h2>
           <button
             type="button"
             className={`btn btn-sm ${focusTechniques.length > 0 ? 'btn-primary' : 'btn-secondary'}`}
@@ -154,7 +147,7 @@ export const FocusBriefCard: React.FC<FocusBriefCardProps> = React.memo(
             }}
           >
             <PlusCircle size={15} />
-            {focusTechniques.length > 0 ? 'Kirjaa fokustreeni' : 'Kirjaa treeni'}
+            {focusTechniques.length > 0 ? 'Kirjaa focustreeni' : 'Kirjaa treeni'}
           </button>
         </div>
 
@@ -164,7 +157,7 @@ export const FocusBriefCard: React.FC<FocusBriefCardProps> = React.memo(
               type="text"
               maxLength={280}
               className="input flex-1-wide min-w-0"
-              aria-label="Seuraavan treenin fokushuomio"
+              aria-label="Seuraavan treenin focushuomio"
               placeholder="Mihin keskityt seuraavassa treenissä?"
               value={noteDraft}
               onChange={(e) => setNoteDraft(e.target.value)}
@@ -190,7 +183,7 @@ export const FocusBriefCard: React.FC<FocusBriefCardProps> = React.memo(
               <div className="focus-quote-row">
                 <div className="focus-quote-content">
                   <span className="focus-quote-label">
-                    Fokus
+                    Focus
                     {activeFocus.date
                       ? ` (${parseISODate(activeFocus.date).toLocaleDateString('fi-FI')})`
                       : ''}
@@ -202,8 +195,8 @@ export const FocusBriefCard: React.FC<FocusBriefCardProps> = React.memo(
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
-                    aria-label="Muokkaa fokushuomiota"
-                    title="Muokkaa fokushuomiota"
+                    aria-label="Muokkaa focushuomiota"
+                    title="Muokkaa focushuomiota"
                     onClick={handleStartEditNote}
                   >
                     <Edit3 size={14} />
@@ -211,8 +204,8 @@ export const FocusBriefCard: React.FC<FocusBriefCardProps> = React.memo(
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    aria-label="Kuittaa fokus tehdyksi"
-                    title="Kuittaa fokus tehdyksi"
+                    aria-label="Kuittaa focus tehdyksi"
+                    title="Kuittaa focus tehdyksi"
                     onClick={onDismissFocusNote}
                   >
                     <Check size={14} />
@@ -224,7 +217,7 @@ export const FocusBriefCard: React.FC<FocusBriefCardProps> = React.memo(
           )
         )}
 
-        {focusTechniques.length > 0 ? (
+        {focusTechniques.length > 0 && (
           <div className={`pill-group ${activeFocus || editingNote ? 'mt-sm' : ''}`}>
             {focusTechniques.map((tech) => {
               const topic = topicMap.get(tech.topicId);
@@ -253,7 +246,7 @@ export const FocusBriefCard: React.FC<FocusBriefCardProps> = React.memo(
                   <button
                     type="button"
                     className="focus-tech-chip-remove"
-                    aria-label={`Poista fokustekniikka ${tech.name}`}
+                    aria-label={`Poista focustekniikka ${tech.name}`}
                     onClick={() => onToggleFocusTechnique(tech.id)}
                   >
                     <X size={13} />
@@ -262,14 +255,6 @@ export const FocusBriefCard: React.FC<FocusBriefCardProps> = React.memo(
               );
             })}
           </div>
-        ) : (
-          !activeFocus &&
-          !editingNote && (
-            <p className="card-subtitle modal-subtitle-reset">
-              Kiinnitä 1–3 tekniikkaa tai kirjoita tavoite, niin ne pysyvät mielessä ennen seuraavaa
-              treeniä ja eräajastimessa.
-            </p>
-          )
         )}
 
         {(showWriteFocusBtn || showAddTechBtn) && (
@@ -278,11 +263,11 @@ export const FocusBriefCard: React.FC<FocusBriefCardProps> = React.memo(
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                aria-label="Kirjoita fokushuomio"
+                aria-label="Kirjoita focushuomio"
                 onClick={handleStartEditNote}
               >
                 <Edit3 size={14} />
-                Kirjoita fokus
+                Kirjoita focus
               </button>
             )}
             {showAddTechBtn && (
@@ -299,30 +284,11 @@ export const FocusBriefCard: React.FC<FocusBriefCardProps> = React.memo(
           </div>
         )}
 
-        {focusTechniques.length === 0 && rustySuggestions.length > 0 && (
-          <div className="focus-suggestions-row">
-            <span className="muted-note focus-suggestions-label">Ehdotus:</span>
-            <div className="pill-group">
-              {rustySuggestions.slice(0, 2).map((item) => (
-                <button
-                  key={item.technique.id}
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => onToggleFocusTechnique(item.technique.id)}
-                >
-                  <Plus size={13} />
-                  Kiinnitä {item.technique.name}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
         {showFocusPicker && hasCandidates && (
           <div
             className="focus-picker-panel"
             role="region"
-            aria-label="Valitse kiinnitettävä fokustekniikka"
+            aria-label="Valitse kiinnitettävä focustekniikka"
           >
             <div className="focus-picker-toolbar">
               <div className="input-clear-wrap flex-1 min-w-0">
@@ -330,7 +296,7 @@ export const FocusBriefCard: React.FC<FocusBriefCardProps> = React.memo(
                 <input
                   type="text"
                   className="input input-has-search-icon"
-                  aria-label="Hae fokustekniikkaa"
+                  aria-label="Hae focustekniikkaa"
                   placeholder="Hae tekniikkaa, positiota tai aihetta..."
                   value={pickerSearch}
                   onChange={(e) => setPickerSearch(e.target.value)}
@@ -345,7 +311,7 @@ export const FocusBriefCard: React.FC<FocusBriefCardProps> = React.memo(
                   <button
                     type="button"
                     className="input-clear-btn"
-                    aria-label="Tyhjennä fokustekniikkahaku"
+                    aria-label="Tyhjennä focustekniikkahaku"
                     onClick={() => setPickerSearch('')}
                   >
                     <X size={14} />

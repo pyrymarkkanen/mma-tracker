@@ -11,6 +11,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { MobileHeaderActions } from '../components/MobileHeaderActions';
 import { useAuth } from '../context/AuthContext';
 import { useTraining } from '../context/TrainingContext';
 import { AppData, WeeklyGoalMode } from '../types/training';
@@ -160,6 +161,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
         <div>
           <h1 className="page-title">Asetukset</h1>
           <p className="page-subtitle">Synkronointi, harjoitusoletukset ja datan hallinta</p>
+        </div>
+        <div className="page-header-actions">
+          <MobileHeaderActions hideSettings />
         </div>
       </div>
 

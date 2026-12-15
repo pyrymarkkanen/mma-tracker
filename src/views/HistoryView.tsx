@@ -1,17 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity,
   AlertCircle,
+  Check,
   ChevronDown,
-  Clock,
   CloudOff,
-  Flame,
-  Gauge,
   PlusCircle,
   RefreshCw,
   Search,
+  SlidersHorizontal,
   X,
 } from 'lucide-react';
+import { MobileHeaderActions } from '../components/MobileHeaderActions';
+import { Modal } from '../components/Modal';
+import { SegmentedControl } from '../components/SegmentedControl';
 import { SessionCard } from '../components/SessionCard';
 import { useAuth } from '../context/AuthContext';
 import { useTraining } from '../context/TrainingContext';
@@ -123,6 +124,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   const [typeFilter, setTypeFilter] = useState<SessionType | 'all'>(initialFilters.typeFilter);
   const [quickRange, setQuickRange] = useState<HistoryQuickRange>(initialFilters.quickRange);
   const [visibleLimit, setVisibleLimit] = useState(initialFilters.visibleLimit);
+  const [topicDrawerOpen, setTopicDrawerOpen] = useState(false);
   const [expandedSessionIds, setExpandedSessionIds] = useState<Set<string>>(() => new Set());
   const [collapsedWeeks, setCollapsedWeeks] = useState<Set<string>>(() => new Set());
 
@@ -312,39 +314,31 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       ? 'LOKI · 1 TREENI'
       : `LOKI · ${data.sessions.length} TREENIÄ`;
 
+  const selectedTopicName = topicFilter !== 'all' ? topicMap.get(topicFilter)?.name : null;
+
   return (
     <div className="page-narrow stack-md">
       <div className="page-header page-header-tight">
         <div>
-          <div className="home-date-eyebrow tabular-nums">{eyebrowLabel}</div>
+          <div className="home-date-eyebrow">{eyebrowLabel}</div>
           <h1 className="page-title">Historia</h1>
         </div>
 
-        <div className="segmented-control segmented-control-sm" role="group" aria-label="Aikaväli">
-          <button
-            type="button"
-            aria-pressed={quickRange === 'all'}
-            className={`segmented-btn ${quickRange === 'all' ? 'active' : ''}`}
-            onClick={() => setQuickRange('all')}
-          >
-            Kaikki
-          </button>
-          <button
-            type="button"
-            aria-pressed={quickRange === '30d'}
-            className={`segmented-btn ${quickRange === '30d' ? 'active' : ''}`}
-            onClick={() => setQuickRange('30d')}
-          >
-            30 pv
-          </button>
-          <button
-            type="button"
-            aria-pressed={quickRange === '90d'}
-            className={`segmented-btn ${quickRange === '90d' ? 'active' : ''}`}
-            onClick={() => setQuickRange('90d')}
-          >
-            90 pv
-          </button>
+        <div className="page-header-actions">
+          <SegmentedControl<HistoryQuickRange>
+            role="group"
+            ariaLabel="Aikaväli"
+            size="sm"
+            layoutGroupId="history-range-tab"
+            value={quickRange}
+            onChange={setQuickRange}
+            options={[
+              { value: 'all', label: 'Kaikki' },
+              { value: '30d', label: '30 pv' },
+              { value: '90d', label: '90 pv' },
+            ]}
+          />
+          <MobileHeaderActions />
         </div>
       </div>
 
@@ -382,17 +376,16 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         </div>
       )}
 
-      {/* Telemetry Strip for filtered view */}
+      {/* Tightened 2x2 / 4x1 Metric Grid (no faint decorative corner icons) */}
       <section className="card telemetry-strip" aria-label="Historian tunnusluvut">
         <div className="telemetry-strip-cell">
           <div className="telemetry-cell-label">
             <span>Treenit</span>
-            <Activity size={14} className="telemetry-cell-icon" aria-hidden="true" />
           </div>
           <div className="telemetry-cell-value-row">
             <div className="telemetry-cell-value tabular-nums">{historyKpis.sessionCount}</div>
           </div>
-          <div className="telemetry-cell-sub tabular-nums">
+          <div className="telemetry-cell-sub">
             {sparringStats.totalRounds > 0
               ? `${sparringStats.totalRounds} sparrierää`
               : hasActiveFilters
@@ -404,7 +397,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         <div className="telemetry-strip-cell">
           <div className="telemetry-cell-label">
             <span>Treeniaika</span>
-            <Clock size={14} className="telemetry-cell-icon" aria-hidden="true" />
           </div>
           <div className="telemetry-cell-value-row">
             <div className="telemetry-cell-value tabular-nums">
@@ -413,7 +405,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 : '0 min'}
             </div>
           </div>
-          <div className="telemetry-cell-sub tabular-nums">
+          <div className="telemetry-cell-sub">
             {avgDuration > 0 ? `ka. ${avgDuration} min / treeni` : 'Ei treenejä'}
           </div>
         </div>
@@ -421,14 +413,13 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         <div className="telemetry-strip-cell">
           <div className="telemetry-cell-label">
             <span>Kuorma</span>
-            <Flame size={14} className="telemetry-cell-icon" aria-hidden="true" />
           </div>
           <div className="telemetry-cell-value-row">
             <div className="telemetry-cell-value tabular-nums">
               {historyKpis.totalLoad.toLocaleString('fi-FI')}
             </div>
           </div>
-          <div className="telemetry-cell-sub tabular-nums">
+          <div className="telemetry-cell-sub">
             {avgLoad > 0 ? `ka. ${avgLoad.toLocaleString('fi-FI')} / treeni` : 'Kesto × RPE'}
           </div>
         </div>
@@ -436,7 +427,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         <div className="telemetry-strip-cell">
           <div className="telemetry-cell-label">
             <span>Keskim. RPE</span>
-            <Gauge size={14} className="telemetry-cell-icon" aria-hidden="true" />
           </div>
           <div className="telemetry-cell-value-row">
             <div className="telemetry-cell-value tabular-nums">
@@ -447,16 +437,16 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         </div>
       </section>
 
-      {/* Lightweight Monochrome Filter Bar */}
+      {/* Consolidated Search + Topic Drawer Trigger + Single Horizontal Chip Row */}
       <div className="history-filter-bar">
         <div className="mono-filter-controls">
-          <div className="input-clear-wrap flex-1-wide">
+          <div className="input-clear-wrap flex-1 min-w-0">
             <Search size={15} className="input-search-icon" />
             <input
               type="text"
               className="input input-has-search-icon"
               aria-label="Hae treeneistä"
-              placeholder="Hae muistiinpanoista, aiheista, tekniikoista tai päivästä..."
+              placeholder="Hae muistiinpanoista, aiheista, tekniikoista..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -472,19 +462,23 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             )}
           </div>
 
-          <select
-            className="select filter-select"
-            aria-label="Suodata aihealueen mukaan"
-            value={topicFilter}
-            onChange={(e) => setTopicFilter(e.target.value)}
+          <button
+            type="button"
+            className={`btn btn-secondary btn-sm tech-filter-drawer-btn ${
+              topicFilter !== 'all' ? 'has-filters' : ''
+            }`}
+            aria-label={
+              selectedTopicName
+                ? `Suodata aihealueen mukaan (${selectedTopicName})`
+                : 'Suodata aihealueen mukaan'
+            }
+            aria-expanded={topicDrawerOpen}
+            onClick={() => setTopicDrawerOpen(true)}
           >
-            <option value="all">Kaikki aihealueet</option>
-            {data.topics.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
+            <SlidersHorizontal size={14} />
+            {selectedTopicName && <span className="history-topic-chip-label">{selectedTopicName}</span>}
+            {topicFilter !== 'all' && <span className="filter-dot-indicator" aria-hidden="true" />}
+          </button>
 
           {hasActiveFilters && (
             <button type="button" className="btn btn-ghost btn-sm" onClick={clearFilters}>
@@ -495,6 +489,15 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         </div>
 
         <div className="mono-filter-pills" role="group" aria-label="Suodata treenityypin mukaan">
+          <button
+            type="button"
+            aria-label="Kaikki treenityypit"
+            aria-pressed={typeFilter === 'all'}
+            className={`mono-filter-pill ${typeFilter === 'all' ? 'active' : ''}`}
+            onClick={() => setTypeFilter('all')}
+          >
+            Kaikki
+          </button>
           {(Object.keys(SESSION_TYPE_LABELS) as SessionType[]).map((type) => (
             <button
               key={type}
@@ -530,12 +533,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     className={`week-group-chevron ${isWeekCollapsed ? 'collapsed' : ''}`}
                   />
                   <span className="week-group-mono-code tabular-nums">VKO {group.weekNumber}</span>
-                  <span className="week-group-mono-range tabular-nums">
+                  <span className="week-group-mono-range">
                     &middot; {group.rangeLabel}
                     {yearSuffix}
                   </span>
                 </span>
-                <span className="week-group-mono-summary tabular-nums">
+                <span className="week-group-mono-summary">
                   {group.sessions.length === 1 ? '1 treeni' : `${group.sessions.length} treeniä`} &middot;{' '}
                   {formatDurationHours(group.totalMinutes)} &middot; Kuorma{' '}
                   {group.totalLoad.toLocaleString('fi-FI')}
@@ -603,6 +606,62 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           </div>
         )}
       </div>
+
+      {/* Topic Filter Bottom Sheet */}
+      <Modal
+        open={topicDrawerOpen}
+        onClose={() => setTopicDrawerOpen(false)}
+        labelledBy="history-topic-sheet-title"
+        backdropClassName="modal-backdrop-sheet"
+        cardClassName="modal-card-sheet"
+      >
+        <div className="quicklog-sheet-header">
+          <div className="sheet-drag-handle" aria-hidden="true" />
+          <div className="quicklog-sheet-header-row">
+            <h2 id="history-topic-sheet-title" className="quicklog-sheet-title">
+              Suodata aihealueella
+            </h2>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setTopicDrawerOpen(false)}
+              aria-label="Sulje aihealuesuodatin"
+            >
+              <X size={18} />
+            </button>
+          </div>
+        </div>
+
+        <div className="quicklog-sheet-body">
+          <div className="modal-list-group">
+            <button
+              type="button"
+              className={`modal-list-row-btn ${topicFilter === 'all' ? 'is-selected' : ''}`}
+              onClick={() => {
+                setTopicFilter('all');
+                setTopicDrawerOpen(false);
+              }}
+            >
+              <span className="modal-list-row-title">Kaikki aihealueet</span>
+              {topicFilter === 'all' && <Check size={15} />}
+            </button>
+            {data.topics.map((topic) => (
+              <button
+                key={topic.id}
+                type="button"
+                className={`modal-list-row-btn ${topicFilter === topic.id ? 'is-selected' : ''}`}
+                onClick={() => {
+                  setTopicFilter(topic.id);
+                  setTopicDrawerOpen(false);
+                }}
+              >
+                <span className="modal-list-row-title">{topic.name}</span>
+                {topicFilter === topic.id && <Check size={15} />}
+              </button>
+            ))}
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

@@ -12,8 +12,8 @@ export default defineConfig({
         name: 'Reflexion',
         short_name: 'Reflexion',
         description: 'Nopea treenipäiväkirja ja statistiikat vapaaotteluun ja muuhun urheiluun.',
-        theme_color: '#07090D',
-        background_color: '#07090D',
+        theme_color: '#000000',
+        background_color: '#000000',
         display: 'standalone',
         orientation: 'any',
         lang: 'fi',
@@ -78,6 +78,9 @@ export default defineConfig({
             }
             if (id.includes('lucide-react')) {
               return 'vendor-icons';
+            }
+            if (id.includes('framer-motion')) {
+              return 'vendor-motion';
             }
             if (id.includes('react-dom') || id.includes('react/')) {
               return 'vendor-react';

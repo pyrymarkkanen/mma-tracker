@@ -16,6 +16,7 @@ import {
   TechniqueStat,
 } from '../../utils/analytics';
 import { ActivityHeatmap } from '../ActivityHeatmap';
+import { SegmentedControl } from '../SegmentedControl';
 import { HeroTrendCard } from './HeroTrendCard';
 import { TechniqueOverviewCard } from './TechniqueOverviewCard';
 import { TrainingDistributionCard } from './TrainingDistributionCard';
@@ -160,19 +161,14 @@ export const TrendsPanel: React.FC<TrendsPanelProps> = ({
   return (
     <div className="trends-panel">
       <div className="trends-toolbar">
-        <div className="segmented-control" role="group" aria-label="Aikaväli">
-          {RANGE_OPTIONS.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              aria-pressed={range === opt.id}
-              className={`segmented-btn ${range === opt.id ? 'active' : ''}`}
-              onClick={() => onChangeRange(opt.id)}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl<TimeRange>
+          role="group"
+          ariaLabel="Aikaväli"
+          layoutGroupId="trends-range-tab"
+          value={range}
+          onChange={onChangeRange}
+          options={RANGE_OPTIONS.map((opt) => ({ value: opt.id, label: opt.label }))}
+        />
       </div>
 
       <TrendsTelemetryStrip

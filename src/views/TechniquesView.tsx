@@ -1,21 +1,22 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
 import {
-  ArrowLeftRight,
-  Award,
   ChevronDown,
-  Clock,
-  ExternalLink,
   Layers,
   Plus,
   PlusCircle,
   Search,
-  Target,
+  SlidersHorizontal,
   X,
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { MobileHeaderActions } from '../components/MobileHeaderActions';
+import { Modal } from '../components/Modal';
+import { SegmentedControl } from '../components/SegmentedControl';
 import { TechniqueDetailModal } from '../components/TechniqueDetailModal';
 import { AddTechniqueModal } from '../components/techniques/AddTechniqueModal';
 import { ManageTopicsModal } from '../components/techniques/ManageTopicsModal';
+import { TechniqueRow } from '../components/techniques/TechniqueRow';
 import { useTraining } from '../context/TrainingContext';
 import {
   PROFICIENCY_LABELS,
@@ -28,20 +29,14 @@ import {
   Topic,
 } from '../types/training';
 import { getTechniqueStats, TechniqueStat } from '../utils/analytics';
-import {
-  getAllRelatedTechniqueIds,
-  getTechniqueStanceView,
-  isStanceAware,
-  STANCES,
-} from '../utils/stance';
-import { sanitizeSafeUrl } from '../utils/storage';
+import { getAllRelatedTechniqueIds, getTechniqueStanceView, STANCES } from '../utils/stance';
 
 interface TechniquesViewProps {
   onQuickLog: (preselect?: QuickLogPreselect) => void;
 }
 
 type SortKey = 'rusty' | 'most' | 'proficiency' | 'name';
-type StatusFilter = 'all' | 'focus' | 'rusty' | 'unpracticed';
+type StatusFilter = 'all' | 'focus' | 'rusty' | 'elite' | 'unpracticed';
 
 const TECHNIQUES_STATE_KEY = 'reflexion_techniques_filters_v1';
 const ACTIVE_STANCE_KEY = 'reflexion_active_stance_v1';
@@ -62,12 +57,7 @@ const PROFICIENCY_LEVELS: ProficiencyLevel[] = [
   'go_to',
 ];
 
-const STATUS_TABS: { key: StatusFilter; label: string }[] = [
-  { key: 'all', label: 'Kaikki' },
-  { key: 'focus', label: 'Fokus' },
-  { key: 'rusty', label: 'Ruostumassa' },
-  { key: 'unpracticed', label: 'Kokeilematta' },
-];
+const STATUS_TABS: StatusFilter[] = ['all', 'focus', 'rusty', 'elite', 'unpracticed'];
 
 interface SavedTechniquesState {
   search: string;
@@ -107,6 +97,7 @@ function loadSavedTechniquesState(): Omit<SavedTechniquesState, 'onlyRusty' | 'o
     if (
       parsed.statusFilter === 'focus' ||
       parsed.statusFilter === 'rusty' ||
+      parsed.statusFilter === 'elite' ||
       parsed.statusFilter === 'unpracticed' ||
       parsed.statusFilter === 'all'
     ) {
@@ -134,19 +125,6 @@ function loadSavedTechniquesState(): Omit<SavedTechniquesState, 'onlyRusty' | 'o
   }
 }
 
-function formatFreshnessText(days: number | null, isRusty: boolean): { text: string; tone: 'rusty' | 'none' | 'normal' } {
-  if (days === null) {
-    return { text: 'Kokeilematta', tone: 'none' };
-  }
-  if (days === 0) {
-    return { text: 'Tänään', tone: 'normal' };
-  }
-  if (isRusty) {
-    return { text: `Ruostumassa · ${days} pv`, tone: 'rusty' };
-  }
-  return { text: `${days} pv`, tone: 'normal' };
-}
-
 export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) => {
   const {
     data,
@@ -168,9 +146,11 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(initialFilters.statusFilter);
   const [sortBy, setSortBy] = useState<SortKey>(initialFilters.sortBy);
   const [activeStance, setActiveStance] = useState<Stance>(() => loadSavedActiveStance());
+  const [stanceOverrides, setStanceOverrides] = useState<Record<string, Stance>>({});
   const [collapsedTopics, setCollapsedTopics] = useState<Set<string>>(() => new Set());
 
-  // Modals
+  // Modals / Drawers
+  const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const [addTechOpen, setAddTechOpen] = useState(false);
   const [manageTopicsOpen, setManageTopicsOpen] = useState(false);
   const [detailTechId, setDetailTechId] = useState<string | null>(null);
@@ -244,6 +224,11 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
     [detailTechId, techMap]
   );
 
+  const drawerFilterCount =
+    (topicFilter !== 'all' ? 1 : 0) +
+    (proficiencyFilter !== 'all' ? 1 : 0) +
+    (sortBy !== 'rusty' ? 1 : 0);
+
   const hasActiveFilters =
     search.trim() !== '' ||
     topicFilter !== 'all' ||
@@ -255,6 +240,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
     setTopicFilter('all');
     setProficiencyFilter('all');
     setStatusFilter('all');
+    setSortBy('rusty');
   };
 
   const filteredStats = useMemo(() => {
@@ -267,6 +253,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
       }
       if (statusFilter === 'focus' && !focusSet.has(item.technique.id)) return false;
       if (statusFilter === 'rusty' && !item.isRusty) return false;
+      if (statusFilter === 'elite' && stanceView.proficiency !== 'go_to') return false;
       if (statusFilter === 'unpracticed' && item.daysSinceLastPracticed !== null) return false;
       if (q) {
         const hay = `${item.technique.name} ${item.technique.positionTag ?? ''} ${stanceView.notes}`.toLowerCase();
@@ -332,23 +319,31 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
     });
   };
 
+  const handleGlobalStanceChange = useCallback((nextStance: Stance) => {
+    setActiveStance(nextStance);
+    setStanceOverrides({});
+  }, []);
+
+  const handleToggleRowStance = useCallback(
+    (techId: string) => {
+      setStanceOverrides((prev) => {
+        const current = prev[techId] ?? activeStance;
+        return {
+          ...prev,
+          [techId]: current === 'orthodox' ? 'southpaw' : 'orthodox',
+        };
+      });
+    },
+    [activeStance]
+  );
+
   const handleStatusTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
     if (e.key === 'ArrowRight') {
       e.preventDefault();
-      setStatusFilter(STATUS_TABS[(idx + 1) % STATUS_TABS.length].key);
+      setStatusFilter(STATUS_TABS[(idx + 1) % STATUS_TABS.length]);
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      setStatusFilter(STATUS_TABS[(idx - 1 + STATUS_TABS.length) % STATUS_TABS.length].key);
-    }
-  };
-
-  const handleStanceTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
-    if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      setActiveStance(STANCES[(idx + 1) % STANCES.length]);
-    } else if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      setActiveStance(STANCES[(idx - 1 + STANCES.length) % STANCES.length]);
+      setStatusFilter(STATUS_TABS[(idx - 1 + STATUS_TABS.length) % STATUS_TABS.length]);
     }
   };
 
@@ -392,251 +387,137 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
     }
   };
 
-  const eyebrowLabel = hasActiveFilters
-    ? `KIRJASTO · ${filteredStats.length} / ${data.techniques.length} TEKNIIKKAA`
-    : `KIRJASTO · ${data.techniques.length} TEKNIIKKAA`;
-
   const defaultAddTopicId =
     topicFilter !== 'all' ? topicFilter : data.topics[0]?.id ?? '';
 
+  const kpiItems: {
+    key: StatusFilter;
+    label: string;
+    count: number;
+    toneClass?: string;
+    ariaLabel?: string;
+  }[] = [
+    { key: 'all', label: 'Kaikki', count: data.techniques.length, ariaLabel: 'Kaikki' },
+    { key: 'focus', label: 'Focus', count: focusedCount, toneClass: focusedCount > 0 ? 'is-amber' : '' },
+    { key: 'rusty', label: 'Ruostumassa', count: rustyCount, toneClass: rustyCount > 0 ? 'is-crimson' : '' },
+    { key: 'elite', label: 'Eliitti', count: eliteCount, toneClass: eliteCount > 0 ? 'is-amber' : '' },
+    { key: 'unpracticed', label: 'Kokeilematta', count: unpracticedCount },
+  ];
+
   return (
-    <div className="page-narrow stack-md">
+    <div className="page-narrow stack-sm">
+      {/* Compact Header with Inline Stance & + Add Button */}
       <div className="page-header page-header-tight">
-        <div>
-          <div className="home-date-eyebrow tabular-nums">{eyebrowLabel}</div>
+        <div className="tech-title-cluster">
           <h1 className="page-title">Tekniikat</h1>
+          <SegmentedControl
+            role="tablist"
+            ariaLabel="Otteluasento"
+            size="sm"
+            layoutGroupId="tech-stance-tab"
+            value={activeStance}
+            onChange={handleGlobalStanceChange}
+            options={STANCES.map((s) => ({ value: s, label: STANCE_LABELS[s] }))}
+          />
         </div>
 
-        <div className="inline-row">
+        <div className="page-header-actions">
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => setManageTopicsOpen(true)}
-          >
-            Aihealueet ({data.topics.length})
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
+            className="mobile-icon-btn tech-add-icon-btn"
+            aria-label="Uusi tekniikka"
+            title="Uusi tekniikka"
             onClick={() => setAddTechOpen(true)}
           >
-            <PlusCircle size={15} />
-            Uusi tekniikka
+            <Plus size={18} />
           </button>
+          <MobileHeaderActions />
         </div>
       </div>
 
-      {/* Stance Switcher */}
-      <div className="tech-stance-bar">
-        <span className="tech-stance-bar-label">Otteluasento</span>
+      {/* Merged Horizontal Swipeable KPI-Filter Strip */}
+      <section className="tech-kpi-strip" aria-label="Tekniikkakirjaston yhteenveto">
         <div
-          className="segmented-control segmented-control-sm"
+          className="tech-kpi-tablist"
           role="tablist"
-          aria-label="Otteluasento"
+          aria-label="Tekniikoiden tilasuodatin"
         >
-          {STANCES.map((stance, idx) => (
-            <button
-              key={stance}
-              type="button"
-              role="tab"
-              aria-selected={activeStance === stance}
-              className={`segmented-btn ${activeStance === stance ? 'active' : ''}`}
-              onClick={() => setActiveStance(stance)}
-              onKeyDown={(e) => handleStanceTabKeyDown(e, idx)}
-            >
-              {STANCE_LABELS[stance]}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Telemetry Strip */}
-      <section className="card telemetry-strip" aria-label="Tekniikkakirjaston yhteenveto">
-        <div className="telemetry-strip-cell">
-          <div className="telemetry-cell-label">
-            <span>Tekniikat</span>
-            <Layers size={14} className="telemetry-cell-icon" aria-hidden="true" />
-          </div>
-          <div className="telemetry-cell-value-row">
-            <div className="telemetry-cell-value tabular-nums">{data.techniques.length}</div>
-          </div>
-          <div className="telemetry-cell-sub tabular-nums">
-            {data.topics.length === 1 ? '1 aihealue' : `${data.topics.length} aihealuetta`}
-          </div>
-        </div>
-
-        <div className="telemetry-strip-cell">
-          <div className="telemetry-cell-label">
-            <span>Fokus</span>
-            <Target size={14} className="telemetry-cell-icon" aria-hidden="true" />
-          </div>
-          <div className="telemetry-cell-value-row">
-            <div className="telemetry-cell-value tabular-nums">{focusedCount}</div>
-          </div>
-          <div className="telemetry-cell-sub">Seuraavan treenin fokus</div>
-        </div>
-
-        <div className="telemetry-strip-cell">
-          <div className="telemetry-cell-label">
-            <span>Ruostumassa</span>
-            <Clock size={14} className="telemetry-cell-icon" aria-hidden="true" />
-          </div>
-          <div className="telemetry-cell-value-row">
-            <div
-              className={`telemetry-cell-value tabular-nums ${
-                rustyCount > 0 ? 'mono-telemetry-value-rusty' : ''
-              }`}
-            >
-              {rustyCount}
-            </div>
-          </div>
-          <div className="telemetry-cell-sub">Yli 21 pv tauolla</div>
-        </div>
-
-        <div className="telemetry-strip-cell">
-          <div className="telemetry-cell-label">
-            <span>Eliitti</span>
-            <Award size={14} className="telemetry-cell-icon" aria-hidden="true" />
-          </div>
-          <div className="telemetry-cell-value-row">
-            <div
-              className={`telemetry-cell-value tabular-nums ${
-                eliteCount > 0 ? 'mono-telemetry-value-gold' : ''
-              }`}
-            >
-              {eliteCount}
-            </div>
-          </div>
-          <div className="telemetry-cell-sub">Go-to -taso</div>
+          {kpiItems.map((item, idx) => {
+            const isSelected = statusFilter === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                aria-label={item.ariaLabel}
+                className={`tech-kpi-pill ${isSelected ? 'active' : ''}`}
+                onClick={() => setStatusFilter(item.key)}
+                onKeyDown={(e) => handleStatusTabKeyDown(e, idx)}
+              >
+                {isSelected && (
+                  <motion.span
+                    layoutId="tech-kpi-active-bg"
+                    className="tech-kpi-pill-indicator"
+                    transition={{ type: 'spring', stiffness: 440, damping: 34, mass: 0.75 }}
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="tech-kpi-pill-content">
+                  <span className={`tech-kpi-count tabular-nums ${item.toneClass ?? ''}`}>
+                    {item.count}
+                  </span>
+                  <span className="tech-kpi-label">{item.label}</span>
+                </span>
+              </button>
+            );
+          })}
         </div>
       </section>
 
-      {/* Filters & Status Tabs */}
-      <div className="tech-filter-bar">
-        <div className="tech-status-tabs">
-          <div
-            className="segmented-control segmented-control-sm"
-            role="tablist"
-            aria-label="Tekniikoiden tilasuodatin"
-          >
+      {/* Single-Row Search + Suodata Drawer Trigger */}
+      <div className="tech-search-row">
+        <div className="input-clear-wrap flex-1 min-w-0">
+          <Search size={15} className="input-search-icon" />
+          <input
+            type="text"
+            className="input input-has-search-icon"
+            aria-label="Hae tekniikkaa"
+            placeholder="Hae tekniikkaa tai positiota..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          {search && (
             <button
               type="button"
-              role="tab"
-              aria-selected={statusFilter === 'all'}
-              className={`segmented-btn ${statusFilter === 'all' ? 'active' : ''}`}
-              onClick={() => setStatusFilter('all')}
-              onKeyDown={(e) => handleStatusTabKeyDown(e, 0)}
+              className="input-clear-btn"
+              aria-label="Tyhjennä tekniikkahaku"
+              onClick={() => setSearch('')}
             >
-              Kaikki
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={statusFilter === 'focus'}
-              className={`segmented-btn ${statusFilter === 'focus' ? 'active' : ''}`}
-              onClick={() => setStatusFilter('focus')}
-              onKeyDown={(e) => handleStatusTabKeyDown(e, 1)}
-            >
-              Fokus ({focusedCount})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={statusFilter === 'rusty'}
-              className={`segmented-btn ${statusFilter === 'rusty' ? 'active' : ''}`}
-              onClick={() => setStatusFilter('rusty')}
-              onKeyDown={(e) => handleStatusTabKeyDown(e, 2)}
-            >
-              Ruostumassa ({rustyCount})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={statusFilter === 'unpracticed'}
-              className={`segmented-btn ${statusFilter === 'unpracticed' ? 'active' : ''}`}
-              onClick={() => setStatusFilter('unpracticed')}
-              onKeyDown={(e) => handleStatusTabKeyDown(e, 3)}
-            >
-              Kokeilematta ({unpracticedCount})
-            </button>
-          </div>
-        </div>
-
-        <div className="mono-filter-controls">
-          <div className="input-clear-wrap flex-1-wide">
-            <Search size={15} className="input-search-icon" />
-            <input
-              type="text"
-              className="input input-has-search-icon"
-              aria-label="Hae tekniikkaa"
-              placeholder="Hae tekniikkaa nimellä, positiolla tai muistiinpanoilla..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            {search && (
-              <button
-                type="button"
-                className="input-clear-btn"
-                aria-label="Tyhjennä tekniikkahaku"
-                onClick={() => setSearch('')}
-              >
-                <X size={15} />
-              </button>
-            )}
-          </div>
-
-          <select
-            className="select filter-select"
-            aria-label="Suodata aihealueen mukaan"
-            value={topicFilter}
-            onChange={(e) => setTopicFilter(e.target.value)}
-          >
-            <option value="all">Kaikki aihealueet</option>
-            {data.topics.map((topic) => (
-              <option key={topic.id} value={topic.id}>
-                {topic.name} ({topicTechCounts.get(topic.id) ?? 0})
-              </option>
-            ))}
-          </select>
-
-          <select
-            className="select filter-select"
-            aria-label="Suodata taitotason mukaan"
-            value={proficiencyFilter}
-            onChange={(e) => setProficiencyFilter(e.target.value as ProficiencyLevel | 'all')}
-          >
-            <option value="all">Kaikki taitotasot</option>
-            {PROFICIENCY_LEVELS.map((lvl) => (
-              <option key={lvl} value={lvl}>
-                {PROFICIENCY_LABELS[lvl]}
-              </option>
-            ))}
-          </select>
-
-          <select
-            className="select filter-select"
-            aria-label="Järjestys"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as SortKey)}
-          >
-            <option value="rusty">Kauimmin tauolla</option>
-            <option value="most">Eniten treenattu</option>
-            <option value="proficiency">Taitotaso</option>
-            <option value="name">Nimi A–Ö</option>
-          </select>
-
-          {hasActiveFilters && (
-            <button type="button" className="btn btn-ghost btn-sm" onClick={clearFilters}>
-              <X size={14} />
-              Tyhjennä
+              <X size={15} />
             </button>
           )}
         </div>
+
+        <button
+          type="button"
+          className={`btn btn-secondary btn-sm tech-filter-drawer-btn ${
+            drawerFilterCount > 0 ? 'has-filters' : ''
+          }`}
+          onClick={() => setFilterDrawerOpen(true)}
+          aria-expanded={filterDrawerOpen}
+        >
+          <SlidersHorizontal size={14} />
+          <span>Suodata</span>
+          {drawerFilterCount > 0 && (
+            <span className="filter-count-badge tabular-nums">{drawerFilterCount}</span>
+          )}
+        </button>
       </div>
 
-      {/* Topic-Grouped Obsidian Blocks */}
+      {/* Topic-Grouped Canvas Lists (Hairline Dividers, Zero Outer Card Box) */}
       {topicGroups.length > 0 ? (
-        <div className="stack-lg">
+        <div className="tech-canvas-groups">
           {topicGroups.map((group) => {
             const isCollapsed = collapsedTopics.has(group.id);
             return (
@@ -664,163 +545,19 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
                 </button>
 
                 {!isCollapsed && (
-                  <div className="tech-topic-group">
-                    {group.items.map((stat) => {
-                      const { technique } = stat;
-                      const stanceView = getTechniqueStanceView(technique, activeStance);
-                      const stanceAware = isStanceAware(technique);
-                      const relatedCount = stanceView.relatedTechniqueIds.length;
-                      const isFocused = focusSet.has(technique.id);
-                      const freshness = formatFreshnessText(
-                        stat.daysSinceLastPracticed,
-                        stat.isRusty
-                      );
-                      const safeVideoUrl = technique.videoUrl
-                        ? sanitizeSafeUrl(technique.videoUrl)
-                        : undefined;
-                      const subMetaItems: React.ReactNode[] = [];
-                      if (stanceAware) {
-                        subMetaItems.push(
-                          <span
-                            key="stance"
-                            className="tech-row-stance-tag"
-                            title="Asentokohtaiset tiedot (Orthodox / Southpaw)"
-                          >
-                            <ArrowLeftRight size={11} aria-hidden="true" />
-                            {STANCE_LABELS[activeStance]}
-                          </span>
-                        );
-                      }
-                      if (technique.positionTag) {
-                        subMetaItems.push(<span key="pos">{technique.positionTag}</span>);
-                      }
-                      if (relatedCount > 0) {
-                        subMetaItems.push(
-                          <span key="rel" className="tabular-nums">
-                            {relatedCount} jatkoa
-                          </span>
-                        );
-                      }
-                      if (safeVideoUrl) {
-                        subMetaItems.push(
-                          <a
-                            key="vid"
-                            href={safeVideoUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="tech-row-link"
-                            title="Avaa opetusvideo"
-                          >
-                            <ExternalLink size={11} />
-                            Video
-                          </a>
-                        );
-                      }
-
-                      return (
-                        <div
-                          key={technique.id}
-                          className="tech-row"
-                          onClick={(e) => {
-                            if ((e.target as HTMLElement).closest('button, a')) return;
-                            setDetailTechId(technique.id);
-                          }}
-                        >
-                          <div className="tech-row-main">
-                            <button
-                              type="button"
-                              className="tech-row-title-btn"
-                              onClick={() => setDetailTechId(technique.id)}
-                            >
-                              {technique.name}
-                            </button>
-
-                            {subMetaItems.length > 0 && (
-                              <div className="tech-row-sub">
-                                {subMetaItems.map((node, idx) => (
-                                  <React.Fragment key={idx}>
-                                    {idx > 0 && <span aria-hidden="true">&middot;</span>}
-                                    {node}
-                                  </React.Fragment>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-
-                          <div className="tech-row-right">
-                            <div className="tech-row-status tabular-nums">
-                              <span
-                                className={`proficiency-bars ${
-                                  stanceView.proficiency === 'go_to'
-                                    ? 'proficiency-bars-gold'
-                                    : 'proficiency-bars-mono'
-                                }`}
-                                title={PROFICIENCY_LABELS[stanceView.proficiency]}
-                                aria-label={`Taitotaso: ${PROFICIENCY_LABELS[stanceView.proficiency]}`}
-                              >
-                                {[0, 1, 2, 3].map((i) => (
-                                  <span
-                                    key={i}
-                                    className={
-                                      i <= PROFICIENCY_ORDER[stanceView.proficiency] ? 'filled' : ''
-                                    }
-                                  />
-                                ))}
-                              </span>
-
-                              <span
-                                className={`tech-row-freshness ${
-                                  freshness.tone === 'rusty'
-                                    ? 'is-rusty'
-                                    : freshness.tone === 'none'
-                                      ? 'is-none'
-                                      : ''
-                                }`}
-                              >
-                                {stat.totalCount > 0
-                                  ? `${stat.totalCount} krt · ${freshness.text}`
-                                  : freshness.text}
-                              </span>
-                            </div>
-
-                            <div className="tech-row-actions">
-                              <button
-                                type="button"
-                                aria-pressed={isFocused}
-                                aria-label={
-                                  isFocused
-                                    ? `Poista ${technique.name} treenifokuksesta`
-                                    : `Kiinnitä ${technique.name} seuraavan treenin fokukseen`
-                                }
-                                title={
-                                  isFocused
-                                    ? 'Kiinnitetty seuraavan treenin fokukseen'
-                                    : 'Kiinnitä seuraavan treenin fokukseen'
-                                }
-                                className={`tech-row-focus-btn ${isFocused ? 'is-focused' : ''}`}
-                                onClick={() => toggleFocusTechnique(technique.id)}
-                              >
-                                <Target size={14} />
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-ghost btn-sm tech-row-log-btn"
-                                aria-label={`Kirjaa treeni tekniikalle ${technique.name}`}
-                                onClick={() =>
-                                  onQuickLog({
-                                    topicId: technique.topicId,
-                                    techniqueId: technique.id,
-                                  })
-                                }
-                              >
-                                <Plus size={13} />
-                                Kirjaa
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
+                  <div className="tech-canvas-list">
+                    {group.items.map((stat) => (
+                      <TechniqueRow
+                        key={stat.technique.id}
+                        stat={stat}
+                        activeStance={stanceOverrides[stat.technique.id] ?? activeStance}
+                        isFocused={focusSet.has(stat.technique.id)}
+                        onOpenDetail={setDetailTechId}
+                        onToggleFocus={toggleFocusTechnique}
+                        onToggleStance={handleToggleRowStance}
+                        onQuickLog={onQuickLog}
+                      />
+                    ))}
                   </div>
                 )}
               </section>
@@ -853,6 +590,125 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
           )}
         </div>
       )}
+
+      {/* Suodata Bottom Sheet Drawer */}
+      <Modal
+        open={filterDrawerOpen}
+        onClose={() => setFilterDrawerOpen(false)}
+        labelledBy="tech-filter-sheet-title"
+        backdropClassName="modal-backdrop-sheet"
+        cardClassName="modal-card-sheet"
+      >
+        <div className="quicklog-sheet-header">
+          <div className="sheet-drag-handle" aria-hidden="true" />
+          <div className="quicklog-sheet-header-row">
+            <h2 id="tech-filter-sheet-title" className="quicklog-sheet-title">
+              Suodata ja järjestä
+            </h2>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setFilterDrawerOpen(false)}
+              aria-label="Sulje suodatin"
+            >
+              <X size={18} />
+            </button>
+          </div>
+        </div>
+
+        <div className="quicklog-sheet-body form-stack form-stack-compact">
+          <div>
+            <label className="field-label" htmlFor="tech-drawer-topic">
+              Aihealue
+            </label>
+            <select
+              id="tech-drawer-topic"
+              className="select"
+              value={topicFilter}
+              onChange={(e) => setTopicFilter(e.target.value)}
+            >
+              <option value="all">Kaikki aihealueet</option>
+              {data.topics.map((topic) => (
+                <option key={topic.id} value={topic.id}>
+                  {topic.name} ({topicTechCounts.get(topic.id) ?? 0})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="field-label" htmlFor="tech-drawer-prof">
+              Taitotaso
+            </label>
+            <select
+              id="tech-drawer-prof"
+              className="select"
+              value={proficiencyFilter}
+              onChange={(e) => setProficiencyFilter(e.target.value as ProficiencyLevel | 'all')}
+            >
+              <option value="all">Kaikki taitotasot</option>
+              {PROFICIENCY_LEVELS.map((lvl) => (
+                <option key={lvl} value={lvl}>
+                  {PROFICIENCY_LABELS[lvl]}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="field-label" htmlFor="tech-drawer-sort">
+              Järjestys
+            </label>
+            <select
+              id="tech-drawer-sort"
+              className="select"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortKey)}
+            >
+              <option value="rusty">Kauimmin tauolla</option>
+              <option value="most">Eniten treenattu</option>
+              <option value="proficiency">Taitotaso</option>
+              <option value="name">Nimi A–Ö</option>
+            </select>
+          </div>
+
+          <div className="tech-drawer-manage-row">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm full-width"
+              onClick={() => {
+                setFilterDrawerOpen(false);
+                setManageTopicsOpen(true);
+              }}
+            >
+              <Layers size={14} />
+              Hallitse aihealueita ({data.topics.length})
+            </button>
+          </div>
+        </div>
+
+        <div className="quicklog-sheet-footer">
+          <div className="inline-row row-between">
+            {hasActiveFilters ? (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={clearFilters}>
+                <X size={14} />
+                Tyhjennä
+              </button>
+            ) : (
+              <span className="muted-note tabular-nums">
+                {filteredStats.length} / {data.techniques.length} tekniikkaa
+              </span>
+            )}
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => setFilterDrawerOpen(false)}
+            >
+              Valmis
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       <AddTechniqueModal
         open={addTechOpen}
@@ -931,7 +787,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
 
       <TechniqueDetailModal
         technique={detailTechnique}
-        initialStance={activeStance}
+        initialStance={detailTechId ? (stanceOverrides[detailTechId] ?? activeStance) : activeStance}
         onClose={() => setDetailTechId(null)}
         onSelectTechnique={(nextId) => setDetailTechId(nextId)}
         onDelete={handleRequestDeleteTech}

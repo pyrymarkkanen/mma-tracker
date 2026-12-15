@@ -10,7 +10,9 @@ import {
   Topic,
 } from '../../types/training';
 import { buildInitialStances, STANCES } from '../../utils/stance';
+import { triggerHaptic } from '../../utils/haptics';
 import { Modal } from '../Modal';
+import { SegmentedControl } from '../SegmentedControl';
 
 const PROFICIENCY_LEVELS: ProficiencyLevel[] = [
   'learning',
@@ -109,16 +111,6 @@ export const AddTechniqueModal: React.FC<AddTechniqueModalProps> = ({
     }
   };
 
-  const handleStanceKeyDown = (e: React.KeyboardEvent, idx: number) => {
-    if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      setModalStance(STANCES[(idx + 1) % STANCES.length]);
-    } else if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      setModalStance(STANCES[(idx - 1 + STANCES.length) % STANCES.length]);
-    }
-  };
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !topicId) return;
@@ -146,6 +138,7 @@ export const AddTechniqueModal: React.FC<AddTechniqueModalProps> = ({
     } else {
       onAdd(name.trim(), topicId, proficiency, notes);
     }
+    triggerHaptic('success');
     onClose();
   };
 
@@ -241,25 +234,15 @@ export const AddTechniqueModal: React.FC<AddTechniqueModalProps> = ({
         {stanceAware && (
           <div className="modal-stance-bar">
             <span className="modal-stance-bar-label">Muokattava asento</span>
-            <div
-              className="segmented-control segmented-control-sm"
+            <SegmentedControl<Stance>
               role="tablist"
-              aria-label="Muokattava asento"
-            >
-              {STANCES.map((st, idx) => (
-                <button
-                  key={st}
-                  type="button"
-                  role="tab"
-                  aria-selected={modalStance === st}
-                  className={`segmented-btn ${modalStance === st ? 'active' : ''}`}
-                  onClick={() => setModalStance(st)}
-                  onKeyDown={(e) => handleStanceKeyDown(e, idx)}
-                >
-                  {STANCE_LABELS[st]}
-                </button>
-              ))}
-            </div>
+              ariaLabel="Muokattava asento"
+              size="sm"
+              layoutGroupId="add-tech-stance-tab"
+              value={modalStance}
+              onChange={setModalStance}
+              options={STANCES.map((st) => ({ value: st, label: STANCE_LABELS[st] }))}
+            />
           </div>
         )}
 

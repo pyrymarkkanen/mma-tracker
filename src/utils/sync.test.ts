@@ -452,7 +452,7 @@ describe('sync merge engine', () => {
         makeSession('s-unchanged', '2026-12-05', 'Vanha'),
         {
           ...makeSession('s-edited', '2026-12-06', 'Muokattu offline'),
-          nextFocus: 'Fokus pystyotteluun',
+          nextFocus: 'Focus pystyotteluun',
         },
       ],
     };
@@ -475,7 +475,7 @@ describe('sync merge engine', () => {
     expect(result.data.sessions).toHaveLength(2);
     expect(result.pushPlan.sessionsToUpsert).toHaveLength(1);
     expect(result.pushPlan.sessionsToUpsert[0].id).toBe('s-edited');
-    expect(result.pushPlan.sessionsToUpsert[0].next_focus).toBe('Fokus pystyotteluun');
+    expect(result.pushPlan.sessionsToUpsert[0].next_focus).toBe('Focus pystyotteluun');
     expect(result.pushPlan.preferencesToUpsert).toBeNull();
   });
 

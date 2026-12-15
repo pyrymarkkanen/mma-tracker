@@ -6,6 +6,7 @@ import {
   QuickLogPreselect,
 } from '../../types/training';
 import { TechniqueStat } from '../../utils/analytics';
+import { SegmentedControl } from '../SegmentedControl';
 
 type TechniqueTab = 'top' | 'rusty' | 'unpracticed';
 
@@ -72,39 +73,19 @@ export const TechniqueOverviewCard: React.FC<TechniqueOverviewCardProps> = React
         </div>
 
         <div className="tech-overview-tabs">
-          <div
-            className="segmented-control segmented-control-sm"
+          <SegmentedControl<TechniqueTab>
             role="tablist"
-            aria-label="Tekniikkakatsaus"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'top'}
-              className={`segmented-btn ${activeTab === 'top' ? 'active' : ''}`}
-              onClick={() => setActiveTab('top')}
-            >
-              Eniten harjoitellut
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'rusty'}
-              className={`segmented-btn ${activeTab === 'rusty' ? 'active' : ''}`}
-              onClick={() => setActiveTab('rusty')}
-            >
-              Ruostumassa ({allRustyTechniques.length})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'unpracticed'}
-              className={`segmented-btn ${activeTab === 'unpracticed' ? 'active' : ''}`}
-              onClick={() => setActiveTab('unpracticed')}
-            >
-              Kokeilematta ({allUnpracticedTechniques.length})
-            </button>
-          </div>
+            ariaLabel="Tekniikkakatsaus"
+            size="sm"
+            layoutGroupId="tech-overview-tab"
+            value={activeTab}
+            onChange={setActiveTab}
+            options={[
+              { value: 'top', label: 'Eniten harjoitellut' },
+              { value: 'rusty', label: `Ruostumassa (${allRustyTechniques.length})` },
+              { value: 'unpracticed', label: `Kokeilematta (${allUnpracticedTechniques.length})` },
+            ]}
+          />
         </div>
 
         <div role="tabpanel">

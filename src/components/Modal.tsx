@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef } from 'react';
+import { motion } from 'framer-motion';
 
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -101,8 +102,13 @@ export const Modal: React.FC<ModalProps> = ({
 
   if (!open) return null;
 
+  const isSheet = Boolean(cardClassName?.includes('modal-card-sheet'));
+
   return (
-    <div
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.16, ease: 'easeOut' }}
       className={backdropClassName ? `modal-backdrop ${backdropClassName}` : 'modal-backdrop'}
       onClick={(e) => {
         if (backdropClose && e.target === e.currentTarget) {
@@ -110,9 +116,12 @@ export const Modal: React.FC<ModalProps> = ({
         }
       }}
     >
-      <div
+      <motion.div
         ref={dialogRef}
         tabIndex={-1}
+        initial={isSheet ? { y: 28, opacity: 0.96 } : { scale: 0.97, opacity: 0 }}
+        animate={isSheet ? { y: 0, opacity: 1 } : { scale: 1, opacity: 1 }}
+        transition={{ type: 'spring', stiffness: 420, damping: 36, mass: 0.8 }}
         className={cardClassName ? `modal-card ${cardClassName}` : 'modal-card'}
         role="dialog"
         aria-modal="true"
@@ -120,7 +129,7 @@ export const Modal: React.FC<ModalProps> = ({
         aria-describedby={describedBy}
       >
         {children}
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 };

@@ -20,11 +20,14 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { ChronographRing, ChronographTone } from '../components/ChronographRing';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { TelemetryRing, TelemetryTone } from '../components/TelemetryRing';
+import { MobileHeaderActions } from '../components/MobileHeaderActions';
+import { Modal } from '../components/Modal';
+import { SegmentedControl } from '../components/SegmentedControl';
 import { formatClock, useTimer } from '../context/TimerContext';
 import { useTraining } from '../context/TrainingContext';
-import { QuickLogPreselect, SessionType, TimerPreset } from '../types/training';
+import { QuickLogPreselect, SessionType, TimerPreset, TimerSoundStyle } from '../types/training';
 import { getActiveFocusNote } from '../utils/analytics';
 import {
   playRoundEndSound,
@@ -146,13 +149,13 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
       ) {
         return;
       }
-      if (pendingConfirm || presetToDelete) return;
+      if (pendingConfirm || presetToDelete || showCustomize) return;
       e.preventDefault();
       startOrPause();
     };
     window.addEventListener('keydown', handleSpace);
     return () => window.removeEventListener('keydown', handleSpace);
-  }, [startOrPause, pendingConfirm, presetToDelete]);
+  }, [startOrPause, pendingConfirm, presetToDelete, showCustomize]);
 
   const topicMap = useMemo(() => new Map(data.topics.map((t) => [t.id, t])), [data.topics]);
   const focusTechniques = useMemo(
@@ -238,56 +241,61 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
     remainingSeconds <= 10 &&
     remainingSeconds > 0;
 
-  const ringTone: TelemetryTone = isWarning
-    ? 'gold'
+  const chronoTone: ChronographTone = isWarning
+    ? 'warning'
     : phase === 'rest'
-      ? 'slate'
+      ? 'rest'
       : phase === 'prep'
-        ? 'amber'
+        ? 'prep'
         : phase === 'finished'
-          ? 'emerald'
-          : 'sapphire';
-
-  const activePresetLabel =
-    allPresets.find(
-      (p) =>
-        activePresetId === p.id ||
-        (activePresetId !== 'custom' &&
-          rounds === p.rounds &&
-          workSeconds === p.workSeconds &&
-          restSeconds === p.restSeconds)
-    )?.label ?? 'Mukautettu';
+          ? 'finished'
+          : phase === 'work'
+            ? 'work'
+            : 'idle';
 
   const displayClock =
     phase === 'idle' ? formatClock(workSeconds) : formatClock(remainingSeconds);
   const ringProgress = phase === 'idle' ? 1 : progressPercent / 100;
 
   return (
-    <div className="page-narrow stack-md">
+    <div className="page-narrow stack-sm">
       <div className="page-header page-header-tight">
         <div>
           <h1 className="page-title">Eräajastin</h1>
         </div>
 
-        <div className="inline-row">
+        <div className="page-header-actions">
           <button
             type="button"
-            className={`btn btn-sm ${showCustomize ? 'btn-primary' : 'btn-secondary'}`}
+            className={`mobile-icon-btn ${showCustomize ? 'active' : ''}`}
             aria-expanded={showCustomize}
-            onClick={() => setShowCustomize((v) => !v)}
+            aria-label="Mukauta aikoja"
+            title="Mukauta aikoja"
+            onClick={() => setShowCustomize(true)}
           >
-            <SlidersHorizontal size={15} />
-            Mukauta aikoja
+            <SlidersHorizontal size={17} />
           </button>
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
+            className={`mobile-icon-btn ${!soundEnabled ? 'is-muted' : ''}`}
             onClick={toggleSound}
             aria-pressed={soundEnabled}
+            aria-label={soundEnabled ? 'Mykistä äänet' : 'Ota äänet käyttöön'}
+            title={soundEnabled ? 'Äänet päällä' : 'Äänet pois'}
           >
-            {soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
-            {soundEnabled ? 'Äänet päällä' : 'Äänet pois'}
+            {soundEnabled ? <Volume2 size={17} /> : <VolumeX size={17} />}
           </button>
+          <button
+            type="button"
+            className="mobile-icon-btn"
+            aria-pressed={focusMode}
+            aria-label={focusMode ? 'Poistu koko näytön salitilasta' : 'Avaa koko näytön salitila'}
+            title={focusMode ? 'Pienennä (Esc)' : 'Salitila'}
+            onClick={() => setFocusMode((v) => !v)}
+          >
+            {focusMode ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
+          </button>
+          <MobileHeaderActions />
         </div>
       </div>
 
@@ -345,50 +353,59 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
         })}
       </div>
 
-      {/* Main Clock Card */}
+      {/* Full-Bleed Chronograph Instrument */}
       <div
-        className={`card timer-display-card ${phaseClass} ${
+        className={`timer-instrument ${phaseClass} ${
           isWarning ? 'timer-phase-warning' : ''
         } ${focusMode ? 'timer-focus-mode' : ''}`}
       >
-        <div className="timer-card-top">
-          <span className="badge timer-round-pill">{activePresetLabel}</span>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm timer-fullscreen-btn"
-            aria-pressed={focusMode}
-            aria-label={focusMode ? 'Poistu koko näytön salitilasta' : 'Avaa koko näytön salitila'}
-            title={focusMode ? 'Pienennä (Esc)' : 'Koko näytön salitila'}
-            onClick={() => setFocusMode((v) => !v)}
-          >
-            {focusMode ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
-            <span>{focusMode ? 'Poistu' : 'Salitila'}</span>
-          </button>
-        </div>
+        <div className="timer-atmosphere-vignette" aria-hidden="true" />
 
-        <TelemetryRing
+        {focusMode && (
+          <div className="timer-focus-top-controls">
+            <button
+              type="button"
+              className="mobile-icon-btn"
+              onClick={toggleSound}
+              aria-pressed={soundEnabled}
+              aria-label={soundEnabled ? 'Mykistä äänet' : 'Ota äänet käyttöön'}
+            >
+              {soundEnabled ? <Volume2 size={17} /> : <VolumeX size={17} />}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              aria-pressed={focusMode}
+              aria-label="Poistu koko näytön salitilasta"
+              onClick={() => setFocusMode(false)}
+            >
+              <Minimize2 size={17} />
+              <span>Poistu</span>
+            </button>
+          </div>
+        )}
+
+        <ChronographRing
           progress={ringProgress}
-          tone={ringTone}
-          strokeWidth={7}
-          glow={phase !== 'idle'}
+          tone={chronoTone}
           pulse={isWarning}
           className="timer-hero-ring"
           ariaLabel="Eräajastimen edistyminen"
           valueNow={Math.round(phase === 'idle' ? 100 : progressPercent)}
           valueText={`${phaseLabel}, ${displayClock}`}
         >
-          <div className="timer-phase-badge">{phaseLabel}</div>
-          <div className="timer-clock" aria-live="off">
+          <div className="timer-phase-label">{phaseLabel}</div>
+          <div className="timer-clock tabular-nums" aria-live="off">
             {displayClock}
           </div>
           <div className="timer-ring-round-label tabular-nums">
             Erä {currentRound} / {rounds}
           </div>
-        </TelemetryRing>
+        </ChronographRing>
 
-        {/* Round progress dots */}
+        {/* Horizontal Calibration Round Dashes */}
         {rounds <= 15 && (
-          <div className="round-dots" aria-label={`Erä ${currentRound} / ${rounds}`}>
+          <div className="round-dashes" aria-label={`Erä ${currentRound} / ${rounds}`}>
             {Array.from({ length: rounds }, (_, idx) => {
               const roundNum = idx + 1;
               const isDone =
@@ -400,24 +417,22 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
               return (
                 <span
                   key={roundNum}
-                  className={`round-dot ${
-                    isActive ? 'round-dot-active' : isDone ? 'round-dot-done' : ''
+                  className={`round-dash ${
+                    isActive ? 'is-active' : isDone ? 'is-done' : ''
                   }`}
-                >
-                  {roundNum}
-                </span>
+                />
               );
             })}
           </div>
         )}
 
-        <div className="timer-meta-strip tabular-nums">
+        <div className="timer-meta-strip">
           <span>
             Seuraavaksi: <strong>{nextPhaseText}</strong>
           </span>
-          <span>&bull;</span>
+          <span aria-hidden="true">&middot;</span>
           <span>
-            Kokonaisaika: <strong>{formatClock(totalRemainingWorkoutSeconds)}</strong>
+            Kokonaisaika: <strong className="tabular-nums">{formatClock(totalRemainingWorkoutSeconds)}</strong>
           </span>
           {wakeLockActive && (
             <span className="badge badge-success">
@@ -463,20 +478,20 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
         </div>
 
         {(activeFocus !== null || focusTechniques.length > 0) && (
-          <div className="timer-focus-strip" aria-label="Treenin fokus">
+          <div className="timer-focus-strip" aria-label="Treenin focus">
             {activeFocus && (
               <div className="timer-focus-note">
-                <Target size={14} color="var(--accent)" />
+                <Target size={14} color="var(--gold)" />
                 <span>
-                  <strong>Fokus:</strong> {activeFocus.text}
+                  <strong>Focus:</strong> {activeFocus.text}
                 </span>
               </div>
             )}
             {focusTechniques.length > 0 && (
               <>
                 <span className="timer-focus-strip-label">
-                  <Target size={13} color="var(--accent)" />
-                  Fokustekniikat:
+                  <Target size={13} color="var(--gold)" />
+                  Focustekniikat:
                 </span>
                 <div className="pill-group pill-group-center">
                   {focusTechniques.map((tech) => {
@@ -508,11 +523,20 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
         )}
       </div>
 
-      {/* Custom Parameters Drawer */}
-      {showCustomize && (
-        <div className="card timer-customize-drawer">
-          <div className="card-header">
-            <h2 className="card-title">Mukauta aikoja</h2>
+      {/* Custom Parameters Sheet Drawer */}
+      <Modal
+        open={showCustomize}
+        onClose={() => setShowCustomize(false)}
+        labelledBy="timer-customize-title"
+        backdropClassName="modal-backdrop-sheet"
+        cardClassName="modal-card-sheet"
+      >
+        <div className="quicklog-sheet-header">
+          <div className="sheet-drag-handle" aria-hidden="true" />
+          <div className="quicklog-sheet-header-row">
+            <h2 id="timer-customize-title" className="quicklog-sheet-title">
+              Mukauta aikoja
+            </h2>
             <div className="inline-row">
               <button
                 type="button"
@@ -521,7 +545,7 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
                 onClick={() => setShowSavePreset((v) => !v)}
               >
                 <BookmarkPlus size={14} />
-                Tallenna omaksi pohjaksi
+                Tallenna pohja
               </button>
               <button
                 type="button"
@@ -529,341 +553,339 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
                 aria-label="Sulje mukautus"
                 onClick={() => setShowCustomize(false)}
               >
-                <X size={14} />
-                Sulje
+                <X size={18} />
               </button>
             </div>
           </div>
+        </div>
 
-        {showSavePreset && (
-          <div className="inline-row mb-sm">
-            <input
-              type="text"
-              className="input flex-1-wide min-w-0"
-              aria-label="Ajastinpohjan nimi"
-              placeholder="Pohjan nimi, esim. Kevyt drilli (4 × 4 min)..."
-              value={presetLabelDraft}
-              onChange={(e) => setPresetLabelDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  handleSaveCustomPreset();
-                }
-              }}
-            />
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={handleSaveCustomPreset}
-            >
-              Tallenna
-            </button>
-          </div>
-        )}
-
-        <div className="cards-grid-2 timer-params-grid">
-          <div>
-            <label className="field-label" htmlFor="timer-rounds">
-              Erien määrä (1–30)
-            </label>
-            <div className="timer-stepper">
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                disabled={running || rounds <= 1}
-                aria-label="Vähennä erää"
-                onClick={() => setRounds(rounds - 1)}
-              >
-                <Minus size={15} />
-              </button>
+        <div className="quicklog-sheet-body">
+          {showSavePreset && (
+            <div className="inline-row mb-sm">
               <input
-                id="timer-rounds"
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={30}
-                className="input tabular-nums"
-                disabled={running}
-                value={roundsInput}
-                onChange={(e) => {
-                  setRoundsInput(e.target.value);
-                  const n = Number(e.target.value);
-                  if (Number.isFinite(n) && n >= 1 && n <= 30) {
-                    setRounds(Math.round(n));
+                type="text"
+                className="input flex-1-wide min-w-0"
+                aria-label="Ajastinpohjan nimi"
+                placeholder="Pohjan nimi, esim. Kevyt drilli (4 × 4 min)..."
+                value={presetLabelDraft}
+                onChange={(e) => setPresetLabelDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleSaveCustomPreset();
                   }
                 }}
-                onBlur={() => setRounds(Number(roundsInput) || 1)}
               />
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
-                disabled={running || rounds >= 30}
-                aria-label="Lisää erä"
-                onClick={() => setRounds(rounds + 1)}
+                className="btn btn-primary btn-sm"
+                onClick={handleSaveCustomPreset}
               >
-                <Plus size={15} />
+                Tallenna
               </button>
             </div>
-          </div>
+          )}
 
-          <div>
-            <label className="field-label" htmlFor="timer-prep">
-              Valmistautuminen
-            </label>
-            <select
-              id="timer-prep"
-              className="select"
-              disabled={running}
-              value={prepSeconds}
-              onChange={(e) => setPrepSeconds(Number(e.target.value))}
-            >
-              <option value={0}>Ei valmistautumista (0 s)</option>
-              <option value={5}>5 sekuntia</option>
-              <option value={10}>10 sekuntia</option>
-              <option value={15}>15 sekuntia</option>
-              <option value={30}>30 sekuntia</option>
-            </select>
-          </div>
-
-          <div className="timer-param-col">
-            <span className="field-label">
-              Erän kesto &mdash; <span className="tabular-nums">{formatClock(workSeconds)}</span>
-            </span>
-            <div className="timer-stepper">
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                disabled={running || workSeconds <= 5}
-                aria-label="Vähennä 15 sekuntia"
-                onClick={() => setWorkSeconds(workSeconds - 15)}
-              >
-                -15s
-              </button>
-              <div className="timer-minsec-group">
-                <input
-                  id="timer-work-min"
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={15}
-                  aria-label="Erän kesto minuutteina"
-                  className="input tabular-nums timer-minsec-input"
-                  disabled={running}
-                  value={workMinsInput}
-                  onChange={(e) => {
-                    setWorkMinsInput(e.target.value);
-                    commitWorkMinSec(e.target.value, workSecsInput);
-                  }}
-                  onBlur={() => commitWorkMinSec(workMinsInput, workSecsInput)}
-                />
-                <span className="timer-minsec-sep">:</span>
-                <input
-                  id="timer-work-sec"
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={59}
-                  aria-label="Erän kesto sekunteina"
-                  className="input tabular-nums timer-minsec-input"
-                  disabled={running}
-                  value={workSecsInput}
-                  onChange={(e) => {
-                    setWorkSecsInput(e.target.value);
-                    commitWorkMinSec(workMinsInput, e.target.value);
-                  }}
-                  onBlur={() => commitWorkMinSec(workMinsInput, workSecsInput)}
-                />
-              </div>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                disabled={running || workSeconds >= 900}
-                aria-label="Lisää 15 sekuntia"
-                onClick={() => setWorkSeconds(workSeconds + 15)}
-              >
-                +15s
-              </button>
-            </div>
-            <div className="pill-group mt-sm">
-              {WORK_DURATION_PRESETS.map((p) => (
+          <div className="cards-grid-2 timer-params-grid">
+            <div>
+              <label className="field-label" htmlFor="timer-rounds">
+                Erien määrä (1–30)
+              </label>
+              <div className="timer-stepper">
                 <button
-                  key={p.seconds}
                   type="button"
-                  disabled={running}
-                  aria-pressed={workSeconds === p.seconds}
-                  className={`pill-btn pill-btn-compact ${
-                    workSeconds === p.seconds ? 'active' : ''
-                  }`}
-                  onClick={() => setWorkSeconds(p.seconds)}
+                  className="btn btn-secondary btn-sm"
+                  disabled={running || rounds <= 1}
+                  aria-label="Vähennä erää"
+                  onClick={() => setRounds(rounds - 1)}
                 >
-                  {p.label}
+                  <Minus size={15} />
                 </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="timer-param-col">
-            <span className="field-label">
-              Lepoaika &mdash; <span className="tabular-nums">{formatClock(restSeconds)}</span>
-            </span>
-            <div className="timer-stepper">
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                disabled={running || restSeconds <= 0}
-                aria-label="Vähennä 10 sekuntia"
-                onClick={() => setRestSeconds(restSeconds - 10)}
-              >
-                -10s
-              </button>
-              <div className="timer-minsec-group">
                 <input
-                  id="timer-rest-min"
+                  id="timer-rounds"
                   type="number"
                   inputMode="numeric"
-                  min={0}
-                  max={5}
-                  aria-label="Lepoaika minuutteina"
-                  className="input tabular-nums timer-minsec-input"
+                  min={1}
+                  max={30}
+                  className="input tabular-nums"
                   disabled={running}
-                  value={restMinsInput}
+                  value={roundsInput}
                   onChange={(e) => {
-                    setRestMinsInput(e.target.value);
-                    commitRestMinSec(e.target.value, restSecsInput);
+                    setRoundsInput(e.target.value);
+                    const n = Number(e.target.value);
+                    if (Number.isFinite(n) && n >= 1 && n <= 30) {
+                      setRounds(Math.round(n));
+                    }
                   }}
-                  onBlur={() => commitRestMinSec(restMinsInput, restSecsInput)}
+                  onBlur={() => setRounds(Number(roundsInput) || 1)}
                 />
-                <span className="timer-minsec-sep">:</span>
-                <input
-                  id="timer-rest-sec"
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={59}
-                  aria-label="Lepoaika sekunteina"
-                  className="input tabular-nums timer-minsec-input"
-                  disabled={running}
-                  value={restSecsInput}
-                  onChange={(e) => {
-                    setRestSecsInput(e.target.value);
-                    commitRestMinSec(restMinsInput, e.target.value);
-                  }}
-                  onBlur={() => commitRestMinSec(restMinsInput, restSecsInput)}
-                />
-              </div>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                disabled={running || restSeconds >= 300}
-                aria-label="Lisää 10 sekuntia"
-                onClick={() => setRestSeconds(restSeconds + 10)}
-              >
-                +10s
-              </button>
-            </div>
-            <div className="pill-group mt-sm">
-              {REST_DURATION_PRESETS.map((p) => (
                 <button
-                  key={p.seconds}
                   type="button"
-                  disabled={running}
-                  aria-pressed={restSeconds === p.seconds}
-                  className={`pill-btn pill-btn-compact ${
-                    restSeconds === p.seconds ? 'active' : ''
-                  }`}
-                  onClick={() => setRestSeconds(p.seconds)}
+                  className="btn btn-secondary btn-sm"
+                  disabled={running || rounds >= 30}
+                  aria-label="Lisää erä"
+                  onClick={() => setRounds(rounds + 1)}
                 >
-                  {p.label}
+                  <Plus size={15} />
                 </button>
-              ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="field-label" htmlFor="timer-prep">
+                Valmistautuminen
+              </label>
+              <select
+                id="timer-prep"
+                className="select"
+                disabled={running}
+                value={prepSeconds}
+                onChange={(e) => setPrepSeconds(Number(e.target.value))}
+              >
+                <option value={0}>Ei valmistautumista (0 s)</option>
+                <option value={5}>5 sekuntia</option>
+                <option value={10}>10 sekuntia</option>
+                <option value={15}>15 sekuntia</option>
+                <option value={30}>30 sekuntia</option>
+              </select>
+            </div>
+
+            <div className="timer-param-col">
+              <span className="field-label">
+                Erän kesto &mdash; <span className="tabular-nums">{formatClock(workSeconds)}</span>
+              </span>
+              <div className="timer-stepper">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={running || workSeconds <= 5}
+                  aria-label="Vähennä 15 sekuntia"
+                  onClick={() => setWorkSeconds(workSeconds - 15)}
+                >
+                  -15s
+                </button>
+                <div className="timer-minsec-group">
+                  <input
+                    id="timer-work-min"
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={15}
+                    aria-label="Erän kesto minuutteina"
+                    className="input tabular-nums timer-minsec-input"
+                    disabled={running}
+                    value={workMinsInput}
+                    onChange={(e) => {
+                      setWorkMinsInput(e.target.value);
+                      commitWorkMinSec(e.target.value, workSecsInput);
+                    }}
+                    onBlur={() => commitWorkMinSec(workMinsInput, workSecsInput)}
+                  />
+                  <span className="timer-minsec-sep">:</span>
+                  <input
+                    id="timer-work-sec"
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={59}
+                    aria-label="Erän kesto sekunteina"
+                    className="input tabular-nums timer-minsec-input"
+                    disabled={running}
+                    value={workSecsInput}
+                    onChange={(e) => {
+                      setWorkSecsInput(e.target.value);
+                      commitWorkMinSec(workMinsInput, e.target.value);
+                    }}
+                    onBlur={() => commitWorkMinSec(workMinsInput, workSecsInput)}
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={running || workSeconds >= 900}
+                  aria-label="Lisää 15 sekuntia"
+                  onClick={() => setWorkSeconds(workSeconds + 15)}
+                >
+                  +15s
+                </button>
+              </div>
+              <div className="pill-group mt-sm">
+                {WORK_DURATION_PRESETS.map((p) => (
+                  <button
+                    key={p.seconds}
+                    type="button"
+                    disabled={running}
+                    aria-pressed={workSeconds === p.seconds}
+                    className={`pill-btn pill-btn-compact ${
+                      workSeconds === p.seconds ? 'active' : ''
+                    }`}
+                    onClick={() => setWorkSeconds(p.seconds)}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="timer-param-col">
+              <span className="field-label">
+                Lepoaika &mdash; <span className="tabular-nums">{formatClock(restSeconds)}</span>
+              </span>
+              <div className="timer-stepper">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={running || restSeconds <= 0}
+                  aria-label="Vähennä 10 sekuntia"
+                  onClick={() => setRestSeconds(restSeconds - 10)}
+                >
+                  -10s
+                </button>
+                <div className="timer-minsec-group">
+                  <input
+                    id="timer-rest-min"
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={5}
+                    aria-label="Lepoaika minuutteina"
+                    className="input tabular-nums timer-minsec-input"
+                    disabled={running}
+                    value={restMinsInput}
+                    onChange={(e) => {
+                      setRestMinsInput(e.target.value);
+                      commitRestMinSec(e.target.value, restSecsInput);
+                    }}
+                    onBlur={() => commitRestMinSec(restMinsInput, restSecsInput)}
+                  />
+                  <span className="timer-minsec-sep">:</span>
+                  <input
+                    id="timer-rest-sec"
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={59}
+                    aria-label="Lepoaika sekunteina"
+                    className="input tabular-nums timer-minsec-input"
+                    disabled={running}
+                    value={restSecsInput}
+                    onChange={(e) => {
+                      setRestSecsInput(e.target.value);
+                      commitRestMinSec(restMinsInput, e.target.value);
+                    }}
+                    onBlur={() => commitRestMinSec(restMinsInput, restSecsInput)}
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={running || restSeconds >= 300}
+                  aria-label="Lisää 10 sekuntia"
+                  onClick={() => setRestSeconds(restSeconds + 10)}
+                >
+                  +10s
+                </button>
+              </div>
+              <div className="pill-group mt-sm">
+                {REST_DURATION_PRESETS.map((p) => (
+                  <button
+                    key={p.seconds}
+                    type="button"
+                    disabled={running}
+                    aria-pressed={restSeconds === p.seconds}
+                    className={`pill-btn pill-btn-compact ${
+                      restSeconds === p.seconds ? 'active' : ''
+                    }`}
+                    onClick={() => setRestSeconds(p.seconds)}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="timer-audio-row">
+            <span className="muted-note">Äänityyli</span>
+            <SegmentedControl<TimerSoundStyle>
+              role="group"
+              ariaLabel="Äänityyli"
+              size="sm"
+              layoutGroupId="timer-sound-style"
+              value={soundStyle}
+              onChange={setSoundStyle}
+              options={[
+                { value: 'digital', label: 'Digitaalinen' },
+                {
+                  value: 'bell',
+                  label: (
+                    <>
+                      <Bell size={13} />
+                      Kello
+                    </>
+                  ),
+                },
+                {
+                  value: 'airhorn',
+                  label: (
+                    <>
+                      <Megaphone size={13} />
+                      Ilmatorvi
+                    </>
+                  ),
+                },
+              ]}
+            />
+          </div>
+
+          <div className="timer-audio-row timer-audio-row-tight">
+            <span className="muted-note">Äänitesti</span>
+            <div className="inline-row">
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  unlockAudio();
+                  playRoundStartSound(soundStyle);
+                }}
+                title="Testaa valitun tyylin erän alkuääni"
+              >
+                {soundStyle === 'digital' ? <Volume2 size={14} /> : <Bell size={14} />}
+                Alkuääni
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  unlockAudio();
+                  playWarningClap();
+                }}
+                title="Testaa 10 sekunnin puuklapperi"
+              >
+                10 s varoitus
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  unlockAudio();
+                  playRoundEndSound(soundStyle);
+                }}
+                title="Testaa valitun tyylin erän lopetusääni"
+              >
+                {soundStyle === 'airhorn' ? (
+                  <Megaphone size={14} />
+                ) : soundStyle === 'bell' ? (
+                  <Bell size={14} />
+                ) : (
+                  <Volume2 size={14} />
+                )}
+                Lopetusääni
+              </button>
             </div>
           </div>
         </div>
-
-        <div className="timer-audio-row">
-          <span className="muted-note">Äänityyli</span>
-          <div
-            className="segmented-control segmented-control-sm"
-            role="group"
-            aria-label="Äänityyli"
-          >
-            <button
-              type="button"
-              className={`segmented-btn ${soundStyle === 'digital' ? 'active' : ''}`}
-              aria-pressed={soundStyle === 'digital'}
-              onClick={() => setSoundStyle('digital')}
-            >
-              Digitaalinen
-            </button>
-            <button
-              type="button"
-              className={`segmented-btn ${soundStyle === 'bell' ? 'active' : ''}`}
-              aria-pressed={soundStyle === 'bell'}
-              onClick={() => setSoundStyle('bell')}
-            >
-              <Bell size={13} />
-              Kello
-            </button>
-            <button
-              type="button"
-              className={`segmented-btn ${soundStyle === 'airhorn' ? 'active' : ''}`}
-              aria-pressed={soundStyle === 'airhorn'}
-              onClick={() => setSoundStyle('airhorn')}
-            >
-              <Megaphone size={13} />
-              Ilmatorvi
-            </button>
-          </div>
-        </div>
-
-        <div className="timer-audio-row timer-audio-row-tight">
-          <span className="muted-note">Äänitesti</span>
-          <div className="inline-row">
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => {
-                unlockAudio();
-                playRoundStartSound(soundStyle);
-              }}
-              title="Testaa valitun tyylin erän alkuääni"
-            >
-              {soundStyle === 'digital' ? <Volume2 size={14} /> : <Bell size={14} />}
-              Alkuääni
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => {
-                unlockAudio();
-                playWarningClap();
-              }}
-              title="Testaa 10 sekunnin puuklapperi"
-            >
-              10 s varoitus
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => {
-                unlockAudio();
-                playRoundEndSound(soundStyle);
-              }}
-              title="Testaa valitun tyylin erän lopetusääni"
-            >
-              {soundStyle === 'airhorn' ? (
-                <Megaphone size={14} />
-              ) : soundStyle === 'bell' ? (
-                <Bell size={14} />
-              ) : (
-                <Volume2 size={14} />
-              )}
-              Lopetusääni
-            </button>
-          </div>
-        </div>
-        </div>
-      )}
+      </Modal>
 
       <ConfirmDialog
         open={Boolean(pendingConfirm)}

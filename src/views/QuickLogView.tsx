@@ -22,6 +22,7 @@ import {
   TrainingTemplate,
 } from '../types/training';
 import { addDays, getActiveFocusNote, parseISODate, toISODate } from '../utils/analytics';
+import { triggerHaptic } from '../utils/haptics';
 import { DEFAULT_SESSION_DURATION, DEFAULT_SESSION_RPE } from '../utils/preferences';
 
 interface QuickLogViewProps {
@@ -672,6 +673,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
         clearDraftSession();
       }
     }
+    triggerHaptic('success');
     onFinish();
   };
 
@@ -772,12 +774,12 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
         )}
 
         {!editingSession && activeFocus && (
-          <div className="active-focus-reminder" role="region" aria-label="Tämän treenin fokus">
+          <div className="active-focus-reminder" role="region" aria-label="Tämän treenin focus">
             <div className="active-focus-reminder-text">
               <Target size={15} color="var(--accent)" className="active-focus-reminder-icon" />
               <div>
                 <div className="active-focus-reminder-label">
-                  Tämän treenin fokus
+                  Tämän treenin focus
                   {activeFocus.date
                     ? ` (${parseISODate(activeFocus.date).toLocaleDateString('fi-FI')})`
                     : ''}
@@ -799,7 +801,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
                 onClick={() => {
                   setNotesExpanded(true);
                   setNextFocus(activeFocus.text);
-                  showToast('Fokus kopioitu seuraavaan treeniin.', 'info');
+                  showToast('Focus kopioitu seuraavaan treeniin.', 'info');
                 }}
               >
                 + Jatkoon
@@ -1036,10 +1038,10 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
               onClick={() => setNotesExpanded((v) => !v)}
             >
               <span className="quicklog-disclosure-title-wrap">
-                <span className="quicklog-disclosure-title">Muistiinpanot &amp; Seuraava fokus</span>
+                <span className="quicklog-disclosure-title">Muistiinpanot &amp; Seuraava focus</span>
                 {hasNotesOrFocus && (
                   <span className="badge badge-info">
-                    {nextFocus.trim() ? 'Fokus' : 'Täytetty'}
+                    {nextFocus.trim() ? 'Focus' : 'Täytetty'}
                   </span>
                 )}
               </span>
@@ -1085,7 +1087,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
 
                 <div>
                   <label className="field-label" htmlFor="session-next-focus">
-                    Seuraavan treenin fokus (valinnainen)
+                    Seuraavan treenin focus (valinnainen)
                   </label>
                   <input
                     id="session-next-focus"

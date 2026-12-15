@@ -22,7 +22,7 @@ Jos näkymä kirjoittaisi suoraan `localStorage`:en tai ohittaisi `commitLocalUp
 
 ## Steps
 
-1. Käyttäjä avaa QuickLog-sheetin mistä tahansa välilehdestä (`+ Kirjaa treeni` tai `#log`) ja täyttää lomakkeen `src/views/QuickLogView.tsx` (vaatii vähintään yhden aiheen tai tekniikan; tekniikan valinta lisää sen aiheen automaattisesti `topicIds`-listaan; valinnaiset `Sparrierät`, `Tekniikat` ja `Muistiinpanot & Seuraava fokus` on ryhmitelty avattaviin `.quicklog-disclosure`-osioihin).
+1. Käyttäjä avaa QuickLog-sheetin mistä tahansa välilehdestä (`+ Kirjaa treeni` tai `#log`) ja täyttää lomakkeen `src/views/QuickLogView.tsx` (vaatii vähintään yhden aiheen tai tekniikan; tekniikan valinta lisää sen aiheen automaattisesti `topicIds`-listaan; valinnaiset `Sparrierät`, `Tekniikat` ja `Muistiinpanot & Seuraava focus` on ryhmitelty avattaviin `.quicklog-disclosure`-osioihin).
 2. `QuickLogView` kutsuu `addSession(payload)` tai `updateSession(id, payload)` (`src/context/TrainingContext.tsx:382-466`); poisto kulkee `HistoryView` → `deleteSession(id)` (`src/context/TrainingContext.tsx:468-515`). Muokkaus tilassa `beforeCloseRef` suojaa tallentamattomat muutokset vahvistusdialogilla (`ConfirmDialog`).
 3. `commitLocalUpdate` päivittää `dataRef`, `metaRef`, `mutationVersionRef`, `data`- ja `syncMeta`-tilat sekä `mutationTick`-laskurin (`src/context/TrainingContext.tsx:202-230`).
 4. `useEffect`-hookit tallentavat `AppData`:n (`reflexion_data_v1`) ja `SyncMeta`:n (`reflexion_sync_meta_v1`) `localStorage`:en (`src/context/TrainingContext.tsx:113-119`).

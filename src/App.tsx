@@ -1,4 +1,5 @@
 import React, { Component, Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { MotionConfig } from 'framer-motion';
 import { Layout, NavTab } from './components/Layout';
 import { Modal } from './components/Modal';
 import { AuthProvider } from './context/AuthContext';
@@ -315,13 +316,15 @@ const AppContent: React.FC = () => {
 };
 
 export const App: React.FC = () => (
-  <AuthProvider>
-    <TrainingProvider>
-      <TimerProvider>
-        <AppContent />
-      </TimerProvider>
-    </TrainingProvider>
-  </AuthProvider>
+  <MotionConfig reducedMotion="user">
+    <AuthProvider>
+      <TrainingProvider>
+        <TimerProvider>
+          <AppContent />
+        </TimerProvider>
+      </TrainingProvider>
+    </AuthProvider>
+  </MotionConfig>
 );
 
 export default App;

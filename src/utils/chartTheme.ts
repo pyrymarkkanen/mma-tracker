@@ -1,29 +1,29 @@
 import type React from 'react';
 
 export const CHART_COLORS = {
-  accent: '#38BDF8',
-  gold: '#FBBF24',
-  success: '#10B981',
-  warning: '#F59E0B',
-  danger: '#F43F5E',
-  emeraldBand: 'rgba(16, 185, 129, 0.11)',
-  emeraldBandStroke: 'rgba(16, 185, 129, 0.28)',
-  info: '#64748B',
-  slate: '#94A3B8',
-  axisText: '#7C899E',
-  labelText: '#F4F7FB',
+  accent: '#EBEBE6',
+  gold: '#D99B26',
+  success: '#34A87B',
+  warning: '#D99B26',
+  danger: '#C94A5A',
+  emeraldBand: 'rgba(52, 168, 123, 0.12)',
+  emeraldBandStroke: 'rgba(52, 168, 123, 0.30)',
+  info: '#71717A',
+  slate: '#A1A1AA',
+  axisText: 'rgba(244, 244, 242, 0.50)',
+  labelText: '#F4F4F2',
   gridStroke: 'rgba(255, 255, 255, 0.06)',
   polarGridStroke: 'rgba(255, 255, 255, 0.10)',
-  tooltipBg: '#151B26',
-  tooltipText: '#F4F7FB',
-  tooltipLabel: '#9AA7BD',
+  tooltipBg: '#121214',
+  tooltipText: '#F4F4F2',
+  tooltipLabel: 'rgba(244, 244, 242, 0.58)',
 } as const;
 
 export const CHART_TOOLTIP_CONTENT_STYLE: React.CSSProperties = {
   backgroundColor: CHART_COLORS.tooltipBg,
   border: '1px solid rgba(255, 255, 255, 0.10)',
-  borderTop: '1px solid rgba(255, 255, 255, 0.16)',
-  boxShadow: '0 12px 32px rgba(0, 0, 0, 0.65)',
+  borderTop: '1px solid rgba(255, 255, 255, 0.14)',
+  boxShadow: '0 12px 32px rgba(0, 0, 0, 0.72)',
   borderRadius: 12,
   color: CHART_COLORS.tooltipText,
   fontSize: 12,
@@ -41,7 +41,7 @@ export const CHART_TOOLTIP_LABEL_STYLE: React.CSSProperties = {
 export const CHART_AXIS_TICK = {
   fill: CHART_COLORS.axisText,
   fontSize: 11,
-  fontFamily: "'JetBrains Mono', ui-monospace, monospace",
+  fontFamily: "'Inter Tight', 'Inter', sans-serif",
 };
 
 export const CHART_CATEGORY_TICK = {

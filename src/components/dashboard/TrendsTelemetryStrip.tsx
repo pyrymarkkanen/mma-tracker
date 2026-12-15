@@ -1,5 +1,4 @@
 import React from 'react';
-import { Activity, Clock, Flame, Gauge } from 'lucide-react';
 import { TimeRange } from '../../types/training';
 import {
   formatDecimalFi,
@@ -104,7 +103,6 @@ export const TrendsTelemetryStrip: React.FC<TrendsTelemetryStripProps> = React.m
         <div className="telemetry-strip-cell">
           <div className="telemetry-cell-label">
             <span>Treenit</span>
-            <Activity size={14} className="telemetry-cell-icon" aria-hidden="true" />
           </div>
           <div className="telemetry-cell-value-row">
             <div className="telemetry-cell-value tabular-nums">{kpis.sessionCount}</div>
@@ -124,7 +122,6 @@ export const TrendsTelemetryStrip: React.FC<TrendsTelemetryStripProps> = React.m
         <div className="telemetry-strip-cell">
           <div className="telemetry-cell-label">
             <span>Treeniaika</span>
-            <Clock size={14} className="telemetry-cell-icon" aria-hidden="true" />
           </div>
           <div className="telemetry-cell-value-row">
             <div className="telemetry-cell-value tabular-nums">
@@ -144,7 +141,6 @@ export const TrendsTelemetryStrip: React.FC<TrendsTelemetryStripProps> = React.m
         <div className="telemetry-strip-cell">
           <div className="telemetry-cell-label">
             <span>Kuorma</span>
-            <Flame size={14} className="telemetry-cell-icon" aria-hidden="true" />
           </div>
           <div className="telemetry-cell-value-row">
             <div className="telemetry-cell-value tabular-nums">
@@ -164,7 +160,6 @@ export const TrendsTelemetryStrip: React.FC<TrendsTelemetryStripProps> = React.m
         <div className="telemetry-strip-cell">
           <div className="telemetry-cell-label">
             <span>Keskim. RPE</span>
-            <Gauge size={14} className="telemetry-cell-icon" aria-hidden="true" />
           </div>
           <div className="telemetry-cell-value-row">
             <div className="telemetry-cell-value tabular-nums">

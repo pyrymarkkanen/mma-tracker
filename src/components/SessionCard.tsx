@@ -40,10 +40,11 @@ export function formatCompactSessionDate(
   });
 }
 
-function getRpeHighlightClass(rpe: number): string {
-  if (rpe >= 9) return 'is-max';
-  if (rpe === 8) return 'is-hard';
-  return '';
+function getIntensityTier(rpe: number): 'light' | 'moderate' | 'hard' | 'max' {
+  if (rpe >= 9) return 'max';
+  if (rpe === 8) return 'hard';
+  if (rpe >= 6) return 'moderate';
+  return 'light';
 }
 
 export const SessionCard: React.FC<SessionCardProps> = React.memo(
@@ -75,7 +76,7 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(
 
     const dateLabel = formatCompactSessionDate(session.date, todayStr, yesterdayStr, currentYear);
     const sessionLoad = getSessionLoad(session);
-    const rpeHighlightClass = getRpeHighlightClass(session.rpe);
+    const intensityTier = getIntensityTier(session.rpe);
 
     return (
       <div className="timeline-entry">
@@ -84,6 +85,7 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(
           aria-hidden="true"
         />
         <article
+          data-intensity={intensityTier}
           className={`session-card-mono ${isExpanded ? 'expanded' : ''}`}
           onClick={(e) => {
             if ((e.target as HTMLElement).closest('button, a')) return;
@@ -100,34 +102,39 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(
             }`}
             onClick={() => onToggleExpand(session.id)}
           >
-            <span className="session-card-mono-left">
-              <ChevronDown
-                size={16}
-                className={`session-chevron ${isExpanded ? 'open' : ''}`}
-              />
-              <span className="session-date tabular-nums">{dateLabel}</span>
-              <span className="session-meta-sep" aria-hidden="true">
-                &middot;
-              </span>
-              <span className="session-duration tabular-nums">{session.durationMinutes} min</span>
-            </span>
-
-            <span className={`session-card-rpe tabular-nums ${rpeHighlightClass}`}>
-              RPE {session.rpe} &middot; {sessionLoad.toLocaleString('fi-FI')}
-            </span>
-          </button>
-
-          {(typeLabels.length > 0 || validTopicNames.length > 0) && (
-            <div className="session-card-mono-meta">
-              {typeLabels.length > 0 && <span>{typeLabels.join(', ')}</span>}
-              {typeLabels.length > 0 && validTopicNames.length > 0 && (
-                <span className="session-card-mono-sep" aria-hidden="true">
+            <span className="session-card-mono-body-left">
+              <span className="session-card-mono-left">
+                <ChevronDown
+                  size={16}
+                  className={`session-chevron ${isExpanded ? 'open' : ''}`}
+                />
+                <span className="session-date">{dateLabel}</span>
+                <span className="session-meta-sep" aria-hidden="true">
                   &middot;
                 </span>
+                <span className="session-duration tabular-nums">{session.durationMinutes} min</span>
+              </span>
+
+              {(typeLabels.length > 0 || validTopicNames.length > 0) && (
+                <span className="session-card-mono-meta">
+                  {typeLabels.length > 0 && <span>{typeLabels.join(', ')}</span>}
+                  {typeLabels.length > 0 && validTopicNames.length > 0 && (
+                    <span className="session-card-mono-sep" aria-hidden="true">
+                      &middot;
+                    </span>
+                  )}
+                  {validTopicNames.length > 0 && <span>{validTopicNames.join(', ')}</span>}
+                </span>
               )}
-              {validTopicNames.length > 0 && <span>{validTopicNames.join(', ')}</span>}
-            </div>
-          )}
+            </span>
+
+            <span className="session-card-metrics-col">
+              <span className="session-card-rpe-val tabular-nums">RPE {session.rpe}</span>
+              <span className="session-card-load-val tabular-nums">
+                {sessionLoad.toLocaleString('fi-FI')}
+              </span>
+            </span>
+          </button>
 
           {!isExpanded && session.notes && (
             <p className="session-card-mono-preview">{session.notes}</p>
@@ -135,9 +142,10 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(
 
           {isExpanded && (
             <div className="session-item-details">
-              <div className="session-details-metrics tabular-nums">
+              <div className="session-details-metrics">
                 <span className="session-details-stat">
-                  RPE {session.rpe}/10 &middot; Kuorma {sessionLoad.toLocaleString('fi-FI')}
+                  RPE <span className="tabular-nums">{session.rpe}/10</span> &middot; Kuorma{' '}
+                  <span className="tabular-nums">{sessionLoad.toLocaleString('fi-FI')}</span>
                 </span>
                 {session.sparringRounds && (
                   <span className="session-sparring-meta">
@@ -160,7 +168,7 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(
 
               {session.nextFocus && (
                 <div className="session-next-focus">
-                  <strong>Seuraava fokus:</strong> {session.nextFocus}
+                  <strong>Seuraava focus:</strong> {session.nextFocus}
                 </div>
               )}
 

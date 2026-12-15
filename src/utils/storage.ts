@@ -253,7 +253,7 @@ export function exportSessionsCsv(data: AppData): string {
     'Aihealueet',
     'Tekniikat',
     'Muistiinpanot',
-    'Seuraava fokus',
+    'Seuraava focus',
   ];
 
   const sorted = [...data.sessions].sort((a, b) =>

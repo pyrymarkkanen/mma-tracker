@@ -931,7 +931,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const isFocused = current.includes(techId);
       if (!isFocused && current.length >= MAX_FOCUS_TECHNIQUES) {
         showToast(
-          `Enintään ${MAX_FOCUS_TECHNIQUES} fokustekniikkaa kerrallaan — poista yksi ensin.`,
+          `Enintään ${MAX_FOCUS_TECHNIQUES} focustekniikkaa kerrallaan — poista yksi ensin.`,
           'info'
         );
         return;
@@ -956,8 +956,8 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       showToast(
         isFocused
-          ? `"${techName}" poistettu treenifokuksesta.`
-          : `"${techName}" kiinnitetty seuraavan treenin fokukseen.`,
+          ? `"${techName}" poistettu treenifocuksesta.`
+          : `"${techName}" kiinnitetty seuraavan treenin focukseen.`,
         'info'
       );
     },

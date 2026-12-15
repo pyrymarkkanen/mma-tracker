@@ -85,7 +85,7 @@ describe('storage JSON export/import', () => {
     const csv = exportSessionsCsv(imported);
     expect(csv.startsWith('\uFEFF')).toBe(true);
     expect(csv).toContain('Päivämäärä;Kesto (min);RPE;Kuorma;Sparrierät');
-    expect(csv).toContain('Seuraava fokus');
+    expect(csv).toContain('Seuraava focus');
     expect(csv).toContain('"Hyvä; ""kova"" erä"');
     expect(csv).toContain('Pidä kädet ylhäällä irtautuessa');
 

@@ -22,6 +22,7 @@ import {
   WeeklyTrendPoint,
 } from '../../utils/analytics';
 import { CHART_AXIS_TICK, CHART_COLORS } from '../../utils/chartTheme';
+import { SegmentedControl } from '../SegmentedControl';
 
 type HeroTrendTab = 'load' | 'acwr' | 'volume_rpe';
 
@@ -148,42 +149,26 @@ export const HeroTrendCard: React.FC<HeroTrendCardProps> = React.memo(
             };
 
     return (
-      <section className="card card-ambient-sapphire hero-trend-card" aria-label="Harjoitustrendi">
+      <section className="card hero-trend-card" aria-label="Harjoitustrendi">
         <div className="card-header">
           <div>
             <h2 className="card-title">{headerMeta.title}</h2>
             <p className="card-subtitle">{headerMeta.subtitle}</p>
           </div>
 
-          <div className="segmented-control segmented-control-sm" role="tablist" aria-label="Trendikaavio">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={heroTab === 'load'}
-              className={`segmented-btn ${heroTab === 'load' ? 'active' : ''}`}
-              onClick={() => setHeroTab('load')}
-            >
-              Kuorma
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={heroTab === 'acwr'}
-              className={`segmented-btn ${heroTab === 'acwr' ? 'active' : ''}`}
-              onClick={() => setHeroTab('acwr')}
-            >
-              ACWR
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={heroTab === 'volume_rpe'}
-              className={`segmented-btn ${heroTab === 'volume_rpe' ? 'active' : ''}`}
-              onClick={() => setHeroTab('volume_rpe')}
-            >
-              Aika &amp; RPE
-            </button>
-          </div>
+          <SegmentedControl<HeroTrendTab>
+            role="tablist"
+            ariaLabel="Trendikaavio"
+            size="sm"
+            layoutGroupId="hero-trend-tab"
+            value={heroTab}
+            onChange={setHeroTab}
+            options={[
+              { value: 'load', label: 'Kuorma' },
+              { value: 'acwr', label: 'ACWR' },
+              { value: 'volume_rpe', label: 'Aika & RPE' },
+            ]}
+          />
         </div>
 
         <div className="hero-trend-meta-row">

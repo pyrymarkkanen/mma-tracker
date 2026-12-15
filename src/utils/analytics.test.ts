@@ -325,7 +325,7 @@ describe('analytics', () => {
       id: 'old',
       date: '2026-11-15',
       createdAt: '2026-11-15T18:00:00.000Z',
-      nextFocus: 'Vanha fokus',
+      nextFocus: 'Vanha focus',
     });
     expect(getActiveFocusNote([oldSession], {}, now)).toBeNull();
 
@@ -333,31 +333,31 @@ describe('analytics', () => {
     const withCustom = getActiveFocusNote(
       [s1],
       {
-        customFocusNote: 'Oma fokus salimatkalta',
+        customFocusNote: 'Oma focus salimatkalta',
         customFocusUpdatedAt: '2026-12-06T09:00:00.000Z',
       },
       now
     );
     expect(withCustom?.source).toBe('custom');
-    expect(withCustom?.text).toBe('Oma fokus salimatkalta');
+    expect(withCustom?.text).toBe('Oma focus salimatkalta');
 
     // Newer session nextFocus overrides older custom note
     const s2 = makeSession({
       id: 's2',
       date: '2026-12-06',
       createdAt: '2026-12-06T18:00:00.000Z',
-      nextFocus: 'Uusi treenifokus',
+      nextFocus: 'Uusi treenifocus',
     });
     const overriddenBySession = getActiveFocusNote(
       [s1, s2],
       {
-        customFocusNote: 'Oma fokus salimatkalta',
+        customFocusNote: 'Oma focus salimatkalta',
         customFocusUpdatedAt: '2026-12-06T09:00:00.000Z',
       },
       now
     );
     expect(overriddenBySession?.source).toBe('session');
-    expect(overriddenBySession?.text).toBe('Uusi treenifokus');
+    expect(overriddenBySession?.text).toBe('Uusi treenifocus');
   });
 
   it('computes 28-day ACWR trend and RPE-based 12-week heatmap levels', () => {

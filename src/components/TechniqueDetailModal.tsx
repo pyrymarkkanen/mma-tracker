@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Check, ExternalLink, Link2, Save, Search, Trash2, X } from 'lucide-react';
+import { ArrowUpRight, Check, ExternalLink, Link2, Save, Search, Target, Trash2, X } from 'lucide-react';
+import { triggerHaptic } from '../utils/haptics';
 import { useTraining } from '../context/TrainingContext';
 import {
   PROFICIENCY_LABELS,
@@ -22,6 +23,7 @@ import {
 import { sanitizeSafeUrl } from '../utils/storage';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Modal } from './Modal';
+import { SegmentedControl } from './SegmentedControl';
 
 interface TechniqueDetailModalProps {
   technique: Technique | null;
@@ -33,7 +35,6 @@ interface TechniqueDetailModalProps {
 
 type ModalTab = 'info' | 'gameplan' | 'history';
 
-const MODAL_TABS: ModalTab[] = ['info', 'gameplan', 'history'];
 const PROFICIENCY_LEVELS: ProficiencyLevel[] = [
   'learning',
   'drilling',
@@ -71,7 +72,7 @@ export const TechniqueDetailModal: React.FC<TechniqueDetailModalProps> = ({
   onSelectTechnique,
   onDelete,
 }) => {
-  const { data, updateTechnique, showToast } = useTraining();
+  const { data, preferences, updateTechnique, toggleFocusTechnique, showToast } = useTraining();
   const titleId = useId();
   const tabBaseId = useId();
   const stanceToggleId = useId();
@@ -299,16 +300,6 @@ export const TechniqueDetailModal: React.FC<TechniqueDetailModalProps> = ({
     }
   };
 
-  const handleStanceTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
-    if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      setModalStance(STANCES[(idx + 1) % STANCES.length]);
-    } else if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      setModalStance(STANCES[(idx - 1 + STANCES.length) % STANCES.length]);
-    }
-  };
-
   const safePreviewUrl = sanitizeSafeUrl(videoUrl);
 
   const handleSave = (e?: React.FormEvent) => {
@@ -363,15 +354,7 @@ export const TechniqueDetailModal: React.FC<TechniqueDetailModalProps> = ({
     requestGuardedAction(() => onSelectTechnique(targetId));
   };
 
-  const handleTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
-    if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      setActiveTab(MODAL_TABS[(idx + 1) % MODAL_TABS.length]);
-    } else if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      setActiveTab(MODAL_TABS[(idx - 1 + MODAL_TABS.length) % MODAL_TABS.length]);
-    }
-  };
+  const isFocused = technique ? preferences.focusTechniqueIds.includes(technique.id) : false;
 
   return (
     <>
@@ -398,81 +381,61 @@ export const TechniqueDetailModal: React.FC<TechniqueDetailModalProps> = ({
                       : PROFICIENCY_LABELS[currentProficiency]}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-ghost modal-close-btn"
-                  onClick={() => requestGuardedAction(onClose)}
-                  aria-label="Sulje ikkuna"
-                >
-                  <X size={18} />
-                </button>
+                <div className="inline-row">
+                  <button
+                    type="button"
+                    aria-pressed={isFocused}
+                    aria-label={
+                      isFocused
+                        ? `Poista ${technique.name} treenifocuksesta`
+                        : `Kiinnitä ${technique.name} seuraavan treenin focukseen`
+                    }
+                    className={`btn btn-sm ${isFocused ? 'btn-focus-active' : 'btn-secondary'}`}
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      toggleFocusTechnique(technique.id);
+                    }}
+                  >
+                    <Target size={14} />
+                    <span>Focus</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost modal-close-btn"
+                    onClick={() => requestGuardedAction(onClose)}
+                    aria-label="Sulje ikkuna"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
               </div>
 
-              <div
-                className="segmented-control segmented-control-full"
+              <SegmentedControl<ModalTab>
                 role="tablist"
-                aria-label="Tekniikkaikkunan välilehdet"
-              >
-                <button
-                  id={`${tabBaseId}-tab-info`}
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'info'}
-                  aria-controls={`${tabBaseId}-panel-info`}
-                  className={`segmented-btn flex-1 ${activeTab === 'info' ? 'active' : ''}`}
-                  onClick={() => setActiveTab('info')}
-                  onKeyDown={(e) => handleTabKeyDown(e, 0)}
-                >
-                  Tiedot
-                </button>
-                <button
-                  id={`${tabBaseId}-tab-gameplan`}
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'gameplan'}
-                  aria-controls={`${tabBaseId}-panel-gameplan`}
-                  className={`segmented-btn flex-1 ${activeTab === 'gameplan' ? 'active' : ''}`}
-                  onClick={() => setActiveTab('gameplan')}
-                  onKeyDown={(e) => handleTabKeyDown(e, 1)}
-                >
-                  Gameplan ({currentRelatedIds.length})
-                </button>
-                <button
-                  id={`${tabBaseId}-tab-history`}
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'history'}
-                  aria-controls={`${tabBaseId}-panel-history`}
-                  className={`segmented-btn flex-1 ${activeTab === 'history' ? 'active' : ''}`}
-                  onClick={() => setActiveTab('history')}
-                  onKeyDown={(e) => handleTabKeyDown(e, 2)}
-                >
-                  Historia ({techniqueHistory.length})
-                </button>
-              </div>
+                ariaLabel="Tekniikkaikkunan välilehdet"
+                fullWidth
+                layoutGroupId={`${tabBaseId}-tabs`}
+                value={activeTab}
+                onChange={setActiveTab}
+                options={[
+                  { value: 'info', label: 'Tiedot' },
+                  { value: 'gameplan', label: `Gameplan (${currentRelatedIds.length})` },
+                  { value: 'history', label: `Historia (${techniqueHistory.length})` },
+                ]}
+              />
 
               {stanceAware && activeTab !== 'history' && (
                 <div className="modal-stance-bar">
                   <span className="modal-stance-bar-label">Asento</span>
-                  <div
-                    className="segmented-control segmented-control-sm"
+                  <SegmentedControl<Stance>
                     role="tablist"
-                    aria-label="Muokattava asento"
-                  >
-                    {STANCES.map((st, idx) => (
-                      <button
-                        key={st}
-                        type="button"
-                        role="tab"
-                        aria-selected={modalStance === st}
-                        className={`segmented-btn ${modalStance === st ? 'active' : ''}`}
-                        onClick={() => setModalStance(st)}
-                        onKeyDown={(e) => handleStanceTabKeyDown(e, idx)}
-                      >
-                        {STANCE_LABELS[st]}
-                      </button>
-                    ))}
-                  </div>
+                    ariaLabel="Muokattava asento"
+                    size="sm"
+                    layoutGroupId={`${tabBaseId}-stance`}
+                    value={modalStance}
+                    onChange={setModalStance}
+                    options={STANCES.map((st) => ({ value: st, label: STANCE_LABELS[st] }))}
+                  />
                 </div>
               )}
             </div>

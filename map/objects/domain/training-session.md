@@ -45,7 +45,7 @@ Citations: `src/types/training.ts:1`, `src/types/training.ts:28-41`, `src/types/
 | :--- | :--- |
 | `TrainingContext` | reads / writes (`addSession`, `updateSession`, `deleteSession`) |
 | `QuickLogView` | writes (luonti, pohjat, luonnoksen tallennus ja muokkaus) |
-| `TimerView` | syöttää kuluneet sparrierät, keston ja fokustekniikat `QuickLogView`-esivalinnaksi |
+| `TimerView` | syöttää kuluneet sparrierät, keston ja focustekniikat `QuickLogView`-esivalinnaksi |
 | `HistoryView` | reads / deletes (listaus, haku, suodatus, muokkauslaukaisu) |
 | `DashboardView`, `TrendsPanel`, `ActivityHeatmap` | reads (KPI, kaaviot, heatmap, ruostuminen) |
 

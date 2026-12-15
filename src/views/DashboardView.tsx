@@ -2,8 +2,10 @@ import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { PlusCircle, Sparkles } from 'lucide-react';
 import { FocusBriefCard } from '../components/dashboard/FocusBriefCard';
 import { SmartInsightsSection } from '../components/dashboard/SmartInsightsSection';
-import { TodayHeroRings } from '../components/dashboard/TodayHeroRings';
+import { TodayHero } from '../components/dashboard/TodayHero';
 import { WeekRhythmStrip } from '../components/dashboard/WeekRhythmStrip';
+import { MobileHeaderActions } from '../components/MobileHeaderActions';
+import { SegmentedControl } from '../components/SegmentedControl';
 import { useTraining } from '../context/TrainingContext';
 import {
   PROFICIENCY_LABELS,
@@ -221,7 +223,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       customFocusNote: trimmed,
       customFocusUpdatedAt: new Date().toISOString(),
     });
-    showToast('Fokushuomio päivitetty.');
+    showToast('Focushuomio päivitetty.');
   };
 
   const handleDismissFocusNote = () => {
@@ -235,7 +237,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       dismissedFocusSessionId: latestFocusSessionId ?? prevDismissedSessionId,
     });
 
-    showToast('Fokus kuitattu tehdyksi.', 'info', {
+    showToast('Focus kuitattu tehdyksi.', 'info', {
       label: 'Kumoa',
       onAction: () => {
         updatePreferences({
@@ -251,48 +253,33 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const todayEyebrow = useMemo(() => formatTodayEyebrow(todayKey), [todayKey]);
   const isTrendsView = hasAnySessions && subView === 'trends';
 
-  const handleSwitcherKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
-    if (!onChangeSubView) return;
-    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-      e.preventDefault();
-      onChangeSubView(subView === 'today' ? 'trends' : 'today');
-    }
-  };
-
   return (
     <div className="stack-md">
       <div className="page-header page-header-tight">
         <div>
-          <div className="home-date-eyebrow tabular-nums">
+          <div className="home-date-eyebrow">
             {isTrendsView ? TRENDS_EYEBROW_LABELS[trendsRange] : todayEyebrow}
           </div>
           <h1 className="page-title">{isTrendsView ? 'Trendit' : 'Tänään'}</h1>
         </div>
 
-        {hasAnySessions && onChangeSubView && (
-          <div className="segmented-control" role="tablist" aria-label="Etusivun näkymä">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={subView === 'today'}
-              className={`segmented-btn ${subView === 'today' ? 'active' : ''}`}
-              onClick={() => onChangeSubView('today')}
-              onKeyDown={handleSwitcherKeyDown}
-            >
-              Tänään
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={subView === 'trends'}
-              className={`segmented-btn ${subView === 'trends' ? 'active' : ''}`}
-              onClick={() => onChangeSubView('trends')}
-              onKeyDown={handleSwitcherKeyDown}
-            >
-              Trendit
-            </button>
-          </div>
-        )}
+        <div className="page-header-actions">
+          {hasAnySessions && onChangeSubView && (
+            <SegmentedControl
+              role="tablist"
+              ariaLabel="Etusivun näkymä"
+              size="sm"
+              layoutGroupId="home-subview-tab"
+              value={subView}
+              onChange={onChangeSubView}
+              options={[
+                { value: 'today', label: 'Tänään' },
+                { value: 'trends', label: 'Trendit' },
+              ]}
+            />
+          )}
+          <MobileHeaderActions />
+        </div>
       </div>
 
       {!hasAnySessions ? (
@@ -325,7 +312,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               topicMap={topicMap}
               activeFocus={activeFocus}
               focusTechDaysMap={focusTechDaysMap}
-              rustySuggestions={[]}
               onToggleFocusTechnique={toggleFocusTechnique}
               onSaveFocusNote={handleSaveFocusNote}
               onDismissFocusNote={handleDismissFocusNote}
@@ -338,7 +324,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <h2 className="card-title mb-sm">Mitä näet ensimmäisen treenin jälkeen?</h2>
               <p className="card-subtitle onboarding-card-text">
                 Kun kirjaat harjoituksia, Tänään-näkymä näyttää viikkotavoitteen ja ACWR-kuormituksen
-                renkaina, viikon harjoitusrytmin sekä seuraavan treenin fokuksen.
+                renkaina, viikon harjoitusrytmin sekä seuraavan treenin focuksen.
               </p>
             </div>
 
@@ -368,12 +354,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </Suspense>
       ) : (
         <div className="today-stack">
-          <TodayHeroRings
+          <TodayHero
             preferences={preferences}
             weekProgress={weekProgress}
+            weekDays={weekDays}
             acwr={acwr}
+            focusTechniques={focusTechniques}
             onSavePreferences={updatePreferences}
             onNotify={(msg) => showToast(msg)}
+            onQuickLog={onQuickLog}
           />
 
           <WeekRhythmStrip
@@ -390,7 +379,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             topicMap={topicMap}
             activeFocus={activeFocus}
             focusTechDaysMap={focusTechDaysMap}
-            rustySuggestions={allRustyTechniques}
             onToggleFocusTechnique={toggleFocusTechnique}
             onSaveFocusNote={handleSaveFocusNote}
             onDismissFocusNote={handleDismissFocusNote}
@@ -399,15 +387,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
           <SmartInsightsSection
             nudges={proficiencyNudges}
-            rustyTechniques={allRustyTechniques}
-            focusTechniqueIds={preferences.focusTechniqueIds}
             onPromote={(techId, techName, suggestedLevel) => {
               updateTechnique(techId, { proficiency: suggestedLevel });
               showToast(`${techName}: ${PROFICIENCY_LABELS[suggestedLevel]}`);
             }}
             onDismissNudge={dismissProficiencyNudge}
-            onToggleFocusTechnique={toggleFocusTechnique}
-            onQuickLog={onQuickLog}
           />
         </div>
       )}

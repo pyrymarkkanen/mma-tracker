@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React from 'react';
 
 interface ReflexionLogoProps {
   size?: number;
@@ -6,12 +6,9 @@ interface ReflexionLogoProps {
 }
 
 /**
- * Vector emblem for Reflexion: sapphire double octagon pierced by an ascending cyan pulse line.
+ * Geometric vector emblem for Reflexion: interlocking white "R" and steel-grey left-pointing chevron.
  */
 export const ReflexionLogo: React.FC<ReflexionLogoProps> = ({ size = 34, className }) => {
-  const uid = useId().replace(/:/g, '');
-  const maskId = `reflexion-cut-${uid}`;
-
   return (
     <svg
       width={size}
@@ -22,43 +19,14 @@ export const ReflexionLogo: React.FC<ReflexionLogoProps> = ({ size = 34, classNa
       className={className}
       aria-hidden="true"
     >
-      <defs>
-        <mask id={maskId}>
-          <rect width="64" height="64" fill="white" />
-          <polyline
-            points="6,41 13,41 16.5,31 21,50 28.5,35 33,40 42.5,24 46,11 49.5,30 53,22 58,22"
-            stroke="black"
-            strokeWidth="6.5"
-            strokeLinecap="round"
-            strokeLinejoin="miter"
-          />
-        </mask>
-      </defs>
-
-      <g>
-        <g mask={`url(#${maskId})`}>
-          <polygon
-            points="24,10 40,10 52,22 52,42 40,54 24,54 12,42 12,22"
-            stroke="#38bdf8"
-            strokeWidth="2.5"
-            strokeLinejoin="miter"
-          />
-          <polygon
-            points="25.5,13.5 38.5,13.5 48.5,23.5 48.5,40.5 38.5,50.5 25.5,50.5 15.5,40.5 15.5,23.5"
-            stroke="#0284c7"
-            strokeWidth="1.9"
-            strokeLinejoin="miter"
-          />
-        </g>
-
-        <polyline
-          points="6,41 13,41 16.5,31 21,50 28.5,35 33,40 42.5,24 46,11 49.5,30 53,22 58,22"
-          stroke="#38bdf8"
-          strokeWidth="2.7"
-          strokeLinecap="round"
-          strokeLinejoin="miter"
-        />
-      </g>
+      <polygon
+        points="21.62,21.12 35.11,21.12 17.61,40.29 35.88,60.00 22.27,60.00 4.09,40.30"
+        fill="#73737B"
+      />
+      <polygon
+        points="4.08,4.00 41.74,4.00 59.91,23.75 42.98,42.18 59.92,59.99 45.27,59.99 21.73,35.26 35.80,35.26 46.38,23.76 37.60,14.21 13.51,14.21"
+        fill="#F4F3F1"
+      />
     </svg>
   );
 };

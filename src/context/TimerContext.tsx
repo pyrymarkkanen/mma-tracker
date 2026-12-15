@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { SessionType, TimerPreset, TimerSoundStyle } from '../types/training';
 import { BUILTIN_TIMER_PRESETS } from '../utils/preferences';
+import { triggerHaptic } from '../utils/haptics';
 import {
   playCountdownTick,
   playRoundEndSound,
@@ -165,6 +166,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         phaseRef.current = 'work';
         setPhase('work');
         scheduleNext(workSeconds);
+        triggerHaptic('roundStart');
         if (playAudio && soundEnabledRef.current) playRoundStartSound(soundStyleRef.current);
         return;
       }
@@ -173,6 +175,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (countAsCompleted) {
           setCompletedRounds((prev) => Math.max(prev, curRound));
         }
+        triggerHaptic('roundEnd');
         if (curRound >= rounds) {
           phaseRef.current = 'finished';
           phaseEndTimeRef.current = null;
@@ -205,6 +208,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setCurrentRound(curRound + 1);
         setPhase('work');
         scheduleNext(workSeconds);
+        triggerHaptic('roundStart');
         if (playAudio && soundEnabledRef.current) playRoundStartSound(soundStyleRef.current);
       }
     },
@@ -236,6 +240,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           !warningClapPlayedRef.current
         ) {
           warningClapPlayedRef.current = true;
+          triggerHaptic('warning');
           if (soundEnabledRef.current && secsLeft > 3) {
             playWarningClap();
           }
@@ -279,11 +284,13 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setPhase('prep');
         setRemainingSeconds(prepSeconds);
         phaseEndTimeRef.current = Date.now() + prepSeconds * 1000;
+        triggerHaptic('tap');
       } else {
         phaseRef.current = 'work';
         setPhase('work');
         setRemainingSeconds(workSeconds);
         phaseEndTimeRef.current = Date.now() + workSeconds * 1000;
+        triggerHaptic('roundStart');
         if (soundEnabledRef.current) playRoundStartSound(soundStyleRef.current);
       }
       setRunning(true);
