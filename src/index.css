@@ -628,16 +628,6 @@ body.keyboard-open .sticky-action-bar {
     color: var(--text-secondary);
   }
 
-  .sidebar-footer-quiet {
-    padding: 10px 6px 0;
-    border: none;
-    border-top: 1px solid var(--border-subtle);
-    border-radius: 0;
-    background: transparent;
-    font-size: var(--fs-xs);
-    color: var(--text-muted);
-  }
-
   .main-content {
     padding: 32px 36px 56px;
   }
@@ -2589,10 +2579,18 @@ body.keyboard-open .sticky-action-bar {
   flex: 1 1 220px;
 }
 
+.settings-row-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .settings-row-title {
   font-size: var(--fs-base);
   font-weight: 600;
   color: var(--text-primary);
+  overflow-wrap: anywhere;
 }
 
 .settings-row-desc {
@@ -2602,11 +2600,13 @@ body.keyboard-open .sticky-action-bar {
 }
 
 .settings-row-control {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-2);
-  flex-shrink: 0;
+  max-width: 100%;
+  min-width: 0;
+  flex-shrink: 1;
 }
 
 .settings-select-compact {

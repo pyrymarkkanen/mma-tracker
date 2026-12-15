@@ -147,7 +147,8 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
   const [sortBy, setSortBy] = useState<SortKey>(initialFilters.sortBy);
   const [activeStance, setActiveStance] = useState<Stance>(() => loadSavedActiveStance());
   const [stanceOverrides, setStanceOverrides] = useState<Record<string, Stance>>({});
-  const [collapsedTopics, setCollapsedTopics] = useState<Set<string>>(() => new Set());
+  const [expandedTopics, setExpandedTopics] = useState<Set<string>>(() => new Set());
+  const [collapsedInFilter, setCollapsedInFilter] = useState<Set<string>>(() => new Set());
 
   // Modals / Drawers
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
@@ -182,6 +183,10 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
       // Ignore storage errors
     }
   }, [activeStance]);
+
+  useEffect(() => {
+    setCollapsedInFilter(new Set());
+  }, [search, topicFilter, proficiencyFilter, statusFilter]);
 
   const stats = useMemo(
     () => getTechniqueStats(data.sessions, data.sessions, data.techniques, data.topics),
@@ -311,13 +316,41 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
   }, [data.topics, filteredStats]);
 
   const toggleTopicCollapsed = (topicId: string) => {
-    setCollapsedTopics((prev) => {
+    if (hasActiveFilters) {
+      setCollapsedInFilter((prev) => {
+        const next = new Set(prev);
+        if (next.has(topicId)) next.delete(topicId);
+        else next.add(topicId);
+        return next;
+      });
+      return;
+    }
+    setExpandedTopics((prev) => {
       const next = new Set(prev);
       if (next.has(topicId)) next.delete(topicId);
       else next.add(topicId);
       return next;
     });
   };
+
+  const handleAddTechnique = useCallback(
+    (
+      name: string,
+      topicId: string,
+      proficiency: ProficiencyLevel,
+      notes: string,
+      extra?: Partial<Pick<Technique, 'stanceAware' | 'stances'>>
+    ) => {
+      addTechnique(name, topicId, proficiency, notes, extra);
+      setExpandedTopics((prev) => {
+        if (prev.has(topicId)) return prev;
+        const next = new Set(prev);
+        next.add(topicId);
+        return next;
+      });
+    },
+    [addTechnique]
+  );
 
   const handleGlobalStanceChange = useCallback((nextStance: Stance) => {
     setActiveStance(nextStance);
@@ -519,7 +552,9 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
       {topicGroups.length > 0 ? (
         <div className="tech-canvas-groups">
           {topicGroups.map((group) => {
-            const isCollapsed = collapsedTopics.has(group.id);
+            const isCollapsed = hasActiveFilters
+              ? collapsedInFilter.has(group.id)
+              : !expandedTopics.has(group.id);
             return (
               <section
                 key={group.id}
@@ -716,7 +751,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
         defaultTopicId={defaultAddTopicId}
         initialStance={activeStance}
         onClose={() => setAddTechOpen(false)}
-        onAdd={addTechnique}
+        onAdd={handleAddTechnique}
       />
 
       <ManageTopicsModal

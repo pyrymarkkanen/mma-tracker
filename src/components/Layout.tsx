@@ -54,7 +54,6 @@ export const Layout: React.FC<LayoutProps> = ({
   const { user, isConfigured } = useAuth();
   const { isSessionInProgress } = useTimer();
   const {
-    data,
     toast,
     dismissToast,
     setToastPaused,
@@ -174,7 +173,7 @@ export const Layout: React.FC<LayoutProps> = ({
               <span>Asetukset</span>
             </button>
 
-            {showSidebarSyncCard && dynamicSyncAlert ? (
+            {showSidebarSyncCard && dynamicSyncAlert && (
               <div className="sidebar-footer sync-card-footer">
                 <div className="sync-header-row">
                   <span className="sync-status-label">
@@ -206,12 +205,6 @@ export const Layout: React.FC<LayoutProps> = ({
                     </button>
                   </div>
                 )}
-              </div>
-            ) : (
-              <div className="sidebar-footer sidebar-footer-quiet">
-                <span className="tabular-nums">
-                  {data.sessions.length} treeniä &middot; {data.techniques.length} tekniikkaa
-                </span>
               </div>
             )}
           </div>

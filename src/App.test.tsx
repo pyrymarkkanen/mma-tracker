@@ -234,8 +234,9 @@ describe('Reflexion App integration', () => {
         await screen.findByRole('heading', { name: 'Tänään' }, { timeout: 10000 })
       ).toBeInTheDocument();
 
-      // Navigate to Tekniikat
+      // Navigate to Tekniikat and expand Nyrkkeily category (collapsed by default)
       fireEvent.click(screen.getAllByRole('button', { name: /Tekniikat/i })[0]);
+      fireEvent.click(await screen.findByRole('button', { name: /Nyrkkeily/i }, { timeout: 5000 }));
       const techCardBtn = await screen.findByRole('button', { name: 'Jab' }, { timeout: 5000 });
       fireEvent.click(techCardBtn);
 
@@ -441,16 +442,31 @@ describe('Reflexion App integration', () => {
         screen.getByRole('region', { name: 'Tekniikkakirjaston yhteenveto' })
       ).toBeInTheDocument();
 
-      // Topic block is collapsible
+      // Topic block starts collapsed by default and is collapsible
       const boxingHeader = screen.getByRole('button', { name: /Nyrkkeily/i });
-      expect(boxingHeader).toHaveAttribute('aria-expanded', 'true');
-      expect(screen.getByRole('button', { name: 'Jab' })).toBeInTheDocument();
-      fireEvent.click(boxingHeader);
       expect(boxingHeader).toHaveAttribute('aria-expanded', 'false');
       expect(screen.queryByRole('button', { name: 'Jab' })).not.toBeInTheDocument();
       fireEvent.click(boxingHeader);
       expect(boxingHeader).toHaveAttribute('aria-expanded', 'true');
       expect(screen.getByRole('button', { name: 'Jab' })).toBeInTheDocument();
+      fireEvent.click(boxingHeader);
+      expect(boxingHeader).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByRole('button', { name: 'Jab' })).not.toBeInTheDocument();
+
+      // Search auto-expands matching categories and clearing returns to collapsed state
+      const searchInput = screen.getByLabelText('Hae tekniikkaa');
+      fireEvent.change(searchInput, { target: { value: 'Jab' } });
+      expect(screen.getByRole('button', { name: /Nyrkkeily/i })).toHaveAttribute(
+        'aria-expanded',
+        'true'
+      );
+      expect(screen.getByRole('button', { name: 'Jab' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Tyhjennä tekniikkahaku' }));
+      expect(screen.getByRole('button', { name: /Nyrkkeily/i })).toHaveAttribute(
+        'aria-expanded',
+        'false'
+      );
+      expect(screen.queryByRole('button', { name: 'Jab' })).not.toBeInTheDocument();
 
       // Status KPI filter tabs (Kaikki, Focus, Ruostumassa, Eliitti, Kokeilematta)
       const focusTab = screen.getByRole('tab', { name: /Focus/i });
@@ -501,7 +517,7 @@ describe('Reflexion App integration', () => {
       expect(
         await screen.findByRole('heading', { name: 'Historia' }, { timeout: 5000 })
       ).toBeInTheDocument();
-      expect(screen.getByRole('region', { name: 'Historian tunnusluvut' })).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Historian tunnusluvut' })).not.toBeInTheDocument();
 
       // Range segmented selector: Kaikki / 30 pv / 90 pv
       const btnAll = screen.getByRole('button', { name: 'Kaikki' });
@@ -541,6 +557,10 @@ describe('Reflexion App integration', () => {
       expect(
         await screen.findByRole('heading', { name: 'Tekniikat' }, { timeout: 5000 })
       ).toBeInTheDocument();
+
+      // Expand Nyrkkeily and Lopetukset (categories start collapsed by default)
+      fireEvent.click(screen.getByRole('button', { name: /Nyrkkeily/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Lopetukset/i }));
 
       // Default stance is Orthodox: Jab is Eliitti (go_to), RNC is Edistynyt (sparring_ready)
       const stanceList = screen.getByRole('tablist', { name: 'Otteluasento' });

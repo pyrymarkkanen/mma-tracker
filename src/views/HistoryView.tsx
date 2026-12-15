@@ -24,11 +24,8 @@ import {
 } from '../types/training';
 import {
   addDays,
-  calculateKpis,
   filterSessionsByRange,
-  formatDecimalFi,
   formatDurationHours,
-  getSparringStats,
   groupSessionsByWeek,
   parseISODate,
   toISODate,
@@ -99,15 +96,6 @@ function formatSearchDate(dateStr: string): string {
     month: 'numeric',
     year: 'numeric',
   });
-}
-
-function getAvgRpeDescriptor(avgRpe: number): string {
-  if (avgRpe <= 0) return 'Ei arvioita';
-  if (avgRpe < 4.5) return 'Kevyt';
-  if (avgRpe < 6.5) return 'Kohtalainen';
-  if (avgRpe < 8.0) return 'Reipas';
-  if (avgRpe < 9.0) return 'Kova';
-  return 'Maksimaalinen';
 }
 
 export const HistoryView: React.FC<HistoryViewProps> = ({
@@ -230,22 +218,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         b.date !== a.date ? b.date.localeCompare(a.date) : b.createdAt.localeCompare(a.createdAt)
       );
   }, [data.sessions, search, topicFilter, typeFilter, quickRange, topicMap, techMap, dateLabelCache]);
-
-  const historyKpis = useMemo(
-    () => calculateKpis(filteredSessions, data.sessions),
-    [filteredSessions, data.sessions]
-  );
-
-  const sparringStats = useMemo(() => getSparringStats(filteredSessions), [filteredSessions]);
-
-  const avgDuration =
-    historyKpis.sessionCount > 0
-      ? Math.round(historyKpis.totalMinutes / historyKpis.sessionCount)
-      : 0;
-  const avgLoad =
-    historyKpis.sessionCount > 0
-      ? Math.round(historyKpis.totalLoad / historyKpis.sessionCount)
-      : 0;
 
   const allWeeklyGroups = useMemo(
     () => groupSessionsByWeek(filteredSessions),
@@ -375,67 +347,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           </div>
         </div>
       )}
-
-      {/* Tightened 2x2 / 4x1 Metric Grid (no faint decorative corner icons) */}
-      <section className="card telemetry-strip" aria-label="Historian tunnusluvut">
-        <div className="telemetry-strip-cell">
-          <div className="telemetry-cell-label">
-            <span>Treenit</span>
-          </div>
-          <div className="telemetry-cell-value-row">
-            <div className="telemetry-cell-value tabular-nums">{historyKpis.sessionCount}</div>
-          </div>
-          <div className="telemetry-cell-sub">
-            {sparringStats.totalRounds > 0
-              ? `${sparringStats.totalRounds} sparrierää`
-              : hasActiveFilters
-                ? 'Suodatettu näkymä'
-                : 'Koko historia'}
-          </div>
-        </div>
-
-        <div className="telemetry-strip-cell">
-          <div className="telemetry-cell-label">
-            <span>Treeniaika</span>
-          </div>
-          <div className="telemetry-cell-value-row">
-            <div className="telemetry-cell-value tabular-nums">
-              {historyKpis.totalMinutes > 0
-                ? formatDurationHours(historyKpis.totalMinutes)
-                : '0 min'}
-            </div>
-          </div>
-          <div className="telemetry-cell-sub">
-            {avgDuration > 0 ? `ka. ${avgDuration} min / treeni` : 'Ei treenejä'}
-          </div>
-        </div>
-
-        <div className="telemetry-strip-cell">
-          <div className="telemetry-cell-label">
-            <span>Kuorma</span>
-          </div>
-          <div className="telemetry-cell-value-row">
-            <div className="telemetry-cell-value tabular-nums">
-              {historyKpis.totalLoad.toLocaleString('fi-FI')}
-            </div>
-          </div>
-          <div className="telemetry-cell-sub">
-            {avgLoad > 0 ? `ka. ${avgLoad.toLocaleString('fi-FI')} / treeni` : 'Kesto × RPE'}
-          </div>
-        </div>
-
-        <div className="telemetry-strip-cell">
-          <div className="telemetry-cell-label">
-            <span>Keskim. RPE</span>
-          </div>
-          <div className="telemetry-cell-value-row">
-            <div className="telemetry-cell-value tabular-nums">
-              {historyKpis.avgRpe > 0 ? formatDecimalFi(historyKpis.avgRpe, 1) : '—'}
-            </div>
-          </div>
-          <div className="telemetry-cell-sub">{getAvgRpeDescriptor(historyKpis.avgRpe)}</div>
-        </div>
-      </section>
 
       {/* Consolidated Search + Topic Drawer Trigger + Single Horizontal Chip Row */}
       <div className="history-filter-bar">

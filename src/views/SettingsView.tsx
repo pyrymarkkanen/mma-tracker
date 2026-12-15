@@ -53,7 +53,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
 
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [confirmDemoOpen, setConfirmDemoOpen] = useState(false);
-  const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
+  const [signOutDialogMode, setSignOutDialogMode] = useState<'confirm' | 'unsynced' | null>(null);
+  const [isSigningOut, setIsSigningOut] = useState(false);
   const [pendingImport, setPendingImport] = useState<{
     jsonText: string;
     preview: AppData;
@@ -144,15 +145,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
     showToast('Kirjauduttu ulos. Data säilyy paikallisesti.', 'info');
   };
 
-  const handleSignOut = async () => {
-    if (hasPendingChanges) {
-      const synced = await syncNow();
-      if (!synced) {
-        setConfirmSignOutOpen(true);
-        return;
+  const handleConfirmSignOut = async () => {
+    const mode = signOutDialogMode;
+    setSignOutDialogMode(null);
+    if (mode === 'confirm' && hasPendingChanges) {
+      setIsSigningOut(true);
+      try {
+        const synced = await syncNow();
+        if (!synced) {
+          setSignOutDialogMode('unsynced');
+          return;
+        }
+      } finally {
+        setIsSigningOut(false);
       }
     }
-    await performSignOut();
+    setIsSigningOut(true);
+    try {
+      await performSignOut();
+    } finally {
+      setIsSigningOut(false);
+    }
   };
 
   return (
@@ -173,8 +186,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
         <div className="settings-group">
           <div className="settings-row">
             <div className="settings-row-info">
-              <div className="settings-row-title">
-                {user ? user.email : 'Pilvitili'}
+              <div className="settings-row-title-row">
+                <div className="settings-row-title">
+                  {user ? user.email : 'Pilvitili'}
+                </div>
+                {user && (
+                  <span
+                    className={`badge ${
+                      syncStatus === 'synced'
+                        ? 'badge-success'
+                        : syncStatus === 'syncing'
+                          ? 'badge-info'
+                          : syncStatus === 'error'
+                            ? 'badge-danger'
+                            : syncStatus === 'offline'
+                              ? 'badge-warn'
+                              : ''
+                    }`}
+                  >
+                    {syncStatus === 'synced' && 'Synkronoitu'}
+                    {syncStatus === 'syncing' && 'Synkronoidaan…'}
+                    {syncStatus === 'offline' && 'Offline — jonossa'}
+                    {syncStatus === 'error' && 'Synkronointivirhe'}
+                    {syncStatus === 'local' && 'Paikallinen'}
+                  </span>
+                )}
               </div>
               <div className="settings-row-desc">
                 {!isConfigured
@@ -188,28 +224,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
             </div>
 
             <div className="settings-row-control">
-              {user && (
-                <span
-                  className={`badge ${
-                    syncStatus === 'synced'
-                      ? 'badge-success'
-                      : syncStatus === 'syncing'
-                        ? 'badge-info'
-                        : syncStatus === 'error'
-                          ? 'badge-danger'
-                          : syncStatus === 'offline'
-                            ? 'badge-warn'
-                            : ''
-                  }`}
-                >
-                  {syncStatus === 'synced' && 'Synkronoitu'}
-                  {syncStatus === 'syncing' && 'Synkronoidaan…'}
-                  {syncStatus === 'offline' && 'Offline — jonossa'}
-                  {syncStatus === 'error' && 'Synkronointivirhe'}
-                  {syncStatus === 'local' && 'Paikallinen'}
-                </span>
-              )}
-
               {isConfigured && !user && (
                 <button type="button" className="btn btn-primary btn-sm" onClick={onOpenAuth}>
                   <LogIn size={15} />
@@ -231,7 +245,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
-                    onClick={() => void handleSignOut()}
+                    onClick={() => setSignOutDialogMode('confirm')}
+                    disabled={isSigningOut}
                   >
                     <LogOut size={15} />
                     Kirjaudu ulos
@@ -535,18 +550,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
         onCancel={() => setConfirmResetOpen(false)}
       />
 
-      {/* Confirm Sign Out With Unsynced Changes */}
+      {/* Confirm Sign Out / Unsynced Changes Warning */}
       <ConfirmDialog
-        open={confirmSignOutOpen}
-        title="Synkronoimattomia muutoksia"
-        description="Viimeisimpiä paikallisia muutoksia ei saatu lähetettyä pilveen (offline tai synkronointivirhe). Tiedot säilyvät tässä selaimessa, mutta eivät vielä näy muilla laitteillasi. Haluatko silti kirjautua ulos?"
-        confirmLabel="Kirjaudu ulos silti"
+        open={signOutDialogMode !== null}
+        title={
+          signOutDialogMode === 'unsynced'
+            ? 'Synkronoimattomia muutoksia'
+            : 'Kirjaudutaanko ulos?'
+        }
+        description={
+          signOutDialogMode === 'unsynced'
+            ? 'Viimeisimpiä paikallisia muutoksia ei saatu lähetettyä pilveen (offline tai synkronointivirhe). Tiedot säilyvät tässä selaimessa, mutta eivät vielä näy muilla laitteillasi. Haluatko silti kirjautua ulos?'
+            : `Oletko varma, että haluat kirjautua ulos${
+                user?.email ? ` tililtä ${user.email}` : ''
+              }? Treenitietosi säilyvät paikallisesti tässä selaimessa.${
+                hasPendingChanges
+                  ? ' Odottavat muutokset pyritään synkronoimaan pilveen ennen uloskirjautumista.'
+                  : ''
+              }`
+        }
+        confirmLabel={
+          signOutDialogMode === 'unsynced' ? 'Kirjaudu ulos silti' : 'Kirjaudu ulos'
+        }
         confirmVariant="danger"
-        onConfirm={() => {
-          setConfirmSignOutOpen(false);
-          void performSignOut();
-        }}
-        onCancel={() => setConfirmSignOutOpen(false)}
+        onConfirm={() => void handleConfirmSignOut()}
+        onCancel={() => setSignOutDialogMode(null)}
       />
 
       {/* Confirm JSON Import Mode */}
