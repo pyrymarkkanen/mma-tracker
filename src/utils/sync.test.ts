@@ -723,7 +723,7 @@ describe('sync merge engine', () => {
               {
                 id: 'gex-1',
                 exerciseId: 'ex-back-squat',
-                exerciseName: 'Takakyykky',
+                exerciseName: 'Back Squat',
                 restSeconds: 180,
                 sets: [
                   { id: 'set-1', weightKg: 100, reps: 5, type: 'normal', completed: true },

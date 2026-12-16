@@ -378,8 +378,8 @@ describe('Reflexion App integration', () => {
       expect(within(strengthStats).getByText('Keskim. RPE')).toBeInTheDocument();
       expect(screen.getByRole('heading', { name: 'Voimakehitys' })).toBeInTheDocument();
       expect(screen.getByRole('heading', { name: 'Salin viikkovolyymi (kg)' })).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: /Takakyykky/i }));
-      expect(await screen.findByRole('heading', { name: 'Takakyykky' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /Back Squat/i }));
+      expect(await screen.findByRole('heading', { name: 'Back Squat' })).toBeInTheDocument();
       expect(screen.getByRole('region', { name: 'Liikkeen ennätykset' })).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Sulje' }));
       await waitFor(() => {
@@ -757,17 +757,17 @@ describe('Reflexion App integration', () => {
       // Muscle groups are collapsed by default, expand on click and auto-expand on search
       const legsHeader = screen.getByRole('button', { name: /Jalat/i });
       expect(legsHeader).toHaveAttribute('aria-expanded', 'false');
-      expect(screen.queryByRole('button', { name: 'Takakyykky' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Back Squat' })).not.toBeInTheDocument();
       fireEvent.click(legsHeader);
       expect(legsHeader).toHaveAttribute('aria-expanded', 'true');
-      expect(screen.getByRole('button', { name: 'Takakyykky' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Back Squat' })).toBeInTheDocument();
       fireEvent.click(legsHeader);
       expect(legsHeader).toHaveAttribute('aria-expanded', 'false');
 
       const gymSearch = screen.getByLabelText('Hae saliliikettä');
-      fireEvent.change(gymSearch, { target: { value: 'Takakyykky' } });
+      fireEvent.change(gymSearch, { target: { value: 'Back Squat' } });
       expect(screen.getByRole('button', { name: /Jalat/i })).toHaveAttribute('aria-expanded', 'true');
-      expect(screen.getByRole('button', { name: 'Takakyykky' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Back Squat' })).toBeInTheDocument();
       fireEvent.click(screen.getByLabelText('Tyhjennä liikehaku'));
       expect(screen.getByRole('button', { name: /Jalat/i })).toHaveAttribute('aria-expanded', 'false');
 
@@ -777,9 +777,9 @@ describe('Reflexion App integration', () => {
       fireEvent.click(screen.getByRole('button', { name: /Avaa salitreeni/i }));
       expect(await screen.findByRole('region', { name: 'Aktiivinen salitreeni' })).toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Takakyykky' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Back Squat' }));
       const detailDialog = await screen.findByRole('dialog');
-      expect(within(detailDialog).getByRole('heading', { name: 'Takakyykky' })).toBeInTheDocument();
+      expect(within(detailDialog).getByRole('heading', { name: 'Back Squat' })).toBeInTheDocument();
       fireEvent.click(within(detailDialog).getByRole('tab', { name: 'Muistiinpano' }));
       fireEvent.change(within(detailDialog).getByLabelText(/Pysyvä muistiinpano liikkeelle/i), {
         target: { value: 'Syvä kyykky, vyö mukana' },
@@ -807,7 +807,7 @@ describe('Reflexion App integration', () => {
 
       const expandBtn = await screen.findByRole('button', { name: /näytä tiedot/i });
       fireEvent.click(expandBtn);
-      expect(screen.getByRole('button', { name: /Takakyykky/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Back Squat/i })).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: /Muokkaa treeniä/i }));
       expect(await screen.findByRole('region', { name: 'Muokkaa salitreeniä' })).toBeInTheDocument();

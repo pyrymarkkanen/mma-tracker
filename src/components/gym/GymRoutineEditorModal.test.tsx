@@ -70,7 +70,7 @@ describe('GymRoutineEditorModal', () => {
     fireEvent.change(nameInput, { target: { value: 'Testirutiini' } });
 
     fireEvent.click(screen.getByRole('button', { name: /Lisää liike/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Takakyykky/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Back Squat/i }));
 
     const setsInput = screen.getByLabelText('Sarjat') as HTMLInputElement;
     const repsInput = screen.getByLabelText('Toistot') as HTMLInputElement;

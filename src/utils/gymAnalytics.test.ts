@@ -73,7 +73,7 @@ describe('gymAnalytics', () => {
         {
           id: 'e1',
           exerciseId: 'ex-bench-press',
-          exerciseName: 'Penkkipunnerrus',
+          exerciseName: 'Bench Press',
           restSeconds: 120,
           sets: [
             { id: 's1', weightKg: 40, reps: 10, type: 'warmup', completed: true },
@@ -118,7 +118,7 @@ describe('gymAnalytics', () => {
         {
           id: 'e1',
           exerciseId: 'ex-back-squat',
-          exerciseName: 'Takakyykky',
+          exerciseName: 'Back Squat',
           restSeconds: 180,
           sets: [
             { id: '1', weightKg: 120, reps: 1, type: 'warmup', completed: true },
@@ -133,7 +133,7 @@ describe('gymAnalytics', () => {
         {
           id: 'e2',
           exerciseId: 'ex-back-squat',
-          exerciseName: 'Takakyykky',
+          exerciseName: 'Back Squat',
           restSeconds: 180,
           sets: [
             { id: '3', weightKg: 100, reps: 5, type: 'normal', completed: true },
@@ -168,7 +168,7 @@ describe('gymAnalytics', () => {
         {
           id: 'e1',
           exerciseId: 'ex-bench-press',
-          exerciseName: 'Penkkipunnerrus',
+          exerciseName: 'Bench Press',
           restSeconds: 150,
           sets: [{ id: '1', weightKg: 80, reps: 5, type: 'normal', completed: true }],
         },
@@ -184,7 +184,7 @@ describe('gymAnalytics', () => {
         {
           id: 'e2',
           exerciseId: 'ex-bench-press',
-          exerciseName: 'Penkkipunnerrus',
+          exerciseName: 'Bench Press',
           restSeconds: 150,
           sets: [{ id: '2', weightKg: 85, reps: 5, type: 'normal', completed: true }],
         },
@@ -209,14 +209,14 @@ describe('gymAnalytics', () => {
           {
             id: 'e1',
             exerciseId: 'ex-back-squat',
-            exerciseName: 'Takakyykky',
+            exerciseName: 'Back Squat',
             restSeconds: 180,
             sets: [{ id: '1', weightKg: 100, reps: 5, type: 'normal', completed: true }],
           },
           {
             id: 'e2',
             exerciseId: 'ex-bench-press',
-            exerciseName: 'Penkkipunnerrus',
+            exerciseName: 'Bench Press',
             restSeconds: 150,
             sets: [{ id: '2', weightKg: 80, reps: 5, type: 'normal', completed: true }],
           },
@@ -228,7 +228,7 @@ describe('gymAnalytics', () => {
           {
             id: 'e3',
             exerciseId: 'ex-back-squat',
-            exerciseName: 'Takakyykky',
+            exerciseName: 'Back Squat',
             restSeconds: 180,
             sets: [{ id: '3', weightKg: 95, reps: 5, type: 'normal', completed: true }],
           },
@@ -261,11 +261,13 @@ describe('gymAnalytics', () => {
     const gymSessions = demo.sessions.filter(isGymSession);
     expect(gymSessions.length).toBeGreaterThanOrEqual(12);
 
-    const validExerciseIds = new Set(getAllGymExercises().map((ex) => ex.id));
+    const exerciseById = new Map(getAllGymExercises().map((ex) => [ex.id, ex]));
     for (const s of gymSessions) {
       expect(s.gymWorkout).toBeDefined();
       for (const ex of s.gymWorkout!.exercises) {
-        expect(validExerciseIds.has(ex.exerciseId)).toBe(true);
+        const catalogExercise = exerciseById.get(ex.exerciseId);
+        expect(catalogExercise).toBeDefined();
+        expect(ex.exerciseName).toBe(catalogExercise?.name);
       }
     }
 
