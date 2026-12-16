@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import React, { useRef } from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   inverseRubberBandDistance,
@@ -67,7 +67,12 @@ function setViewportWidth(width: number): void {
   });
 }
 
-function setDocumentScroll(scrollY: number, scrollHeight: number, clientHeight: number): void {
+function setDocumentScroll(
+  scrollY: number,
+  scrollHeight: number,
+  clientHeight: number,
+  innerHeight = clientHeight
+): void {
   Object.defineProperty(window, 'scrollY', {
     configurable: true,
     writable: true,
@@ -77,6 +82,11 @@ function setDocumentScroll(scrollY: number, scrollHeight: number, clientHeight: 
     configurable: true,
     writable: true,
     value: scrollY,
+  });
+  Object.defineProperty(window, 'innerHeight', {
+    configurable: true,
+    writable: true,
+    value: innerHeight,
   });
   Object.defineProperty(document.documentElement, 'scrollHeight', {
     configurable: true,
@@ -344,5 +354,112 @@ describe('useElasticOverscroll', () => {
     fireEvent.touchEnd(content);
     flushSpringFrames();
     expect(content.style.transform).toBe('');
+  });
+
+  it('uses window.innerHeight instead of larger layout clientHeight when mobile address bar shrinks viewport', () => {
+    // documentElement.clientHeight=820 would imply maxScroll=580 (making 605 look past bottom),
+    // whereas window.innerHeight=720 gives true maxScroll=680 (75px above bottom).
+    setDocumentScroll(605, 1400, 820, 720);
+    render(<WindowHarness />);
+    const content = screen.getByTestId('content');
+    const target = screen.getByTestId('plain');
+
+    fireEvent.touchStart(target, { touches: [{ clientX: 100, clientY: 300 }] });
+    fireEvent.touchMove(target, { touches: [{ clientX: 100, clientY: 210 }] });
+
+    expect(content.style.transform).toBe('');
+  });
+
+  it('does not stretch when a touch starts mid-page, scrolls to top, and keeps pulling down', () => {
+    setDocumentScroll(200, 1600, 800);
+    render(<WindowHarness />);
+    const content = screen.getByTestId('content');
+    const target = screen.getByTestId('plain');
+
+    fireEvent.touchStart(target, { touches: [{ clientX: 100, clientY: 100 }] });
+    // Native scroll reaches top mid-gesture
+    setDocumentScroll(0, 1600, 800);
+    fireEvent.scroll(window);
+    fireEvent.touchMove(target, { touches: [{ clientX: 100, clientY: 250 }] });
+
+    expect(content.style.transform).toBe('');
+  });
+
+  it('does not activate when touchmove is non-cancelable', () => {
+    setDocumentScroll(0, 1600, 800);
+    render(<WindowHarness />);
+    const content = screen.getByTestId('content');
+    const target = screen.getByTestId('plain');
+
+    fireEvent.touchStart(target, { touches: [{ clientX: 100, clientY: 100 }] });
+    const moveEv = createEvent.touchMove(target, {
+      touches: [{ clientX: 100, clientY: 180 }],
+      cancelable: false,
+    });
+    fireEvent(target, moveEv);
+
+    expect(content.style.transform).toBe('');
+  });
+
+  it('does not trigger top stretch on direction jitter while scrolling down from top', () => {
+    setDocumentScroll(0, 1600, 800);
+    render(<WindowHarness />);
+    const content = screen.getByTestId('content');
+    const target = screen.getByTestId('plain');
+
+    // User starts dragging finger UP (totalDy = -50) to scroll down, then jitters down (+10px)
+    // while totalDy is still negative (-40)
+    fireEvent.touchStart(target, { touches: [{ clientX: 100, clientY: 300 }] });
+    fireEvent.touchMove(target, { touches: [{ clientX: 100, clientY: 250 }] });
+    fireEvent.touchMove(target, { touches: [{ clientX: 100, clientY: 260 }] });
+
+    expect(content.style.transform).toBe('');
+  });
+
+  it('clears spring-back immediately without calling preventDefault when user swipes away from edge', () => {
+    setDocumentScroll(0, 1600, 800);
+    render(<WindowHarness />);
+    const content = screen.getByTestId('content');
+    const target = screen.getByTestId('plain');
+
+    // Pull down at top and release to start spring-back
+    fireEvent.touchStart(target, { touches: [{ clientX: 100, clientY: 100 }] });
+    fireEvent.touchMove(target, { touches: [{ clientX: 100, clientY: 180 }] });
+    expect(parseTranslateY(content)).toBeGreaterThan(20);
+    fireEvent.touchEnd(target);
+
+    // Advance 1 frame so spring is mid-flight
+    flushSpringFrames(1, 16);
+    expect(parseTranslateY(content)).toBeGreaterThan(5);
+
+    // Touch down and swipe UP (scroll down away from top edge)
+    fireEvent.touchStart(target, { touches: [{ clientX: 100, clientY: 200 }] });
+    const moveEv = createEvent.touchMove(target, {
+      touches: [{ clientX: 100, clientY: 170 }],
+      cancelable: true,
+    });
+    fireEvent(target, moveEv);
+
+    expect(content.style.transform).toBe('');
+    expect(content.style.willChange).toBe('');
+    expect(moveEv.defaultPrevented).toBe(false);
+  });
+
+  it('clears active stretch immediately if scroll moves away from edge during spring-back', () => {
+    setDocumentScroll(0, 1600, 800);
+    render(<WindowHarness />);
+    const content = screen.getByTestId('content');
+    const target = screen.getByTestId('plain');
+
+    fireEvent.touchStart(target, { touches: [{ clientX: 100, clientY: 100 }] });
+    fireEvent.touchMove(target, { touches: [{ clientX: 100, clientY: 180 }] });
+    expect(parseTranslateY(content)).toBeGreaterThan(20);
+    fireEvent.touchEnd(target);
+
+    setDocumentScroll(50, 1600, 800);
+    fireEvent.scroll(window);
+
+    expect(content.style.transform).toBe('');
+    expect(content.style.willChange).toBe('');
   });
 });

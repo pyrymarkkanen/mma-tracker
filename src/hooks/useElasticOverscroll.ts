@@ -76,16 +76,21 @@ function getScrollMetrics(scrollEl: HTMLElement | null): { scrollTop: number; ma
       maxScroll,
     };
   }
-  const docEl = document.documentElement;
+  const scrollingEl = document.scrollingElement || document.documentElement;
   const scrollHeight = Math.max(
-    docEl?.scrollHeight ?? 0,
+    scrollingEl?.scrollHeight ?? 0,
+    document.documentElement?.scrollHeight ?? 0,
     document.body?.scrollHeight ?? 0
   );
-  const clientHeight = docEl?.clientHeight || window.innerHeight || 0;
-  const maxScroll = Math.max(0, scrollHeight - clientHeight);
-  const scrollTop = window.scrollY || window.pageYOffset || docEl?.scrollTop || 0;
+  const viewportHeight =
+    window.innerHeight > 0 ? window.innerHeight : (scrollingEl?.clientHeight ?? 0);
+  const maxScroll = Math.max(0, scrollHeight - viewportHeight);
+  const scrollTop = Math.max(
+    0,
+    window.scrollY || window.pageYOffset || scrollingEl?.scrollTop || 0
+  );
   return {
-    scrollTop: Math.max(0, Math.min(maxScroll, scrollTop)),
+    scrollTop: Math.min(maxScroll, scrollTop),
     maxScroll,
   };
 }
@@ -173,6 +178,12 @@ export function useElasticOverscroll({
     let offset = 0;
     let velocity = 0;
     let hasPreventedDefault = false;
+    let startScrollTop = 0;
+    let startedAtTop = false;
+    let startedAtBottom = false;
+    let hasNativeScrolled = false;
+    let frozenMaxScroll: number | null = null;
+    let interruptedOffset = 0;
     let rafId: number | null = null;
     let lastFrameTime = 0;
 
@@ -203,6 +214,12 @@ export function useElasticOverscroll({
       offset = 0;
       velocity = 0;
       hasPreventedDefault = false;
+      startScrollTop = 0;
+      startedAtTop = false;
+      startedAtBottom = false;
+      hasNativeScrolled = false;
+      frozenMaxScroll = null;
+      interruptedOffset = 0;
       applyTransform(0);
     };
 
@@ -246,6 +263,23 @@ export function useElasticOverscroll({
       rafId = window.requestAnimationFrame(tick);
     };
 
+    const handleScroll = () => {
+      if (activeTouch && rawPull === 0 && !hasPreventedDefault) {
+        hasNativeScrolled = true;
+      }
+      const activeOffset = offset !== 0 ? offset : interruptedOffset;
+      if (activeOffset !== 0) {
+        const { scrollTop, maxScroll } = getScrollMetrics(scrollEl);
+        const effectiveMaxScroll = frozenMaxScroll ?? maxScroll;
+        if (
+          (activeOffset > 0 && scrollTop > 1) ||
+          (activeOffset < 0 && effectiveMaxScroll > 1 && scrollTop < effectiveMaxScroll - 1)
+        ) {
+          resetImmediate();
+        }
+      }
+    };
+
     const handleTouchStart = (e: Event) => {
       const touchEvent = e as TouchEvent;
       if (!isEligible()) {
@@ -264,8 +298,29 @@ export function useElasticOverscroll({
         return;
       }
 
-      cancelSpring();
-      velocity = 0;
+      const { scrollTop, maxScroll } = getScrollMetrics(scrollEl);
+      const effectiveMaxScroll = frozenMaxScroll ?? maxScroll;
+      const atTop = scrollTop <= 1;
+      const atBottom = effectiveMaxScroll <= 1 || scrollTop >= effectiveMaxScroll - 1;
+
+      if (offset !== 0) {
+        const stillAtPulledEdge = (offset > 0 && atTop) || (offset < 0 && atBottom);
+        if (!stillAtPulledEdge) {
+          resetImmediate();
+        } else {
+          cancelSpring();
+          velocity = 0;
+          interruptedOffset = offset;
+          rawPull = 0;
+          axis = 'undecided';
+        }
+      } else {
+        cancelSpring();
+        velocity = 0;
+        interruptedOffset = 0;
+        rawPull = 0;
+        axis = 'undecided';
+      }
 
       const touch = touchEvent.touches[0];
       activeTouch = true;
@@ -273,14 +328,11 @@ export function useElasticOverscroll({
       startY = touch.clientY;
       lastY = touch.clientY;
       hasPreventedDefault = false;
-
-      if (offset !== 0) {
-        rawPull = inverseRubberBandDistance(offset, maxPull, resistance);
-        axis = 'vertical';
-      } else {
-        rawPull = 0;
-        axis = 'undecided';
-      }
+      startScrollTop = scrollTop;
+      startedAtTop = atTop;
+      startedAtBottom = maxScroll <= 1 || scrollTop >= maxScroll - 1;
+      hasNativeScrolled = false;
+      frozenMaxScroll = null;
     };
 
     const handleTouchMove = (e: Event) => {
@@ -289,6 +341,10 @@ export function useElasticOverscroll({
 
       if (touchEvent.touches.length !== 1) {
         activeTouch = false;
+        if (interruptedOffset !== 0) {
+          offset = interruptedOffset;
+          interruptedOffset = 0;
+        }
         if (offset !== 0) startSpringBack();
         return;
       }
@@ -314,22 +370,66 @@ export function useElasticOverscroll({
         return;
       }
 
-      if (rawPull === 0 && canNestedVerticalScroll(touchEvent.target, scrollEl, stepY)) {
+      if (
+        rawPull === 0 &&
+        interruptedOffset === 0 &&
+        canNestedVerticalScroll(touchEvent.target, scrollEl, stepY)
+      ) {
         return;
       }
 
       const { scrollTop, maxScroll } = getScrollMetrics(scrollEl);
+      const effectiveMaxScroll = frozenMaxScroll ?? maxScroll;
       const atTop = scrollTop <= 1;
-      const atBottom = maxScroll <= 1 || scrollTop >= maxScroll - 1;
+      const atBottom = effectiveMaxScroll <= 1 || scrollTop >= effectiveMaxScroll - 1;
+
+      if (rawPull === 0 && !hasPreventedDefault && Math.abs(scrollTop - startScrollTop) > 1) {
+        hasNativeScrolled = true;
+      }
+
+      if (interruptedOffset !== 0) {
+        const pullingSameWay =
+          (interruptedOffset > 0 && stepY > 0 && atTop) ||
+          (interruptedOffset < 0 && stepY < 0 && atBottom);
+        if (pullingSameWay && touchEvent.cancelable) {
+          frozenMaxScroll = maxScroll;
+          rawPull = inverseRubberBandDistance(interruptedOffset, maxPull, resistance) + stepY;
+          interruptedOffset = 0;
+          offset = rubberBandDistance(rawPull, maxPull, resistance);
+          applyTransform(offset);
+          touchEvent.preventDefault();
+          hasPreventedDefault = true;
+          return;
+        }
+        interruptedOffset = 0;
+        offset = 0;
+        rawPull = 0;
+        velocity = 0;
+        frozenMaxScroll = null;
+        applyTransform(0);
+        hasNativeScrolled = true;
+        return;
+      }
 
       if (rawPull !== 0) {
-        const nextRawPull = rawPull + stepY;
-        const crossedZero = (rawPull > 0 && nextRawPull <= 0) || (rawPull < 0 && nextRawPull >= 0);
+        if (
+          (rawPull > 0 && scrollTop > 1) ||
+          (rawPull < 0 && effectiveMaxScroll > 1 && scrollTop < effectiveMaxScroll - 1)
+        ) {
+          resetImmediate();
+          return;
+        }
 
-        if (crossedZero && maxScroll > 1) {
+        const nextRawPull = rawPull + stepY;
+        const crossedZero =
+          (rawPull > 0 && nextRawPull <= 0) || (rawPull < 0 && nextRawPull >= 0);
+
+        if (crossedZero && effectiveMaxScroll > 1) {
           rawPull = 0;
           offset = 0;
+          frozenMaxScroll = null;
           applyTransform(0);
+          hasNativeScrolled = true;
           if (hasPreventedDefault) {
             scrollContainerBy(scrollEl, -nextRawPull);
             if (touchEvent.cancelable) {
@@ -357,14 +457,20 @@ export function useElasticOverscroll({
         return;
       }
 
-      if ((atTop && stepY > 0) || (atBottom && stepY < 0)) {
+      if (!touchEvent.cancelable || hasNativeScrolled) {
+        return;
+      }
+
+      const canStartTopPull = startedAtTop && atTop && stepY > 0 && totalDy > 0;
+      const canStartBottomPull = startedAtBottom && atBottom && stepY < 0 && totalDy < 0;
+
+      if (canStartTopPull || canStartBottomPull) {
+        frozenMaxScroll = maxScroll;
         rawPull = stepY;
         offset = rubberBandDistance(rawPull, maxPull, resistance);
         applyTransform(offset);
-        if (touchEvent.cancelable) {
-          touchEvent.preventDefault();
-          hasPreventedDefault = true;
-        }
+        touchEvent.preventDefault();
+        hasPreventedDefault = true;
       }
     };
 
@@ -373,6 +479,12 @@ export function useElasticOverscroll({
       activeTouch = false;
       axis = 'undecided';
       hasPreventedDefault = false;
+      frozenMaxScroll = null;
+      hasNativeScrolled = false;
+      if (interruptedOffset !== 0) {
+        offset = interruptedOffset;
+        interruptedOffset = 0;
+      }
       if (offset !== 0) {
         startSpringBack();
       } else {
@@ -382,7 +494,7 @@ export function useElasticOverscroll({
     };
 
     const handleResize = () => {
-      if (!isEligible() && (offset !== 0 || activeTouch || rafId !== null)) {
+      if (!isEligible() && (offset !== 0 || interruptedOffset !== 0 || activeTouch || rafId !== null)) {
         resetImmediate();
       }
     };
@@ -391,6 +503,7 @@ export function useElasticOverscroll({
     listenerTarget.addEventListener('touchmove', handleTouchMove, { passive: false });
     listenerTarget.addEventListener('touchend', handleTouchEndOrCancel, { passive: true });
     listenerTarget.addEventListener('touchcancel', handleTouchEndOrCancel, { passive: true });
+    listenerTarget.addEventListener('scroll', handleScroll, { passive: true });
     window.addEventListener('resize', handleResize, { passive: true });
 
     return () => {
@@ -398,6 +511,7 @@ export function useElasticOverscroll({
       listenerTarget.removeEventListener('touchmove', handleTouchMove);
       listenerTarget.removeEventListener('touchend', handleTouchEndOrCancel);
       listenerTarget.removeEventListener('touchcancel', handleTouchEndOrCancel);
+      listenerTarget.removeEventListener('scroll', handleScroll);
       window.removeEventListener('resize', handleResize);
       resetImmediate();
     };
