@@ -201,11 +201,7 @@ export const TechniquePickerSection: React.FC<TechniquePickerSectionProps> = ({
           type="text"
           className="input input-has-search-icon"
           aria-label="Hae tekniikkaa"
-          placeholder={
-            topicIds.length > 0
-              ? 'Hae tekniikkaa, positiota tai aihetta...'
-              : 'Hae tekniikkaa/positiota tai valitse aihe ylhäältä...'
-          }
+          placeholder="Hae tekniikkaa..."
           value={techSearch}
           onChange={(e) => setTechSearch(e.target.value)}
           onKeyDown={(e) => {

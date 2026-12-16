@@ -11,6 +11,7 @@ import { TechniquePickerSection } from '../components/quicklog/TechniquePickerSe
 import { TemplateBar } from '../components/quicklog/TemplateBar';
 import { TopicPickerSection } from '../components/quicklog/TopicPickerSection';
 import { useTraining } from '../context/TrainingContext';
+import { useElasticOverscroll } from '../hooks/useElasticOverscroll';
 import {
   QuickLogPreselect,
   RPE_LABELS,
@@ -210,6 +211,12 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
   const firstTopicRef = useRef<HTMLButtonElement>(null);
   const notesTextareaRef = useRef<HTMLTextAreaElement>(null);
   const syncedSourceKeyRef = useRef<string | null>(null);
+  const sheetBodyRef = useRef<HTMLDivElement>(null);
+  const sheetContentRef = useRef<HTMLDivElement>(null);
+  useElasticOverscroll({
+    scrollContainer: sheetBodyRef,
+    contentRef: sheetContentRef,
+  });
 
   useEffect(() => {
     const sourceKey = editingSession
@@ -742,7 +749,8 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
         </div>
       </div>
 
-      <div className="quicklog-sheet-body">
+      <div ref={sheetBodyRef} className="quicklog-sheet-body">
+        <div ref={sheetContentRef} className="elastic-scroll-inner">
         {!editingSession && !preselect && showDraftBanner && (
           <div className="draft-restored-bar" role="status">
             <span>Keskeneräinen luonnos palautettu.</span>
@@ -1149,6 +1157,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
           </div>
         </div>
         </form>
+        </div>
       </div>
 
       <div className="quicklog-sheet-footer">

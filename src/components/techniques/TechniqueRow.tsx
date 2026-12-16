@@ -28,17 +28,17 @@ const SWIPE_THRESHOLD = 56;
 function formatFreshnessText(
   days: number | null,
   isRusty: boolean
-): { text: string; tone: 'rusty' | 'none' | 'normal' } {
+): { text: string; ariaLabel: string; tone: 'rusty' | 'none' | 'normal' } {
   if (days === null) {
-    return { text: 'Kokeilematta', tone: 'none' };
+    return { text: '—', ariaLabel: 'Kokeilematta', tone: 'none' };
   }
   if (days === 0) {
-    return { text: 'Tänään', tone: 'normal' };
+    return { text: 'Tänään', ariaLabel: 'Harjoiteltu tänään', tone: 'normal' };
   }
   if (isRusty) {
-    return { text: `Ruostumassa · ${days} pv`, tone: 'rusty' };
+    return { text: `${days} pv`, ariaLabel: `Ruostumassa, ${days} päivää sitten`, tone: 'rusty' };
   }
-  return { text: `${days} pv`, tone: 'normal' };
+  return { text: `${days} pv`, ariaLabel: `${days} päivää sitten`, tone: 'normal' };
 }
 
 export const TechniqueRow: React.FC<TechniqueRowProps> = React.memo(
@@ -183,9 +183,11 @@ export const TechniqueRow: React.FC<TechniqueRowProps> = React.memo(
             <div className="tech-row-status">
               <span
                 className={`proficiency-bars ${
-                  stanceView.proficiency === 'go_to'
-                    ? 'proficiency-bars-gold'
-                    : 'proficiency-bars-mono'
+                  stat.isRusty
+                    ? 'proficiency-bars-rusty'
+                    : stanceView.proficiency === 'go_to'
+                      ? 'proficiency-bars-gold'
+                      : 'proficiency-bars-mono'
                 }`}
                 title={PROFICIENCY_LABELS[stanceView.proficiency]}
                 aria-label={`Taitotaso: ${PROFICIENCY_LABELS[stanceView.proficiency]}`}
@@ -199,17 +201,21 @@ export const TechniqueRow: React.FC<TechniqueRowProps> = React.memo(
               </span>
 
               <span
-                className={`tech-row-freshness ${
+                className={`tech-row-freshness tabular-nums ${
                   freshness.tone === 'rusty'
                     ? 'is-rusty'
                     : freshness.tone === 'none'
                       ? 'is-none'
                       : ''
                 }`}
+                title={
+                  stat.totalCount > 0
+                    ? `${stat.totalCount} krt · ${freshness.ariaLabel}`
+                    : freshness.ariaLabel
+                }
+                aria-label={freshness.ariaLabel}
               >
-                {stat.totalCount > 0
-                  ? `${stat.totalCount} krt · ${freshness.text}`
-                  : freshness.text}
+                {freshness.text}
               </span>
             </div>
 

@@ -15,6 +15,7 @@ import { Modal } from '../components/Modal';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { SessionCard } from '../components/SessionCard';
 import { useAuth } from '../context/AuthContext';
+import { useGymWorkout } from '../context/GymWorkoutContext';
 import { useTraining } from '../context/TrainingContext';
 import {
   QuickLogPreselect,
@@ -30,14 +31,17 @@ import {
   parseISODate,
   toISODate,
 } from '../utils/analytics';
+import { isGymSession, isMmaSession } from '../utils/gymAnalytics';
 
 interface HistoryViewProps {
   onEditSession: (session: TrainingSession) => void;
   onQuickLog: (preselect?: QuickLogPreselect) => void;
   onOpenSettings: () => void;
+  onOpenExerciseDetail: (exerciseId: string) => void;
 }
 
 type HistoryQuickRange = 'all' | '30d' | '90d';
+type HistoryCategory = 'all' | 'mma' | 'strength';
 
 const PAGE_SIZE = 25;
 const HISTORY_STATE_KEY = 'reflexion_history_filters_v1';
@@ -47,6 +51,7 @@ interface SavedHistoryState {
   topicFilter: string;
   typeFilter: SessionType | 'all';
   quickRange: HistoryQuickRange;
+  categoryFilter: HistoryCategory;
   visibleLimit: number;
 }
 
@@ -59,12 +64,17 @@ function loadSavedHistoryState(): SavedHistoryState {
         topicFilter: 'all',
         typeFilter: 'all',
         quickRange: 'all',
+        categoryFilter: 'all',
         visibleLimit: PAGE_SIZE,
       };
     }
     const parsed = JSON.parse(raw) as Partial<SavedHistoryState>;
     const quickRange: HistoryQuickRange =
       parsed.quickRange === '30d' || parsed.quickRange === '90d' ? parsed.quickRange : 'all';
+    const categoryFilter: HistoryCategory =
+      parsed.categoryFilter === 'mma' || parsed.categoryFilter === 'strength'
+        ? parsed.categoryFilter
+        : 'all';
     return {
       search: typeof parsed.search === 'string' ? parsed.search : '',
       topicFilter: typeof parsed.topicFilter === 'string' ? parsed.topicFilter : 'all',
@@ -73,6 +83,7 @@ function loadSavedHistoryState(): SavedHistoryState {
           ? parsed.typeFilter
           : 'all',
       quickRange,
+      categoryFilter,
       visibleLimit:
         typeof parsed.visibleLimit === 'number' && parsed.visibleLimit >= PAGE_SIZE
           ? parsed.visibleLimit
@@ -84,6 +95,7 @@ function loadSavedHistoryState(): SavedHistoryState {
       topicFilter: 'all',
       typeFilter: 'all',
       quickRange: 'all',
+      categoryFilter: 'all',
       visibleLimit: PAGE_SIZE,
     };
   }
@@ -102,15 +114,20 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   onEditSession,
   onQuickLog,
   onOpenSettings,
+  onOpenExerciseDetail,
 }) => {
   const { user } = useAuth();
   const { data, deleteSession, syncStatus, hasPendingChanges, syncNow } = useTraining();
+  const { startCopyFromSession } = useGymWorkout();
 
   const initialFilters = useMemo(() => loadSavedHistoryState(), []);
   const [search, setSearch] = useState(initialFilters.search);
   const [topicFilter, setTopicFilter] = useState<string>(initialFilters.topicFilter);
   const [typeFilter, setTypeFilter] = useState<SessionType | 'all'>(initialFilters.typeFilter);
   const [quickRange, setQuickRange] = useState<HistoryQuickRange>(initialFilters.quickRange);
+  const [categoryFilter, setCategoryFilter] = useState<HistoryCategory>(
+    initialFilters.categoryFilter
+  );
   const [visibleLimit, setVisibleLimit] = useState(initialFilters.visibleLimit);
   const [topicDrawerOpen, setTopicDrawerOpen] = useState(false);
   const [expandedSessionIds, setExpandedSessionIds] = useState<Set<string>>(() => new Set());
@@ -139,15 +156,15 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     []
   );
 
-  const filterKeyRef = useRef(`${search}|${topicFilter}|${typeFilter}|${quickRange}`);
+  const filterKeyRef = useRef(`${search}|${topicFilter}|${typeFilter}|${quickRange}|${categoryFilter}`);
 
   useEffect(() => {
-    const nextKey = `${search}|${topicFilter}|${typeFilter}|${quickRange}`;
+    const nextKey = `${search}|${topicFilter}|${typeFilter}|${quickRange}|${categoryFilter}`;
     if (filterKeyRef.current !== nextKey) {
       filterKeyRef.current = nextKey;
       setVisibleLimit(PAGE_SIZE);
     }
-  }, [search, topicFilter, typeFilter, quickRange]);
+  }, [search, topicFilter, typeFilter, quickRange, categoryFilter]);
 
   useEffect(() => {
     try {
@@ -156,25 +173,31 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         topicFilter,
         typeFilter,
         quickRange,
+        categoryFilter,
         visibleLimit,
       };
       window.sessionStorage.setItem(HISTORY_STATE_KEY, JSON.stringify(payload));
     } catch {
       // Ignore storage errors
     }
-  }, [search, topicFilter, typeFilter, quickRange, visibleLimit]);
+  }, [search, topicFilter, typeFilter, quickRange, categoryFilter, visibleLimit]);
 
   const topicMap = useMemo(() => new Map(data.topics.map((t) => [t.id, t])), [data.topics]);
   const techMap = useMemo(() => new Map(data.techniques.map((t) => [t.id, t])), [data.techniques]);
 
   const hasActiveFilters =
-    search.trim() !== '' || topicFilter !== 'all' || typeFilter !== 'all' || quickRange !== 'all';
+    search.trim() !== '' ||
+    topicFilter !== 'all' ||
+    typeFilter !== 'all' ||
+    quickRange !== 'all' ||
+    categoryFilter !== 'all';
 
   const clearFilters = () => {
     setSearch('');
     setTopicFilter('all');
     setTypeFilter('all');
     setQuickRange('all');
+    setCategoryFilter('all');
     setVisibleLimit(PAGE_SIZE);
   };
 
@@ -193,6 +216,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     const ranged = filterSessionsByRange(data.sessions, quickRange, new Date());
     return ranged
       .filter((s) => {
+        if (categoryFilter === 'mma' && !isMmaSession(s)) return false;
+        if (categoryFilter === 'strength' && !isGymSession(s)) return false;
         if (topicFilter !== 'all' && !s.topicIds.includes(topicFilter)) return false;
         if (typeFilter !== 'all' && !s.sessionTypes.includes(typeFilter)) return false;
         if (q) {
@@ -208,8 +233,11 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             .map((st) => SESSION_TYPE_LABELS[st] ?? '')
             .join(' ')
             .toLowerCase();
+          const gymText = s.gymWorkout
+            ? `${s.gymWorkout.name} ${s.gymWorkout.exercises.map((ex) => ex.exerciseName).join(' ')}`.toLowerCase()
+            : '';
           const formattedDate = dateLabelCache.get(s.date) ?? '';
-          const hay = `${s.notes.toLowerCase()} ${(s.nextFocus ?? '').toLowerCase()} ${topicNames} ${techNames} ${typeNames} ${s.date} ${formattedDate}`;
+          const hay = `${s.notes.toLowerCase()} ${(s.nextFocus ?? '').toLowerCase()} ${topicNames} ${techNames} ${typeNames} ${gymText} ${s.date} ${formattedDate}`;
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -217,7 +245,17 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       .sort((a, b) =>
         b.date !== a.date ? b.date.localeCompare(a.date) : b.createdAt.localeCompare(a.createdAt)
       );
-  }, [data.sessions, search, topicFilter, typeFilter, quickRange, topicMap, techMap, dateLabelCache]);
+  }, [
+    data.sessions,
+    search,
+    topicFilter,
+    typeFilter,
+    quickRange,
+    categoryFilter,
+    topicMap,
+    techMap,
+    dateLabelCache,
+  ]);
 
   const allWeeklyGroups = useMemo(
     () => groupSessionsByWeek(filteredSessions),
@@ -247,6 +285,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
   const handleRepeatSession = useCallback(
     (session: TrainingSession) => {
+      if (isGymSession(session) && session.gymWorkout) {
+        startCopyFromSession(session);
+        return;
+      }
       onQuickLog({
         date: toISODate(new Date()),
         durationMinutes: session.durationMinutes,
@@ -258,7 +300,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         roundDurationMinutes: session.roundDurationMinutes,
       });
     },
-    [onQuickLog]
+    [onQuickLog, startCopyFromSession]
   );
 
   const handleDeleteSession = useCallback(
@@ -348,8 +390,24 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         </div>
       )}
 
-      {/* Consolidated Search + Topic Drawer Trigger + Single Horizontal Chip Row */}
+      {/* Consolidated Category Switcher + Search + Topic Drawer Trigger + Single Horizontal Chip Row */}
       <div className="history-filter-bar">
+        <div className="history-category-row">
+          <SegmentedControl<HistoryCategory>
+            role="tablist"
+            ariaLabel="Treenikategoria"
+            size="sm"
+            layoutGroupId="history-category-tab"
+            value={categoryFilter}
+            onChange={setCategoryFilter}
+            options={[
+              { value: 'all', label: 'Kaikki' },
+              { value: 'mma', label: 'Laji' },
+              { value: 'strength', label: 'Voima' },
+            ]}
+          />
+        </div>
+
         <div className="mono-filter-controls">
           <div className="input-clear-wrap flex-1 min-w-0">
             <Search size={15} className="input-search-icon" />
@@ -357,7 +415,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               type="text"
               className="input input-has-search-icon"
               aria-label="Hae treeneistä"
-              placeholder="Hae muistiinpanoista, aiheista, tekniikoista..."
+              placeholder="Hae treeneistä..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -476,6 +534,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                       onRepeat={handleRepeatSession}
                       onEdit={onEditSession}
                       onDelete={handleDeleteSession}
+                      onOpenExerciseDetail={onOpenExerciseDetail}
                     />
                   ))}
                 </div>

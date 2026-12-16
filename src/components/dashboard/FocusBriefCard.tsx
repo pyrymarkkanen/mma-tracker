@@ -297,7 +297,7 @@ export const FocusBriefCard: React.FC<FocusBriefCardProps> = React.memo(
                   type="text"
                   className="input input-has-search-icon"
                   aria-label="Hae focustekniikkaa"
-                  placeholder="Hae tekniikkaa, positiota tai aihetta..."
+                  placeholder="Hae tekniikkaa..."
                   value={pickerSearch}
                   onChange={(e) => setPickerSearch(e.target.value)}
                   onKeyDown={(e) => {

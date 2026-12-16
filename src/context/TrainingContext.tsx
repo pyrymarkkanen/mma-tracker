@@ -10,6 +10,9 @@ import { createDemoAppData, createInitialAppData } from '../data/defaultSeed';
 import { supabase } from '../lib/supabase';
 import {
   AppData,
+  GymExercise,
+  GymRoutine,
+  GymWorkoutData,
   ProficiencyLevel,
   Technique,
   TimerPreset,
@@ -23,6 +26,7 @@ import {
   createDefaultPreferences,
   loadPreferences,
   MAX_FOCUS_TECHNIQUES,
+  MAX_PINNED_GYM_EXERCISES,
   sanitizePreferences,
   savePreferences,
 } from '../utils/preferences';
@@ -62,6 +66,7 @@ interface NewSessionInput {
   nextFocus?: string;
   sparringRounds?: number;
   roundDurationMinutes?: number;
+  gymWorkout?: GymWorkoutData;
 }
 
 interface TrainingContextValue {
@@ -118,6 +123,14 @@ interface TrainingContextValue {
   deleteTemplate: (id: string) => void;
   saveTimerPreset: (preset: Omit<TimerPreset, 'id' | 'isCustom'>) => TimerPreset;
   deleteTimerPreset: (id: string) => void;
+  saveGymRoutine: (
+    routine: Omit<GymRoutine, 'id' | 'updatedAt'> & { id?: string }
+  ) => GymRoutine;
+  deleteGymRoutine: (id: string) => void;
+  addCustomGymExercise: (input: Omit<GymExercise, 'id' | 'isCustom'>) => GymExercise;
+  deleteCustomGymExercise: (id: string) => void;
+  setGymExerciseNote: (exerciseId: string, note: string) => void;
+  togglePinnedGymExercise: (exerciseId: string) => void;
   loadDemoData: () => void;
   importData: (jsonString: string, mode?: 'replace' | 'merge') => void;
   resetData: () => void;
@@ -414,6 +427,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ...(input.roundDurationMinutes !== undefined
           ? { roundDurationMinutes: input.roundDurationMinutes }
           : {}),
+        ...(input.gymWorkout ? { gymWorkout: input.gymWorkout } : {}),
       };
       commitLocalUpdate((prevData, prevMeta, now) => {
         const nextDeletedSessions = { ...prevMeta.deletedSessions };
@@ -465,6 +479,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 ...(input.roundDurationMinutes !== undefined
                   ? { roundDurationMinutes: input.roundDurationMinutes }
                   : {}),
+                ...(input.gymWorkout ? { gymWorkout: input.gymWorkout } : {}),
               };
               return next;
             }),
@@ -1118,6 +1133,195 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [commitLocalUpdate, showToast]
   );
 
+  const saveGymRoutine = useCallback(
+    (routineInput: Omit<GymRoutine, 'id' | 'updatedAt'> & { id?: string }): GymRoutine => {
+      const nowIso = new Date().toISOString();
+      const targetId = routineInput.id ?? generateId('routine');
+      const saved: GymRoutine = {
+        id: targetId,
+        name: routineInput.name.trim() || 'Treenipohja',
+        ...(routineInput.notes?.trim() ? { notes: routineInput.notes.trim().slice(0, 280) } : {}),
+        exercises: routineInput.exercises,
+        updatedAt: nowIso,
+      };
+      const isUpdate = Boolean(
+        routineInput.id && (prefsRef.current.gymRoutines ?? []).some((r) => r.id === routineInput.id)
+      );
+      commitLocalUpdate((prevData, prevMeta, now, prevPrefs) => {
+        const existing = prevPrefs.gymRoutines ?? [];
+        const nextRoutines = isUpdate
+          ? existing.map((r) => (r.id === saved.id ? saved : r))
+          : [saved, ...existing];
+        return {
+          data: prevData,
+          prefs: sanitizePreferences({
+            ...prevPrefs,
+            gymRoutines: nextRoutines,
+          }),
+          meta: {
+            ...prevMeta,
+            preferencesUpdatedAt: now,
+            hasPendingChanges: true,
+          },
+        };
+      });
+      showToast(
+        isUpdate ? `Rutiini "${saved.name}" päivitetty.` : `Rutiini "${saved.name}" tallennettu.`
+      );
+      return saved;
+    },
+    [commitLocalUpdate, showToast]
+  );
+
+  const deleteGymRoutine = useCallback(
+    (id: string) => {
+      const existing = prefsRef.current.gymRoutines ?? [];
+      const removed = existing.find((r) => r.id === id);
+      if (!removed) return;
+      const snapshot = existing;
+      commitLocalUpdate((prevData, prevMeta, now, prevPrefs) => ({
+        data: prevData,
+        prefs: sanitizePreferences({
+          ...prevPrefs,
+          gymRoutines: (prevPrefs.gymRoutines ?? []).filter((r) => r.id !== id),
+        }),
+        meta: {
+          ...prevMeta,
+          preferencesUpdatedAt: now,
+          hasPendingChanges: true,
+        },
+      }));
+      showToast(`Rutiini "${removed.name}" poistettu.`, 'info', {
+        label: 'Kumoa',
+        onAction: () => {
+          commitLocalUpdate((prevData, prevMeta, now, prevPrefs) => ({
+            data: prevData,
+            prefs: sanitizePreferences({
+              ...prevPrefs,
+              gymRoutines: snapshot,
+            }),
+            meta: {
+              ...prevMeta,
+              preferencesUpdatedAt: now,
+              hasPendingChanges: true,
+            },
+          }));
+          setToast(null);
+        },
+      });
+    },
+    [commitLocalUpdate, showToast]
+  );
+
+  const addCustomGymExercise = useCallback(
+    (input: Omit<GymExercise, 'id' | 'isCustom'>): GymExercise => {
+      const created: GymExercise = {
+        ...input,
+        id: generateId('ex-custom'),
+        name: input.name.trim().slice(0, 80),
+        isCustom: true,
+      };
+      commitLocalUpdate((prevData, prevMeta, now, prevPrefs) => ({
+        data: prevData,
+        prefs: sanitizePreferences({
+          ...prevPrefs,
+          customGymExercises: [...(prevPrefs.customGymExercises ?? []), created],
+        }),
+        meta: {
+          ...prevMeta,
+          preferencesUpdatedAt: now,
+          hasPendingChanges: true,
+        },
+      }));
+      showToast(`Liike "${created.name}" lisätty kirjastoon.`);
+      return created;
+    },
+    [commitLocalUpdate, showToast]
+  );
+
+  const deleteCustomGymExercise = useCallback(
+    (id: string) => {
+      const existing = prefsRef.current.customGymExercises ?? [];
+      const removed = existing.find((ex) => ex.id === id);
+      if (!removed) return;
+      commitLocalUpdate((prevData, prevMeta, now, prevPrefs) => ({
+        data: prevData,
+        prefs: sanitizePreferences({
+          ...prevPrefs,
+          customGymExercises: (prevPrefs.customGymExercises ?? []).filter((ex) => ex.id !== id),
+          pinnedGymExerciseIds: (prevPrefs.pinnedGymExerciseIds ?? []).filter(
+            (pid) => pid !== id
+          ),
+        }),
+        meta: {
+          ...prevMeta,
+          preferencesUpdatedAt: now,
+          hasPendingChanges: true,
+        },
+      }));
+      showToast(`Oma liike "${removed.name}" poistettu.`, 'info');
+    },
+    [commitLocalUpdate, showToast]
+  );
+
+  const setGymExerciseNote = useCallback(
+    (exerciseId: string, note: string) => {
+      const trimmed = note.trim().slice(0, 500);
+      commitLocalUpdate((prevData, prevMeta, now, prevPrefs) => {
+        const nextNotes = { ...(prevPrefs.gymExerciseNotes ?? {}) };
+        if (trimmed) {
+          nextNotes[exerciseId] = trimmed;
+        } else {
+          delete nextNotes[exerciseId];
+        }
+        return {
+          data: prevData,
+          prefs: sanitizePreferences({
+            ...prevPrefs,
+            gymExerciseNotes: nextNotes,
+          }),
+          meta: {
+            ...prevMeta,
+            preferencesUpdatedAt: now,
+            hasPendingChanges: true,
+          },
+        };
+      });
+    },
+    [commitLocalUpdate]
+  );
+
+  const togglePinnedGymExercise = useCallback(
+    (exerciseId: string) => {
+      const current = prefsRef.current.pinnedGymExerciseIds ?? [];
+      const isPinned = current.includes(exerciseId);
+      if (!isPinned && current.length >= MAX_PINNED_GYM_EXERCISES) {
+        showToast(
+          `Voit kiinnittää enintään ${MAX_PINNED_GYM_EXERCISES} pääliikettä Trendeihin.`,
+          'info'
+        );
+        return;
+      }
+      const next = isPinned
+        ? current.filter((id) => id !== exerciseId)
+        : [...current, exerciseId];
+      commitLocalUpdate((prevData, prevMeta, now, prevPrefs) => ({
+        data: prevData,
+        prefs: sanitizePreferences({
+          ...prevPrefs,
+          pinnedGymExerciseIds: next,
+        }),
+        meta: {
+          ...prevMeta,
+          preferencesUpdatedAt: now,
+          hasPendingChanges: true,
+        },
+      }));
+      showToast(isPinned ? 'Kiinnitys poistettu.' : 'Liike kiinnitetty Trendeihin.', 'info');
+    },
+    [commitLocalUpdate, showToast]
+  );
+
   const loadDemoData = useCallback(() => {
     const nextData = createDemoAppData(new Date());
     commitLocalUpdate((prevData, prevMeta, now) => ({
@@ -1192,6 +1396,22 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             ...prevPrefs.focusTechniqueIds,
             ...validated.preferences.focusTechniqueIds,
           ]);
+          const routineMap = new Map(
+            (prevPrefs.gymRoutines ?? []).map((r) => [r.id, r])
+          );
+          for (const r of validated.preferences.gymRoutines ?? []) {
+            routineMap.set(r.id, r);
+          }
+          const customExMap = new Map(
+            (prevPrefs.customGymExercises ?? []).map((ex) => [ex.id, ex])
+          );
+          for (const ex of validated.preferences.customGymExercises ?? []) {
+            customExMap.set(ex.id, ex);
+          }
+          const pinnedSet = new Set([
+            ...(prevPrefs.pinnedGymExerciseIds ?? []),
+            ...(validated.preferences.pinnedGymExerciseIds ?? []),
+          ]);
           mergedPrefs = sanitizePreferences({
             weeklyGoalMode: validated.preferences.weeklyGoalMode,
             weeklyGoalSessions: validated.preferences.weeklyGoalSessions,
@@ -1203,6 +1423,13 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               ...prevPrefs.dismissedProficiencyNudges,
               ...validated.preferences.dismissedProficiencyNudges,
             },
+            gymRoutines: Array.from(routineMap.values()),
+            customGymExercises: Array.from(customExMap.values()),
+            gymExerciseNotes: {
+              ...(prevPrefs.gymExerciseNotes ?? {}),
+              ...(validated.preferences.gymExerciseNotes ?? {}),
+            },
+            pinnedGymExerciseIds: Array.from(pinnedSet).slice(0, MAX_PINNED_GYM_EXERCISES),
           });
         }
 
@@ -1271,6 +1498,12 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         deleteTemplate,
         saveTimerPreset,
         deleteTimerPreset,
+        saveGymRoutine,
+        deleteGymRoutine,
+        addCustomGymExercise,
+        deleteCustomGymExercise,
+        setGymExerciseNote,
+        togglePinnedGymExercise,
         loadDemoData,
         importData,
         resetData,

@@ -1,11 +1,13 @@
 import React from 'react';
-import { ChevronDown, Copy, Edit3, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Copy, Dumbbell, Edit3, Trash2 } from 'lucide-react';
 import {
+  GymWorkoutExercise,
   SESSION_TYPE_LABELS,
   Topic,
   TrainingSession,
 } from '../types/training';
 import { getSessionLoad, parseISODate } from '../utils/analytics';
+import { calculateWorkoutVolume, countCompletedSets } from '../utils/gymAnalytics';
 
 interface SessionCardProps {
   session: TrainingSession;
@@ -20,6 +22,24 @@ interface SessionCardProps {
   onRepeat: (session: TrainingSession) => void;
   onEdit: (session: TrainingSession) => void;
   onDelete: (id: string) => void;
+  onOpenExerciseDetail?: (exerciseId: string) => void;
+}
+
+function summarizeGymExercise(ex: GymWorkoutExercise): string {
+  const completed = ex.sets.filter((s) => s.completed);
+  const working = completed.filter((s) => s.type !== 'warmup');
+  const pool = working.length > 0 ? working : completed;
+  if (pool.length === 0) return `${ex.sets.length} sarjaa`;
+  let best = pool[0];
+  for (const s of pool) {
+    const score = (s.weightKg ?? 0) * (s.reps ?? 0);
+    const bestScore = (best.weightKg ?? 0) * (best.reps ?? 0);
+    if (score > bestScore || (score === bestScore && (s.weightKg ?? 0) > (best.weightKg ?? 0))) {
+      best = s;
+    }
+  }
+  const weightStr = best.weightKg !== null ? `${best.weightKg} kg` : 'BW';
+  return `${pool.length} sarjaa · paras ${weightStr} × ${best.reps ?? 0}`;
 }
 
 export function formatCompactSessionDate(
@@ -61,6 +81,7 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(
     onRepeat,
     onEdit,
     onDelete,
+    onOpenExerciseDetail,
   }) => {
     const validTechNames = session.techniqueIds
       .map((id) => techMap.get(id)?.name)
@@ -74,16 +95,16 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(
       .map((st) => SESSION_TYPE_LABELS[st])
       .filter(Boolean);
 
+    const gym = session.gymWorkout;
+    const gymVolume = gym ? calculateWorkoutVolume(gym) : 0;
+    const gymSets = gym ? countCompletedSets(gym) : 0;
+
     const dateLabel = formatCompactSessionDate(session.date, todayStr, yesterdayStr, currentYear);
     const sessionLoad = getSessionLoad(session);
     const intensityTier = getIntensityTier(session.rpe);
 
     return (
       <div className="timeline-entry">
-        <span
-          className={`timeline-dot-mono ${isExpanded ? 'is-expanded' : ''}`}
-          aria-hidden="true"
-        />
         <article
           data-intensity={intensityTier}
           className={`session-card-mono ${isExpanded ? 'expanded' : ''}`}
@@ -115,16 +136,35 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(
                 <span className="session-duration tabular-nums">{session.durationMinutes} min</span>
               </span>
 
-              {(typeLabels.length > 0 || validTopicNames.length > 0) && (
-                <span className="session-card-mono-meta">
-                  {typeLabels.length > 0 && <span>{typeLabels.join(', ')}</span>}
-                  {typeLabels.length > 0 && validTopicNames.length > 0 && (
-                    <span className="session-card-mono-sep" aria-hidden="true">
-                      &middot;
-                    </span>
+              {gym ? (
+                <span className="session-card-mono-meta session-card-gym-meta">
+                  <Dumbbell size={12} aria-hidden="true" />
+                  <span>{gym.name}</span>
+                  <span className="session-card-mono-sep" aria-hidden="true">
+                    &middot;
+                  </span>
+                  <span className="tabular-nums">{gymSets} sarjaa</span>
+                  {gymVolume > 0 && (
+                    <>
+                      <span className="session-card-mono-sep" aria-hidden="true">
+                        &middot;
+                      </span>
+                      <span className="tabular-nums">{gymVolume.toLocaleString('fi-FI')} kg</span>
+                    </>
                   )}
-                  {validTopicNames.length > 0 && <span>{validTopicNames.join(', ')}</span>}
                 </span>
+              ) : (
+                (typeLabels.length > 0 || validTopicNames.length > 0) && (
+                  <span className="session-card-mono-meta">
+                    {typeLabels.length > 0 && <span>{typeLabels.join(', ')}</span>}
+                    {typeLabels.length > 0 && validTopicNames.length > 0 && (
+                      <span className="session-card-mono-sep" aria-hidden="true">
+                        &middot;
+                      </span>
+                    )}
+                    {validTopicNames.length > 0 && <span>{validTopicNames.join(', ')}</span>}
+                  </span>
+                )
               )}
             </span>
 
@@ -156,6 +196,25 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(
                   </span>
                 )}
               </div>
+
+              {gym && gym.exercises.length > 0 && (
+                <div className="session-gym-exercise-list">
+                  {gym.exercises.map((ex) => (
+                    <button
+                      key={ex.id}
+                      type="button"
+                      className="session-gym-exercise-btn"
+                      onClick={() => onOpenExerciseDetail?.(ex.exerciseId)}
+                    >
+                      <span className="session-gym-ex-name">{ex.exerciseName}</span>
+                      <span className="session-gym-ex-summary tabular-nums">
+                        {summarizeGymExercise(ex)}
+                      </span>
+                      <ChevronRight size={14} className="session-gym-ex-chevron" />
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {validTechNames.length > 0 && (
                 <div className="session-tech-list">

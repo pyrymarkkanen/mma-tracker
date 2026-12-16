@@ -3,8 +3,8 @@ type: object
 cluster: domain
 universe: live
 status: verified
-verified_at: 2026-12-13
-verified_ref: redesign/oura-whoop
+verified_at: 2026-12-16
+verified_ref: gym-tracking-v1
 description: Juuritietorakenne (AppData v1), localStorage-tallennus ja JSON-varmuuskopio
 entity: src/utils/storage.ts
 ---
@@ -20,8 +20,8 @@ Yksi versioitu juurirakenne pitää `localStorage`-tallennuksen, JSON-varmuuskop
 ## Shape
 
 - `version: 1`, `topics: Topic[]`, `techniques: Technique[]`, `sessions: TrainingSession[]`, `preferences?: UserPreferences`
-- `STORAGE_KEY = 'reflexion_data_v1'` (rinnalla `PREFS_STORAGE_KEY = 'reflexion_prefs_v1'` viikkotavoitteille, treenipohjille, focustekniikoille, omille ajastinpohjille ja kuitatuille taitotasoehdotuksille `src/utils/preferences.ts`)
-- Funktiot: `validateAppData`, `sanitizeSafeUrl`, `loadAppData`, `saveAppData`, `exportAppDataJson`, `importAppDataJson`, `exportSessionsCsv`
+- `STORAGE_KEY = 'reflexion_data_v1'` (rinnalla `PREFS_STORAGE_KEY = 'reflexion_prefs_v1'` viikkotavoitteille, treenipohjille, focustekniikoille, ajastinpohjille, salin rutiineille `gymRoutines`, omille liikkeille `customGymExercises`, liikekohtaisille muistiinpanoille `gymExerciseNotes` ja kiinnitetyille pääliikkeille `pinnedGymExerciseIds` `src/utils/preferences.ts` sekä `ACTIVE_GYM_STORAGE_KEY = 'reflexion_active_gym_v1'` keskeneräiselle salitreenille)
+- Funktiot: `validateAppData`, `sanitizeGymWorkout`, `sanitizeSafeUrl`, `loadAppData`, `saveAppData`, `exportAppDataJson`, `importAppDataJson`, `exportSessionsCsv`
 
 Citations: `src/types/training.ts:101-107`, `src/utils/storage.ts:14`, `src/utils/storage.ts:43-250`
 

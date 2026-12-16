@@ -1,4 +1,4 @@
-import { AppData, Technique, Topic, TrainingSession } from '../types/training';
+import { AppData, GymSetType, GymWorkoutData, GymWorkoutExercise, Technique, Topic, TrainingSession } from '../types/training';
 import { addDays, toISODate } from '../utils/analytics';
 
 export const DEFAULT_TOPICS: Topic[] = [
@@ -532,6 +532,30 @@ export function createInitialAppData(): AppData {
   };
 }
 
+type DemoSetTuple = [weightKg: number, reps: number, type?: GymSetType];
+
+function makeGymExercise(
+  key: string,
+  exerciseId: string,
+  exerciseName: string,
+  restSeconds: number,
+  sets: DemoSetTuple[]
+): GymWorkoutExercise {
+  return {
+    id: `${key}-ex`,
+    exerciseId,
+    exerciseName,
+    restSeconds,
+    sets: sets.map(([weightKg, reps, type = 'normal'], index) => ({
+      id: `${key}-s${index + 1}`,
+      weightKg,
+      reps,
+      type,
+      completed: true,
+    })),
+  };
+}
+
 interface DemoTemplate {
   daysAgo: number;
   durationMinutes: number;
@@ -542,6 +566,7 @@ interface DemoTemplate {
   notes: string;
   sparringRounds?: number;
   roundDurationMinutes?: number;
+  gymWorkout?: GymWorkoutData;
 }
 
 export function createDemoAppData(referenceDate: Date = new Date()): AppData {
@@ -792,9 +817,597 @@ export function createDemoAppData(referenceDate: Date = new Date()): AppData {
       techniqueIds: [],
       notes: 'Kehonhuolto ja kuntopiiri.',
     },
+    {
+      daysAgo: 74,
+      durationMinutes: 58,
+      rpe: 7,
+      sessionTypes: ['gym'],
+      topicIds: ['topic-conditioning'],
+      techniqueIds: [],
+      notes: 'Perusvoimajakson alku: rauhalliset toistot ja tekniikan hakeminen.',
+      gymWorkout: {
+        name: 'Voima A — Perusvoima',
+        routineId: 'routine-strength-a',
+        exercises: [
+          makeGymExercise('demo-g1-e1', 'ex-back-squat', 'Takakyykky', 180, [
+            [60, 8, 'warmup'],
+            [82.5, 5],
+            [82.5, 5],
+            [82.5, 5],
+          ]),
+          makeGymExercise('demo-g1-e2', 'ex-bench-press', 'Penkkipunnerrus', 150, [
+            [50, 8, 'warmup'],
+            [70, 6],
+            [70, 6],
+            [70, 6],
+          ]),
+          makeGymExercise('demo-g1-e3', 'ex-barbell-row', 'Kulmasoutu tangolla', 120, [
+            [60, 8],
+            [60, 8],
+            [60, 8],
+          ]),
+          makeGymExercise('demo-g1-e4', 'ex-pallof-press', 'Pallof press', 60, [
+            [15, 12],
+            [15, 12],
+            [15, 12],
+          ]),
+        ],
+      },
+    },
+    {
+      daysAgo: 68,
+      durationMinutes: 54,
+      rpe: 7,
+      sessionTypes: ['gym'],
+      topicIds: ['topic-conditioning'],
+      techniqueIds: [],
+      notes: 'Terävä veto lattiasta, leuanvetoihin maltillinen lisäpaino.',
+      gymWorkout: {
+        name: 'Voima B — Veto & räjähtävyys',
+        routineId: 'routine-strength-b',
+        exercises: [
+          makeGymExercise('demo-g2-e1', 'ex-trap-bar-deadlift', 'Trap bar -maastaveto', 180, [
+            [80, 5, 'warmup'],
+            [110, 5],
+            [110, 5],
+            [110, 5],
+          ]),
+          makeGymExercise('demo-g2-e2', 'ex-ohp', 'Pystypunnerrus tangolla', 120, [
+            [45, 6],
+            [45, 6],
+            [45, 6],
+          ]),
+          makeGymExercise('demo-g2-e3', 'ex-weighted-pull-up', 'Lisäpainoleuanveto', 150, [
+            [5, 6],
+            [5, 6],
+            [5, 5],
+          ]),
+          makeGymExercise('demo-g2-e4', 'ex-kb-swing', 'Kahvakuulaheilautus', 90, [
+            [20, 12],
+            [20, 12],
+            [20, 12],
+          ]),
+        ],
+      },
+    },
+    {
+      daysAgo: 63,
+      durationMinutes: 60,
+      rpe: 7,
+      sessionTypes: ['gym'],
+      topicIds: ['topic-conditioning'],
+      techniqueIds: [],
+      notes: 'Tasainen 2,5 kg korotus kyykkyyn ja penkkiin.',
+      gymWorkout: {
+        name: 'Voima A — Perusvoima',
+        routineId: 'routine-strength-a',
+        exercises: [
+          makeGymExercise('demo-g3-e1', 'ex-back-squat', 'Takakyykky', 180, [
+            [60, 8, 'warmup'],
+            [85, 5],
+            [85, 5],
+            [85, 5],
+          ]),
+          makeGymExercise('demo-g3-e2', 'ex-bench-press', 'Penkkipunnerrus', 150, [
+            [50, 8, 'warmup'],
+            [72.5, 6],
+            [72.5, 6],
+            [72.5, 6],
+          ]),
+          makeGymExercise('demo-g3-e3', 'ex-barbell-row', 'Kulmasoutu tangolla', 120, [
+            [62.5, 8],
+            [62.5, 8],
+            [62.5, 8],
+          ]),
+          makeGymExercise('demo-g3-e4', 'ex-bulgarian-split-squat', 'Bulgarialainen askelkyykky', 90, [
+            [16, 8],
+            [16, 8],
+            [16, 8],
+          ]),
+        ],
+      },
+    },
+    {
+      daysAgo: 58,
+      durationMinutes: 50,
+      rpe: 7,
+      sessionTypes: ['gym'],
+      topicIds: ['topic-conditioning'],
+      techniqueIds: [],
+      notes: 'Yläkropan tukilihaksistoa ja olkapäiden huoltoa painin tueksi.',
+      gymWorkout: {
+        name: 'Yläkroppa & apuliikkeet',
+        exercises: [
+          makeGymExercise('demo-g4-e1', 'ex-incline-db-press', 'Vinopenkki käsipainoilla', 90, [
+            [24, 10],
+            [24, 10],
+            [24, 9],
+          ]),
+          makeGymExercise('demo-g4-e2', 'ex-lat-pulldown', 'Ylätalja', 90, [
+            [60, 10],
+            [60, 10],
+            [60, 10],
+          ]),
+          makeGymExercise('demo-g4-e3', 'ex-dips', 'Dippi', 120, [
+            [10, 8],
+            [10, 8],
+            [10, 8],
+          ]),
+          makeGymExercise('demo-g4-e4', 'ex-face-pull', 'Face pull', 60, [
+            [20, 15],
+            [20, 15],
+            [20, 15],
+          ]),
+          makeGymExercise('demo-g4-e5', 'ex-barbell-curl', 'Hauiskääntö tangolla', 75, [
+            [32.5, 10],
+            [32.5, 10],
+            [30, 10, 'drop'],
+          ]),
+        ],
+      },
+    },
+    {
+      daysAgo: 54,
+      durationMinutes: 56,
+      rpe: 8,
+      sessionTypes: ['gym'],
+      topicIds: ['topic-conditioning'],
+      techniqueIds: [],
+      notes: 'Trap bar 115 kg liikkui räjähtävästi, raskaampi kuula heilautuksiin.',
+      gymWorkout: {
+        name: 'Voima B — Veto & räjähtävyys',
+        routineId: 'routine-strength-b',
+        exercises: [
+          makeGymExercise('demo-g5-e1', 'ex-trap-bar-deadlift', 'Trap bar -maastaveto', 180, [
+            [80, 5, 'warmup'],
+            [115, 5],
+            [115, 5],
+            [115, 5],
+          ]),
+          makeGymExercise('demo-g5-e2', 'ex-ohp', 'Pystypunnerrus tangolla', 120, [
+            [47.5, 6],
+            [47.5, 6],
+            [47.5, 6],
+          ]),
+          makeGymExercise('demo-g5-e3', 'ex-weighted-pull-up', 'Lisäpainoleuanveto', 150, [
+            [7.5, 6],
+            [7.5, 6],
+            [7.5, 6],
+          ]),
+          makeGymExercise('demo-g5-e4', 'ex-kb-swing', 'Kahvakuulaheilautus', 90, [
+            [24, 12],
+            [24, 12],
+            [24, 12],
+          ]),
+        ],
+      },
+    },
+    {
+      daysAgo: 49,
+      durationMinutes: 60,
+      rpe: 8,
+      sessionTypes: ['gym'],
+      topicIds: ['topic-conditioning'],
+      techniqueIds: [],
+      notes: 'Penkissä ensimmäiset työsarjat 75 kilolla, kyykyn syvyys hyvä.',
+      gymWorkout: {
+        name: 'Voima A — Perusvoima',
+        routineId: 'routine-strength-a',
+        exercises: [
+          makeGymExercise('demo-g6-e1', 'ex-back-squat', 'Takakyykky', 180, [
+            [60, 8, 'warmup'],
+            [87.5, 5],
+            [87.5, 5],
+            [87.5, 5],
+          ]),
+          makeGymExercise('demo-g6-e2', 'ex-bench-press', 'Penkkipunnerrus', 150, [
+            [50, 6, 'warmup'],
+            [72.5, 6],
+            [75, 6],
+            [75, 5],
+          ]),
+          makeGymExercise('demo-g6-e3', 'ex-barbell-row', 'Kulmasoutu tangolla', 120, [
+            [65, 8],
+            [65, 8],
+            [65, 8],
+          ]),
+          makeGymExercise('demo-g6-e4', 'ex-pallof-press', 'Pallof press', 60, [
+            [17.5, 12],
+            [17.5, 12],
+            [17.5, 12],
+          ]),
+        ],
+      },
+    },
+    {
+      daysAgo: 43,
+      durationMinutes: 55,
+      rpe: 8,
+      sessionTypes: ['gym'],
+      topicIds: ['topic-conditioning'],
+      techniqueIds: [],
+      notes: 'Perinteinen maastaveto pääliikkeenä ja takaketjun apuliikkeet.',
+      gymWorkout: {
+        name: 'Alakroppa & maastaveto',
+        exercises: [
+          makeGymExercise('demo-g7-e1', 'ex-deadlift', 'Maastaveto', 180, [
+            [80, 5, 'warmup'],
+            [115, 5],
+            [120, 5],
+            [120, 5],
+          ]),
+          makeGymExercise('demo-g7-e2', 'ex-rdl', 'Romanialainen maastaveto', 150, [
+            [80, 8],
+            [80, 8],
+            [80, 8],
+          ]),
+          makeGymExercise('demo-g7-e3', 'ex-bulgarian-split-squat', 'Bulgarialainen askelkyykky', 90, [
+            [18, 8],
+            [18, 8],
+            [18, 8],
+          ]),
+          makeGymExercise('demo-g7-e4', 'ex-cable-crunch', 'Vatsarutistus taljassa', 60, [
+            [35, 15],
+            [35, 15],
+            [35, 15],
+          ]),
+        ],
+      },
+    },
+    {
+      daysAgo: 37,
+      durationMinutes: 45,
+      rpe: 6,
+      sessionTypes: ['gym'],
+      topicIds: ['topic-conditioning'],
+      techniqueIds: [],
+      notes: 'Kevyt palauttava viikko kovempien sparrien ohessa.',
+      gymWorkout: {
+        name: 'Voima B — Veto & räjähtävyys',
+        routineId: 'routine-strength-b',
+        exercises: [
+          makeGymExercise('demo-g8-e1', 'ex-trap-bar-deadlift', 'Trap bar -maastaveto', 180, [
+            [70, 5, 'warmup'],
+            [105, 5],
+            [105, 5],
+          ]),
+          makeGymExercise('demo-g8-e2', 'ex-ohp', 'Pystypunnerrus tangolla', 120, [
+            [45, 6],
+            [45, 6],
+            [45, 6],
+          ]),
+          makeGymExercise('demo-g8-e3', 'ex-weighted-pull-up', 'Lisäpainoleuanveto', 150, [
+            [7.5, 6],
+            [7.5, 6],
+          ]),
+          makeGymExercise('demo-g8-e4', 'ex-kb-swing', 'Kahvakuulaheilautus', 90, [
+            [24, 12],
+            [24, 12],
+            [24, 12],
+          ]),
+        ],
+      },
+    },
+    {
+      daysAgo: 30,
+      durationMinutes: 60,
+      rpe: 7,
+      sessionTypes: ['gym'],
+      topicIds: ['topic-conditioning'],
+      techniqueIds: [],
+      notes: 'Takaisin raskaampaan nousuun, kyykyssä tasainen 90 kg.',
+      gymWorkout: {
+        name: 'Voima A — Perusvoima',
+        routineId: 'routine-strength-a',
+        exercises: [
+          makeGymExercise('demo-g9-e1', 'ex-back-squat', 'Takakyykky', 180, [
+            [60, 8, 'warmup'],
+            [90, 5],
+            [90, 5],
+            [90, 5],
+          ]),
+          makeGymExercise('demo-g9-e2', 'ex-bench-press', 'Penkkipunnerrus', 150, [
+            [50, 6, 'warmup'],
+            [75, 6],
+            [75, 6],
+            [75, 6],
+          ]),
+          makeGymExercise('demo-g9-e3', 'ex-barbell-row', 'Kulmasoutu tangolla', 120, [
+            [65, 8],
+            [65, 8],
+            [65, 8],
+          ]),
+          makeGymExercise('demo-g9-e4', 'ex-pallof-press', 'Pallof press', 60, [
+            [17.5, 12],
+            [17.5, 12],
+            [17.5, 12],
+          ]),
+        ],
+      },
+    },
+    {
+      daysAgo: 25,
+      durationMinutes: 52,
+      rpe: 7,
+      sessionTypes: ['gym'],
+      topicIds: ['topic-conditioning'],
+      techniqueIds: [],
+      notes: 'Hyvä tuntuma vinopenkissä ja ylätaljassa.',
+      gymWorkout: {
+        name: 'Yläkroppa & apuliikkeet',
+        exercises: [
+          makeGymExercise('demo-g10-e1', 'ex-incline-db-press', 'Vinopenkki käsipainoilla', 90, [
+            [26, 10],
+            [26, 10],
+            [26, 9],
+          ]),
+          makeGymExercise('demo-g10-e2', 'ex-lat-pulldown', 'Ylätalja', 90, [
+            [65, 10],
+            [65, 10],
+            [65, 10],
+          ]),
+          makeGymExercise('demo-g10-e3', 'ex-dips', 'Dippi', 120, [
+            [12.5, 8],
+            [12.5, 8],
+            [12.5, 8],
+          ]),
+          makeGymExercise('demo-g10-e4', 'ex-face-pull', 'Face pull', 60, [
+            [22.5, 15],
+            [22.5, 15],
+            [22.5, 15],
+          ]),
+          makeGymExercise('demo-g10-e5', 'ex-barbell-curl', 'Hauiskääntö tangolla', 75, [
+            [35, 10],
+            [35, 10],
+            [30, 12, 'drop'],
+          ]),
+        ],
+      },
+    },
+    {
+      daysAgo: 21,
+      durationMinutes: 55,
+      rpe: 8,
+      sessionTypes: ['gym'],
+      topicIds: ['topic-conditioning'],
+      techniqueIds: [],
+      notes: 'Hyvä räjähtävyys vedoissa, 50 kg pystypunnerrus puhtaasti.',
+      gymWorkout: {
+        name: 'Voima B — Veto & räjähtävyys',
+        routineId: 'routine-strength-b',
+        exercises: [
+          makeGymExercise('demo-g11-e1', 'ex-trap-bar-deadlift', 'Trap bar -maastaveto', 180, [
+            [80, 5, 'warmup'],
+            [120, 5],
+            [120, 5],
+            [120, 5],
+          ]),
+          makeGymExercise('demo-g11-e2', 'ex-ohp', 'Pystypunnerrus tangolla', 120, [
+            [50, 6],
+            [50, 6],
+            [50, 6],
+          ]),
+          makeGymExercise('demo-g11-e3', 'ex-weighted-pull-up', 'Lisäpainoleuanveto', 150, [
+            [10, 6],
+            [10, 6],
+            [10, 5],
+          ]),
+          makeGymExercise('demo-g11-e4', 'ex-kb-swing', 'Kahvakuulaheilautus', 90, [
+            [24, 15],
+            [24, 15],
+            [24, 15],
+          ]),
+        ],
+      },
+    },
+    {
+      daysAgo: 17,
+      durationMinutes: 56,
+      rpe: 8,
+      sessionTypes: ['gym'],
+      topicIds: ['topic-conditioning'],
+      techniqueIds: [],
+      notes: 'Maastavedossa vahva ote, alaselkä pysyi hyvin paketissa.',
+      gymWorkout: {
+        name: 'Alakroppa & maastaveto',
+        exercises: [
+          makeGymExercise('demo-g12-e1', 'ex-deadlift', 'Maastaveto', 180, [
+            [80, 5, 'warmup'],
+            [125, 5],
+            [127.5, 5],
+            [127.5, 5],
+          ]),
+          makeGymExercise('demo-g12-e2', 'ex-rdl', 'Romanialainen maastaveto', 150, [
+            [85, 8],
+            [85, 8],
+            [85, 8],
+          ]),
+          makeGymExercise('demo-g12-e3', 'ex-bulgarian-split-squat', 'Bulgarialainen askelkyykky', 90, [
+            [20, 8],
+            [20, 8],
+            [20, 8],
+          ]),
+          makeGymExercise('demo-g12-e4', 'ex-cable-crunch', 'Vatsarutistus taljassa', 60, [
+            [37.5, 15],
+            [37.5, 15],
+            [37.5, 15],
+          ]),
+        ],
+      },
+    },
+    {
+      daysAgo: 13,
+      durationMinutes: 62,
+      rpe: 8,
+      sessionTypes: ['gym'],
+      topicIds: ['topic-conditioning'],
+      techniqueIds: [],
+      notes: 'Kyykky ja penkki kevyesti ylöspäin.',
+      gymWorkout: {
+        name: 'Voima A — Perusvoima',
+        routineId: 'routine-strength-a',
+        exercises: [
+          makeGymExercise('demo-g13-e1', 'ex-back-squat', 'Takakyykky', 180, [
+            [60, 6, 'warmup'],
+            [95, 5],
+            [95, 5],
+            [95, 5],
+          ]),
+          makeGymExercise('demo-g13-e2', 'ex-bench-press', 'Penkkipunnerrus', 150, [
+            [55, 6, 'warmup'],
+            [77.5, 6],
+            [77.5, 6],
+            [77.5, 6],
+          ]),
+          makeGymExercise('demo-g13-e3', 'ex-barbell-row', 'Kulmasoutu tangolla', 120, [
+            [70, 8],
+            [70, 8],
+            [70, 8],
+          ]),
+          makeGymExercise('demo-g13-e4', 'ex-pallof-press', 'Pallof press', 60, [
+            [20, 12],
+            [20, 12],
+            [20, 12],
+          ]),
+        ],
+      },
+    },
+    {
+      daysAgo: 9,
+      durationMinutes: 52,
+      rpe: 7,
+      sessionTypes: ['gym'],
+      topicIds: ['topic-conditioning'],
+      techniqueIds: [],
+      notes: 'Vinopenkki 28 kg käsipainoilla meni täydet sarjat.',
+      gymWorkout: {
+        name: 'Yläkroppa & apuliikkeet',
+        exercises: [
+          makeGymExercise('demo-g14-e1', 'ex-incline-db-press', 'Vinopenkki käsipainoilla', 90, [
+            [28, 10],
+            [28, 10],
+            [28, 10],
+          ]),
+          makeGymExercise('demo-g14-e2', 'ex-lat-pulldown', 'Ylätalja', 90, [
+            [67.5, 10],
+            [67.5, 10],
+            [67.5, 10],
+          ]),
+          makeGymExercise('demo-g14-e3', 'ex-dips', 'Dippi', 120, [
+            [15, 8],
+            [15, 8],
+            [15, 8],
+          ]),
+          makeGymExercise('demo-g14-e4', 'ex-face-pull', 'Face pull', 60, [
+            [25, 15],
+            [25, 15],
+            [25, 15],
+          ]),
+          makeGymExercise('demo-g14-e5', 'ex-barbell-curl', 'Hauiskääntö tangolla', 75, [
+            [37.5, 10],
+            [37.5, 10],
+            [32.5, 10, 'drop'],
+          ]),
+        ],
+      },
+    },
+    {
+      daysAgo: 7,
+      durationMinutes: 58,
+      rpe: 8,
+      sessionTypes: ['gym'],
+      topicIds: ['topic-conditioning'],
+      techniqueIds: [],
+      notes: 'Terävä veto ja hyvä pystypunnerrus, 28 kg kuula hallitusti.',
+      gymWorkout: {
+        name: 'Voima B — Veto & räjähtävyys',
+        routineId: 'routine-strength-b',
+        exercises: [
+          makeGymExercise('demo-g15-e1', 'ex-trap-bar-deadlift', 'Trap bar -maastaveto', 180, [
+            [80, 5, 'warmup'],
+            [130, 5],
+            [130, 5],
+            [130, 5],
+          ]),
+          makeGymExercise('demo-g15-e2', 'ex-ohp', 'Pystypunnerrus tangolla', 120, [
+            [52.5, 6],
+            [52.5, 6],
+            [52.5, 6],
+          ]),
+          makeGymExercise('demo-g15-e3', 'ex-weighted-pull-up', 'Lisäpainoleuanveto', 150, [
+            [12.5, 6],
+            [12.5, 6],
+            [12.5, 6],
+          ]),
+          makeGymExercise('demo-g15-e4', 'ex-kb-swing', 'Kahvakuulaheilautus', 90, [
+            [28, 12],
+            [28, 12],
+            [28, 12],
+          ]),
+        ],
+      },
+    },
+    {
+      daysAgo: 2,
+      durationMinutes: 64,
+      rpe: 8,
+      sessionTypes: ['gym'],
+      topicIds: ['topic-conditioning'],
+      techniqueIds: [],
+      notes: 'Kyykky 100 kilolla kevyesti, penkissä uusi toistoennätys.',
+      gymWorkout: {
+        name: 'Voima A — Perusvoima',
+        routineId: 'routine-strength-a',
+        exercises: [
+          makeGymExercise('demo-g16-e1', 'ex-back-squat', 'Takakyykky', 180, [
+            [60, 5, 'warmup'],
+            [100, 5],
+            [100, 5],
+            [100, 5],
+          ]),
+          makeGymExercise('demo-g16-e2', 'ex-bench-press', 'Penkkipunnerrus', 150, [
+            [60, 5, 'warmup'],
+            [80, 6],
+            [80, 6],
+            [80, 7, 'failure'],
+          ]),
+          makeGymExercise('demo-g16-e3', 'ex-barbell-row', 'Kulmasoutu tangolla', 120, [
+            [72.5, 8],
+            [72.5, 8],
+            [72.5, 8],
+          ]),
+          makeGymExercise('demo-g16-e4', 'ex-pallof-press', 'Pallof press', 60, [
+            [20, 15],
+            [20, 15],
+            [20, 15],
+          ]),
+        ],
+      },
+    },
   ];
 
-  const sessions: TrainingSession[] = templates.map((tpl, index) => {
+  const sortedTemplates = [...templates].sort((a, b) => a.daysAgo - b.daysAgo);
+  const sessions: TrainingSession[] = sortedTemplates.map((tpl, index) => {
     const d = addDays(referenceDate, -tpl.daysAgo);
     const dateStr = toISODate(d);
     return {
@@ -811,6 +1424,7 @@ export function createDemoAppData(referenceDate: Date = new Date()): AppData {
       ...(tpl.roundDurationMinutes !== undefined
         ? { roundDurationMinutes: tpl.roundDurationMinutes }
         : {}),
+      ...(tpl.gymWorkout ? { gymWorkout: tpl.gymWorkout } : {}),
     };
   });
 

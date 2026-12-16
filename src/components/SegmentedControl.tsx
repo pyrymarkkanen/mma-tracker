@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 
 export interface SegmentedOption<T extends string> {
@@ -19,6 +19,13 @@ interface SegmentedControlProps<T extends string> {
   layoutGroupId?: string;
 }
 
+interface IndicatorRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 const INDICATOR_SPRING = {
   type: 'spring' as const,
   stiffness: 460,
@@ -26,7 +33,7 @@ const INDICATOR_SPRING = {
   mass: 0.75,
 };
 
-/** Segmented control with a Framer Motion sliding spring indicator and keyboard navigation. */
+/** Segmented control with a container-local sliding spring indicator and keyboard navigation. */
 export function SegmentedControl<T extends string>({
   options,
   value,
@@ -36,10 +43,52 @@ export function SegmentedControl<T extends string>({
   size = 'md',
   fullWidth = false,
   className = '',
-  layoutGroupId,
 }: SegmentedControlProps<T>) {
-  const autoId = useId();
-  const indicatorId = layoutGroupId ?? `segmented-indicator-${autoId}`;
+  const containerRef = useRef<HTMLDivElement>(null);
+  const btnRefs = useRef<Map<T, HTMLButtonElement>>(new Map());
+  const [indicatorRect, setIndicatorRect] = useState<IndicatorRect | null>(null);
+
+  const measureIndicator = useCallback(() => {
+    const btn = btnRefs.current.get(value);
+    if (!btn) {
+      setIndicatorRect(null);
+      return;
+    }
+    const next: IndicatorRect = {
+      left: btn.offsetLeft,
+      top: btn.offsetTop,
+      width: btn.offsetWidth,
+      height: btn.offsetHeight,
+    };
+    setIndicatorRect((prev) =>
+      prev &&
+      prev.left === next.left &&
+      prev.top === next.top &&
+      prev.width === next.width &&
+      prev.height === next.height
+        ? prev
+        : next
+    );
+  }, [value]);
+
+  useLayoutEffect(() => {
+    measureIndicator();
+  }, [measureIndicator, options]);
+
+  useLayoutEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return;
+    const container = containerRef.current;
+    if (!container) return;
+
+    const observer = new ResizeObserver(() => {
+      measureIndicator();
+    });
+    observer.observe(container);
+    const activeBtn = btnRefs.current.get(value);
+    if (activeBtn) observer.observe(activeBtn);
+
+    return () => observer.disconnect();
+  }, [measureIndicator, value, options]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
     if (options.length < 2) return;
@@ -52,17 +101,34 @@ export function SegmentedControl<T extends string>({
     }
   };
 
+  const hasIndicator = Boolean(indicatorRect && indicatorRect.width > 0 && indicatorRect.height > 0);
+
   const rootClass = [
     'segmented-control',
     size === 'sm' ? 'segmented-control-sm' : '',
     fullWidth ? 'segmented-control-full' : '',
+    hasIndicator ? 'has-indicator' : '',
     className,
   ]
     .filter(Boolean)
     .join(' ');
 
   return (
-    <div className={rootClass} role={role} aria-label={ariaLabel}>
+    <div ref={containerRef} className={rootClass} role={role} aria-label={ariaLabel}>
+      {hasIndicator && indicatorRect && (
+        <motion.span
+          className="segmented-btn-indicator"
+          initial={false}
+          animate={{
+            x: indicatorRect.left,
+            y: indicatorRect.top,
+            width: indicatorRect.width,
+            height: indicatorRect.height,
+          }}
+          transition={INDICATOR_SPRING}
+          aria-hidden="true"
+        />
+      )}
       {options.map((opt, idx) => {
         const isActive = opt.value === value;
         const ariaState =
@@ -71,6 +137,10 @@ export function SegmentedControl<T extends string>({
         return (
           <button
             key={opt.value}
+            ref={(el) => {
+              if (el) btnRefs.current.set(opt.value, el);
+              else btnRefs.current.delete(opt.value);
+            }}
             type="button"
             role={role === 'tablist' ? 'tab' : undefined}
             aria-label={opt.ariaLabel}
@@ -79,14 +149,6 @@ export function SegmentedControl<T extends string>({
             onClick={() => onChange(opt.value)}
             onKeyDown={(e) => handleKeyDown(e, idx)}
           >
-            {isActive && (
-              <motion.span
-                layoutId={indicatorId}
-                className="segmented-btn-indicator"
-                transition={INDICATOR_SPRING}
-                aria-hidden="true"
-              />
-            )}
             <span className="segmented-btn-label">{opt.label}</span>
           </button>
         );

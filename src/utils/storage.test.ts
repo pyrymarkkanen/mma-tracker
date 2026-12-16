@@ -222,4 +222,38 @@ describe('storage JSON export/import', () => {
     expect(imported.techniques[1].stanceAware).toBeUndefined();
     expect(imported.techniques[1].stances).toBeUndefined();
   });
+
+  it('round-trips gymWorkout sessions and gym preferences in JSON backups', () => {
+    const demo = createDemoAppData(new Date(2026, 11, 16));
+    const prefs = {
+      ...createDefaultPreferences(),
+      customGymExercises: [
+        {
+          id: 'ex-custom-1',
+          name: 'Hiekkasäkkikanto',
+          muscleGroup: 'full_body' as const,
+          equipment: 'other' as const,
+          defaultRestSeconds: 90,
+          isCustom: true,
+        },
+      ],
+      gymExerciseNotes: {
+        'ex-back-squat': 'Vyö työsarjoissa',
+      },
+      pinnedGymExerciseIds: ['ex-back-squat', 'ex-bench-press'],
+    };
+
+    const json = exportAppDataJson(demo, prefs);
+    const imported = importAppDataJson(json);
+
+    const gymSession = imported.sessions.find((s) => s.sessionTypes.includes('gym'));
+    expect(gymSession?.gymWorkout?.name).toBeTruthy();
+    expect(gymSession?.gymWorkout?.exercises.length).toBeGreaterThan(0);
+    expect(imported.preferences?.customGymExercises).toHaveLength(1);
+    expect(imported.preferences?.gymExerciseNotes?.['ex-back-squat']).toBe('Vyö työsarjoissa');
+    expect(imported.preferences?.pinnedGymExerciseIds).toEqual([
+      'ex-back-squat',
+      'ex-bench-press',
+    ]);
+  });
 });

@@ -15,7 +15,7 @@ import {
   normalizeTechniqueStanceFields,
   sanitizeRelatedIds,
 } from './stance';
-import { sanitizeSafeUrl } from './storage';
+import { sanitizeGymWorkout, sanitizeSafeUrl } from './storage';
 
 export const SYNC_META_KEY = 'reflexion_sync_meta_v1';
 export const SEED_EPOCH = '1970-01-01T00:00:00.000Z';
@@ -76,6 +76,7 @@ export interface RemoteSessionRow {
   next_focus?: string;
   sparring_rounds?: number | null;
   round_duration_minutes?: number | null;
+  gym_workout?: unknown;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
@@ -90,6 +91,10 @@ export interface RemotePreferencesRow {
   templates: unknown;
   custom_timer_presets: unknown;
   dismissed_proficiency_nudges: unknown;
+  gym_routines?: unknown;
+  custom_gym_exercises?: unknown;
+  gym_exercise_notes?: unknown;
+  pinned_gym_exercise_ids?: string[];
   updated_at: string;
 }
 
@@ -127,6 +132,7 @@ const VALID_SESSION_TYPES = new Set<SessionType>([
   'drill',
   'sparring',
   'conditioning',
+  'gym',
   'other',
 ]);
 
@@ -341,6 +347,7 @@ function sanitizeSessionFromRemote(row: RemoteSessionRow): TrainingSession {
     typeof row.next_focus === 'string' && row.next_focus.trim().length > 0
       ? row.next_focus.trim().slice(0, 280)
       : undefined;
+  const gymWorkout = sanitizeGymWorkout(row.gym_workout);
 
   return {
     id: row.id,
@@ -359,6 +366,7 @@ function sanitizeSessionFromRemote(row: RemoteSessionRow): TrainingSession {
     createdAt: row.created_at,
     ...(sparringRounds !== undefined ? { sparringRounds } : {}),
     ...(roundDurationMinutes !== undefined ? { roundDurationMinutes } : {}),
+    ...(gymWorkout ? { gymWorkout } : {}),
   };
 }
 
@@ -371,6 +379,12 @@ function sanitizePreferencesFromRemote(row: RemotePreferencesRow): UserPreferenc
     templates: row.templates,
     customTimerPresets: row.custom_timer_presets,
     dismissedProficiencyNudges: row.dismissed_proficiency_nudges,
+    ...(row.gym_routines !== undefined ? { gymRoutines: row.gym_routines } : {}),
+    ...(row.custom_gym_exercises !== undefined ? { customGymExercises: row.custom_gym_exercises } : {}),
+    ...(row.gym_exercise_notes !== undefined ? { gymExerciseNotes: row.gym_exercise_notes } : {}),
+    ...(row.pinned_gym_exercise_ids !== undefined
+      ? { pinnedGymExerciseIds: row.pinned_gym_exercise_ids }
+      : {}),
   });
 }
 
@@ -388,6 +402,10 @@ function toRemotePreferences(
     templates: prefs.templates,
     custom_timer_presets: prefs.customTimerPresets,
     dismissed_proficiency_nudges: prefs.dismissedProficiencyNudges,
+    gym_routines: prefs.gymRoutines ?? [],
+    custom_gym_exercises: prefs.customGymExercises ?? [],
+    gym_exercise_notes: prefs.gymExerciseNotes ?? {},
+    pinned_gym_exercise_ids: prefs.pinnedGymExerciseIds ?? [],
     updated_at: updatedAt,
   };
 }
@@ -604,6 +622,7 @@ export function mergeAppDataWithRemote(
       next_focus: session.nextFocus ?? '',
       sparring_rounds: session.sparringRounds ?? null,
       round_duration_minutes: session.roundDurationMinutes ?? null,
+      gym_workout: session.gymWorkout ?? null,
       created_at: session.createdAt,
       updated_at: updatedAt,
       deleted_at: null,
@@ -889,38 +908,48 @@ export async function pushSyncPlan(
   }
 
   if (plan.sessionsToUpsert.length > 0) {
-    const { error } = await client
-      .from('training_sessions')
-      .upsert(plan.sessionsToUpsert, { onConflict: 'user_id,id' });
-    if (error) {
-      if (isMissingTableOrColumnError(error)) {
-        const withoutNextFocus = plan.sessionsToUpsert.map(({ next_focus: _nf, ...rest }) => rest);
-        const retryNextFocus = await client
-          .from('training_sessions')
-          .upsert(withoutNextFocus, { onConflict: 'user_id,id' });
-        if (retryNextFocus.error) {
-          if (isMissingTableOrColumnError(retryNextFocus.error)) {
-            const legacyRows = plan.sessionsToUpsert.map(
-              ({
-                next_focus: _nf,
-                sparring_rounds: _sr,
-                round_duration_minutes: _rd,
-                ...rest
-              }) => rest
+    const stripSteps: Array<Array<keyof RemoteSessionRow>> = [
+      [],
+      ['gym_workout'],
+      ['gym_workout', 'next_focus'],
+      ['gym_workout', 'next_focus', 'sparring_rounds', 'round_duration_minutes'],
+    ];
+
+    let lastUpsertError: { code?: string; message?: string } | null = null;
+    let prevAttemptKeys = '';
+
+    for (const keysToStrip of stripSteps) {
+      const stripSet = new Set<string>(keysToStrip);
+      const rows =
+        keysToStrip.length === 0
+          ? plan.sessionsToUpsert
+          : plan.sessionsToUpsert.map((row) =>
+              Object.fromEntries(
+                Object.entries(row).filter(([k]) => !stripSet.has(k))
+              )
             );
-            const retryLegacy = await client
-              .from('training_sessions')
-              .upsert(legacyRows, { onConflict: 'user_id,id' });
-            if (retryLegacy.error) {
-              throw new Error(`Treenien tallennus epäonnistui: ${retryLegacy.error.message}`);
-            }
-          } else {
-            throw new Error(`Treenien tallennus epäonnistui: ${retryNextFocus.error.message}`);
-          }
-        }
-      } else {
-        throw new Error(`Treenien tallennus epäonnistui: ${error.message}`);
+
+      const attemptKeys = rows[0] ? Object.keys(rows[0]).sort().join(',') : '';
+      if (keysToStrip.length > 0 && attemptKeys === prevAttemptKeys) {
+        continue;
       }
+      prevAttemptKeys = attemptKeys;
+
+      const { error } = await client
+        .from('training_sessions')
+        .upsert(rows, { onConflict: 'user_id,id' });
+      if (!error) {
+        lastUpsertError = null;
+        break;
+      }
+      lastUpsertError = error;
+      if (!isMissingTableOrColumnError(error)) {
+        break;
+      }
+    }
+
+    if (lastUpsertError) {
+      throw new Error(`Treenien tallennus epäonnistui: ${lastUpsertError.message}`);
     }
   }
 
@@ -928,8 +957,24 @@ export async function pushSyncPlan(
     const { error } = await client
       .from('user_preferences')
       .upsert(plan.preferencesToUpsert, { onConflict: 'user_id' });
-    if (error && !isMissingTableOrColumnError(error)) {
-      throw new Error(`Asetusten tallennus epäonnistui: ${error.message}`);
+    if (error) {
+      if (isMissingTableOrColumnError(error)) {
+        const {
+          gym_routines: _gr,
+          custom_gym_exercises: _cge,
+          gym_exercise_notes: _gen,
+          pinned_gym_exercise_ids: _pge,
+          ...legacyPrefs
+        } = plan.preferencesToUpsert;
+        const retryLegacyPrefs = await client
+          .from('user_preferences')
+          .upsert(legacyPrefs, { onConflict: 'user_id' });
+        if (retryLegacyPrefs.error && !isMissingTableOrColumnError(retryLegacyPrefs.error)) {
+          throw new Error(`Asetusten tallennus epäonnistui: ${retryLegacyPrefs.error.message}`);
+        }
+      } else {
+        throw new Error(`Asetusten tallennus epäonnistui: ${error.message}`);
+      }
     }
   }
 

@@ -361,6 +361,7 @@ export interface WeeklyTrendPoint {
   drill: number;
   sparring: number;
   conditioning: number;
+  gym: number;
   other: number;
 }
 
@@ -389,6 +390,7 @@ export function getWeeklyLoadTrend(
       drill: 0,
       sparring: 0,
       conditioning: 0,
+      gym: 0,
       other: 0,
     });
   }
@@ -426,12 +428,13 @@ export interface SessionTypeBreakdownItem {
 export function getSessionTypeBreakdown(
   sessions: TrainingSession[]
 ): SessionTypeBreakdownItem[] {
-  const types: SessionType[] = ['technique', 'drill', 'sparring', 'conditioning', 'other'];
+  const types: SessionType[] = ['technique', 'drill', 'sparring', 'conditioning', 'gym', 'other'];
   const counts: Record<SessionType, number> = {
     technique: 0,
     drill: 0,
     sparring: 0,
     conditioning: 0,
+    gym: 0,
     other: 0,
   };
 

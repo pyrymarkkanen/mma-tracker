@@ -3,6 +3,7 @@ import { useTraining } from '../../context/TrainingContext';
 import { QuickLogPreselect, TimeRange, TrainingSession } from '../../types/training';
 import {
   AcwrResult,
+  calculateAcwr,
   calculateKpiDeltas,
   calculateKpis,
   filterSessionsByPreviousRange,
@@ -15,12 +16,16 @@ import {
   getWeeklyLoadTrend,
   TechniqueStat,
 } from '../../utils/analytics';
+import { isMmaSession } from '../../utils/gymAnalytics';
 import { ActivityHeatmap } from '../ActivityHeatmap';
 import { SegmentedControl } from '../SegmentedControl';
 import { HeroTrendCard } from './HeroTrendCard';
+import { StrengthTrendsSection } from './StrengthTrendsSection';
 import { TechniqueOverviewCard } from './TechniqueOverviewCard';
 import { TrainingDistributionCard } from './TrainingDistributionCard';
 import { TrendsTelemetryStrip } from './TrendsTelemetryStrip';
+
+export type TrendsCategory = 'overview' | 'mma' | 'strength';
 
 interface TrendsPanelProps {
   todayKey: string;
@@ -32,6 +37,7 @@ interface TrendsPanelProps {
   onQuickLog: (preselect?: QuickLogPreselect) => void;
   onEditSession: (session: TrainingSession) => void;
   onOpenTechniques?: () => void;
+  onOpenExerciseDetail: (exerciseId: string) => void;
 }
 
 const DASHBOARD_STATE_KEY = 'reflexion_dashboard_filters_v1';
@@ -54,6 +60,20 @@ function loadSavedTopicMetric(): 'sessions' | 'minutes' {
   }
 }
 
+function loadSavedTrendsCategory(): TrendsCategory {
+  try {
+    const raw = window.sessionStorage.getItem(DASHBOARD_STATE_KEY);
+    if (!raw) return 'overview';
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (parsed.category === 'mma' || parsed.category === 'strength') {
+      return parsed.category;
+    }
+    return 'overview';
+  } catch {
+    return 'overview';
+  }
+}
+
 export const TrendsPanel: React.FC<TrendsPanelProps> = ({
   todayKey,
   acwr,
@@ -64,11 +84,13 @@ export const TrendsPanel: React.FC<TrendsPanelProps> = ({
   onQuickLog,
   onEditSession,
   onOpenTechniques,
+  onOpenExerciseDetail,
 }) => {
   const { data } = useTraining();
   const [topicMetric, setTopicMetric] = useState<'sessions' | 'minutes'>(() =>
     loadSavedTopicMetric()
   );
+  const [category, setCategory] = useState<TrendsCategory>(() => loadSavedTrendsCategory());
 
   useEffect(() => {
     try {
@@ -76,34 +98,45 @@ export const TrendsPanel: React.FC<TrendsPanelProps> = ({
       const parsed = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
       window.sessionStorage.setItem(
         DASHBOARD_STATE_KEY,
-        JSON.stringify({ ...parsed, range, topicMetric })
+        JSON.stringify({ ...parsed, range, topicMetric, category })
       );
     } catch {
       // Ignore storage errors
     }
-  }, [range, topicMetric]);
+  }, [range, topicMetric, category]);
+
+  const baseSessions = useMemo(
+    () => (category === 'mma' ? data.sessions.filter(isMmaSession) : data.sessions),
+    [data.sessions, category]
+  );
+
+  const activeAcwr = useMemo(
+    () => (category === 'mma' ? calculateAcwr(baseSessions) : acwr),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [category, baseSessions, acwr, todayKey]
+  );
 
   const filteredSessions = useMemo(
-    () => filterSessionsByRange(data.sessions, range),
+    () => filterSessionsByRange(baseSessions, range),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data.sessions, range, todayKey]
+    [baseSessions, range, todayKey]
   );
 
   const kpis = useMemo(
-    () => calculateKpis(data.sessions, filteredSessions),
+    () => calculateKpis(baseSessions, filteredSessions),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data.sessions, filteredSessions, todayKey]
+    [baseSessions, filteredSessions, todayKey]
   );
 
   const previousSessions = useMemo(
-    () => filterSessionsByPreviousRange(data.sessions, range),
+    () => filterSessionsByPreviousRange(baseSessions, range),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data.sessions, range, todayKey]
+    [baseSessions, range, todayKey]
   );
 
   const previousKpis = useMemo(
-    () => (previousSessions ? calculateKpis(data.sessions, previousSessions) : null),
-    [data.sessions, previousSessions]
+    () => (previousSessions ? calculateKpis(baseSessions, previousSessions) : null),
+    [baseSessions, previousSessions]
   );
 
   const kpiDeltas = useMemo(
@@ -122,9 +155,9 @@ export const TrendsPanel: React.FC<TrendsPanelProps> = ({
   );
 
   const rangeTechStats = useMemo(
-    () => getTechniqueStats(data.sessions, filteredSessions, data.techniques, data.topics),
+    () => getTechniqueStats(baseSessions, filteredSessions, data.techniques, data.topics),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data.sessions, filteredSessions, data.techniques, data.topics, todayKey]
+    [baseSessions, filteredSessions, data.techniques, data.topics, todayKey]
   );
 
   const topTechniques = useMemo(
@@ -138,16 +171,16 @@ export const TrendsPanel: React.FC<TrendsPanelProps> = ({
 
   const trendWeeks = range === 'all' ? 16 : range === '90d' ? 13 : 8;
   const weeklyTrend = useMemo(
-    () => getWeeklyLoadTrend(data.sessions, trendWeeks),
+    () => getWeeklyLoadTrend(baseSessions, trendWeeks),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data.sessions, trendWeeks, todayKey]
+    [baseSessions, trendWeeks, todayKey]
   );
 
   const acwrDays = range === '7d' ? 14 : range === '90d' ? 60 : range === 'all' ? 90 : 28;
   const acwrTrend = useMemo(
-    () => getAcwrTrend(data.sessions, acwrDays),
+    () => getAcwrTrend(baseSessions, acwrDays),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data.sessions, acwrDays, todayKey]
+    [baseSessions, acwrDays, todayKey]
   );
 
   const typeBreakdown = useMemo(
@@ -160,7 +193,20 @@ export const TrendsPanel: React.FC<TrendsPanelProps> = ({
 
   return (
     <div className="trends-panel">
-      <div className="trends-toolbar">
+      <div className="trends-toolbar trends-toolbar-split">
+        <SegmentedControl<TrendsCategory>
+          role="tablist"
+          ariaLabel="Trendien näkymä"
+          layoutGroupId="trends-category-tab"
+          value={category}
+          onChange={setCategory}
+          options={[
+            { value: 'overview', label: 'Yhteenveto' },
+            { value: 'mma', label: 'Laji' },
+            { value: 'strength', label: 'Voima' },
+          ]}
+        />
+
         <SegmentedControl<TimeRange>
           role="group"
           ariaLabel="Aikaväli"
@@ -171,41 +217,73 @@ export const TrendsPanel: React.FC<TrendsPanelProps> = ({
         />
       </div>
 
-      <TrendsTelemetryStrip
-        kpis={kpis}
-        kpiDeltas={kpiDeltas}
-        sparringStats={sparringStats}
-        range={range}
-      />
+      {category === 'overview' && (
+        <>
+          <TrendsTelemetryStrip
+            kpis={kpis}
+            kpiDeltas={kpiDeltas}
+            sparringStats={sparringStats}
+            range={range}
+          />
 
-      <HeroTrendCard
-        weeklyTrend={weeklyTrend}
-        trendWeeks={trendWeeks}
-        acwr={acwr}
-        acwrTrend={acwrTrend}
-        acwrDays={acwrDays}
-      />
+          <HeroTrendCard
+            weeklyTrend={weeklyTrend}
+            trendWeeks={trendWeeks}
+            acwr={activeAcwr}
+            acwrTrend={acwrTrend}
+            acwrDays={acwrDays}
+          />
 
-      <TrainingDistributionCard
-        topicDist={topicDist}
-        topicMetric={topicMetric}
-        onChangeMetric={setTopicMetric}
-        typeBreakdown={typeBreakdown}
-      />
+          <ActivityHeatmap
+            sessions={data.sessions}
+            onSelectDayLog={(date) => onQuickLog({ date })}
+            onEditSession={onEditSession}
+          />
+        </>
+      )}
 
-      <ActivityHeatmap
-        sessions={data.sessions}
-        onSelectDayLog={(date) => onQuickLog({ date })}
-        onEditSession={onEditSession}
-      />
+      {category === 'mma' && (
+        <>
+          <TrendsTelemetryStrip
+            kpis={kpis}
+            kpiDeltas={kpiDeltas}
+            sparringStats={sparringStats}
+            range={range}
+          />
 
-      <TechniqueOverviewCard
-        topTechniques={topTechniques}
-        allRustyTechniques={allRustyTechniques}
-        allUnpracticedTechniques={allUnpracticedTechniques}
-        onQuickLog={onQuickLog}
-        onOpenTechniques={onOpenTechniques}
-      />
+          <HeroTrendCard
+            weeklyTrend={weeklyTrend}
+            trendWeeks={trendWeeks}
+            acwr={activeAcwr}
+            acwrTrend={acwrTrend}
+            acwrDays={acwrDays}
+          />
+
+          <TrainingDistributionCard
+            topicDist={topicDist}
+            topicMetric={topicMetric}
+            onChangeMetric={setTopicMetric}
+            typeBreakdown={typeBreakdown}
+          />
+
+          <TechniqueOverviewCard
+            topTechniques={topTechniques}
+            allRustyTechniques={allRustyTechniques}
+            allUnpracticedTechniques={allUnpracticedTechniques}
+            onQuickLog={onQuickLog}
+            onOpenTechniques={onOpenTechniques}
+          />
+        </>
+      )}
+
+      {category === 'strength' && (
+        <StrengthTrendsSection
+          sessions={data.sessions}
+          range={range}
+          todayKey={todayKey}
+          onOpenExerciseDetail={onOpenExerciseDetail}
+        />
+      )}
     </div>
   );
 };

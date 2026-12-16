@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { motion } from 'framer-motion';
 import {
   Activity,
@@ -17,14 +17,17 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useGymWorkout } from '../context/GymWorkoutContext';
 import { useTimer } from '../context/TimerContext';
 import { useTraining } from '../context/TrainingContext';
+import { useElasticOverscroll } from '../hooks/useElasticOverscroll';
 import { triggerHaptic } from '../utils/haptics';
+import { GymMiniBar } from './gym/GymMiniBar';
 import { HeaderActionsContext, MobileHeaderSyncPill } from './MobileHeaderActions';
 import { ReflexionLogo } from './ReflexionLogo';
 import { TimerMiniBar } from './TimerMiniBar';
 
-export type NavTab = 'today' | 'techniques' | 'timer' | 'history' | 'settings';
+export type NavTab = 'today' | 'library' | 'timer' | 'history' | 'settings';
 
 interface LayoutProps {
   activeTab: NavTab;
@@ -38,7 +41,7 @@ interface LayoutProps {
 
 const PRIMARY_NAV_ITEMS: { id: Exclude<NavTab, 'settings'>; label: string; icon: LucideIcon }[] = [
   { id: 'today', label: 'Tänään', icon: Activity },
-  { id: 'techniques', label: 'Tekniikat', icon: BookOpen },
+  { id: 'library', label: 'Kirjasto', icon: BookOpen },
   { id: 'timer', label: 'Ajastin', icon: Timer },
   { id: 'history', label: 'Historia', icon: CalendarDays },
 ];
@@ -53,6 +56,7 @@ export const Layout: React.FC<LayoutProps> = ({
 }) => {
   const { user, isConfigured } = useAuth();
   const { isSessionInProgress } = useTimer();
+  const { activeWorkout, displayMode } = useGymWorkout();
   const {
     toast,
     dismissToast,
@@ -63,7 +67,16 @@ export const Layout: React.FC<LayoutProps> = ({
     syncNow,
   } = useTraining();
 
+  const mainContentRef = useRef<HTMLElement>(null);
+  useElasticOverscroll({
+    scrollContainer: 'window',
+    contentRef: mainContentRef,
+    resetKey: activeTab,
+  });
+
   const showTimerBar = (activeTab !== 'timer' || quickLogOpen) && isSessionInProgress;
+  const showGymBar = Boolean(activeWorkout && displayMode === 'minimized');
+  const floatingBarCount = (showTimerBar ? 1 : 0) + (showGymBar ? 1 : 0);
 
   // Dynamic sync alert: hidden when healthy or local-only; shown only when syncing, pending, offline, or error.
   const dynamicSyncAlert: MobileHeaderSyncPill | null = useMemo(() => {
@@ -118,7 +131,11 @@ export const Layout: React.FC<LayoutProps> = ({
 
   return (
     <HeaderActionsContext.Provider value={headerActionsCtx}>
-      <div className={`app-shell ${showTimerBar ? 'has-timer-bar' : ''}`}>
+      <div
+        className={`app-shell ${floatingBarCount >= 1 ? 'has-timer-bar' : ''} ${
+          floatingBarCount >= 2 ? 'has-dual-bars' : ''
+        }`}
+      >
         <a href="#main-content" className="skip-link">
           Siirry sisältöön
         </a>
@@ -210,15 +227,20 @@ export const Layout: React.FC<LayoutProps> = ({
           </div>
         </aside>
 
-        <main id="main-content" tabIndex={-1} className="main-content">
+        <main id="main-content" ref={mainContentRef} tabIndex={-1} className="main-content">
           {children}
         </main>
 
-        <TimerMiniBar
-          activeTab={activeTab}
-          quickLogOpen={quickLogOpen}
-          onOpenTimer={() => onTabChange('timer')}
-        />
+        {floatingBarCount > 0 && (
+          <div className="floating-bars-stack">
+            <GymMiniBar />
+            <TimerMiniBar
+              activeTab={activeTab}
+              quickLogOpen={quickLogOpen}
+              onOpenTimer={() => onTabChange('timer')}
+            />
+          </div>
+        )}
 
         <nav className="bottom-nav" aria-label="Mobiilinavigaatio">
           {PRIMARY_NAV_ITEMS.slice(0, 2).map((item) => {

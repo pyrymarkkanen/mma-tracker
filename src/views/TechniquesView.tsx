@@ -33,6 +33,7 @@ import { getAllRelatedTechniqueIds, getTechniqueStanceView, STANCES } from '../u
 
 interface TechniquesViewProps {
   onQuickLog: (preselect?: QuickLogPreselect) => void;
+  embedded?: boolean;
 }
 
 type SortKey = 'rusty' | 'most' | 'proficiency' | 'name';
@@ -125,7 +126,10 @@ function loadSavedTechniquesState(): Omit<SavedTechniquesState, 'onlyRusty' | 'o
   }
 }
 
-export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) => {
+export const TechniquesView: React.FC<TechniquesViewProps> = ({
+  onQuickLog,
+  embedded = false,
+}) => {
   const {
     data,
     preferences,
@@ -438,11 +442,9 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
   ];
 
   return (
-    <div className="page-narrow stack-sm">
-      {/* Compact Header with Inline Stance & + Add Button */}
-      <div className="page-header page-header-tight">
-        <div className="tech-title-cluster">
-          <h1 className="page-title">Tekniikat</h1>
+    <div className={embedded ? 'stack-sm' : 'page-narrow stack-sm'}>
+      {embedded ? (
+        <div className="tech-embedded-toolbar">
           <SegmentedControl
             role="tablist"
             ariaLabel="Otteluasento"
@@ -452,21 +454,46 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
             onChange={handleGlobalStanceChange}
             options={STANCES.map((s) => ({ value: s, label: STANCE_LABELS[s] }))}
           />
-        </div>
-
-        <div className="page-header-actions">
           <button
             type="button"
-            className="mobile-icon-btn tech-add-icon-btn"
+            className="btn btn-secondary btn-sm"
             aria-label="Uusi tekniikka"
             title="Uusi tekniikka"
             onClick={() => setAddTechOpen(true)}
           >
-            <Plus size={18} />
+            <Plus size={15} />
+            <span>Uusi tekniikka</span>
           </button>
-          <MobileHeaderActions />
         </div>
-      </div>
+      ) : (
+        <div className="page-header page-header-tight">
+          <div className="tech-title-cluster">
+            <h1 className="page-title">Tekniikat</h1>
+            <SegmentedControl
+              role="tablist"
+              ariaLabel="Otteluasento"
+              size="sm"
+              layoutGroupId="tech-stance-tab"
+              value={activeStance}
+              onChange={handleGlobalStanceChange}
+              options={STANCES.map((s) => ({ value: s, label: STANCE_LABELS[s] }))}
+            />
+          </div>
+
+          <div className="page-header-actions">
+            <button
+              type="button"
+              className="mobile-icon-btn tech-add-icon-btn"
+              aria-label="Uusi tekniikka"
+              title="Uusi tekniikka"
+              onClick={() => setAddTechOpen(true)}
+            >
+              <Plus size={18} />
+            </button>
+            <MobileHeaderActions />
+          </div>
+        </div>
+      )}
 
       {/* Merged Horizontal Swipeable KPI-Filter Strip */}
       <section className="tech-kpi-strip" aria-label="Tekniikkakirjaston yhteenveto">
@@ -516,7 +543,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({ onQuickLog }) =>
             type="text"
             className="input input-has-search-icon"
             aria-label="Hae tekniikkaa"
-            placeholder="Hae tekniikkaa tai positiota..."
+            placeholder="Hae tekniikkaa..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />

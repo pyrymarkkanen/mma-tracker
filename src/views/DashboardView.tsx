@@ -36,6 +36,7 @@ interface DashboardViewProps {
   onQuickLog: (preselect?: QuickLogPreselect) => void;
   onEditSession: (session: TrainingSession) => void;
   onOpenTechniques?: () => void;
+  onOpenExerciseDetail: (exerciseId: string) => void;
 }
 
 const DASHBOARD_STATE_KEY = 'reflexion_dashboard_filters_v1';
@@ -96,6 +97,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onQuickLog,
   onEditSession,
   onOpenTechniques,
+  onOpenExerciseDetail,
 }) => {
   const {
     data,
@@ -350,6 +352,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             onQuickLog={onQuickLog}
             onEditSession={onEditSession}
             onOpenTechniques={onOpenTechniques}
+            onOpenExerciseDetail={onOpenExerciseDetail}
           />
         </Suspense>
       ) : (

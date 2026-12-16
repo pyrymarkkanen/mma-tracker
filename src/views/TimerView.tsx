@@ -265,36 +265,6 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
         </div>
 
         <div className="page-header-actions">
-          <button
-            type="button"
-            className={`mobile-icon-btn ${showCustomize ? 'active' : ''}`}
-            aria-expanded={showCustomize}
-            aria-label="Mukauta aikoja"
-            title="Mukauta aikoja"
-            onClick={() => setShowCustomize(true)}
-          >
-            <SlidersHorizontal size={17} />
-          </button>
-          <button
-            type="button"
-            className={`mobile-icon-btn ${!soundEnabled ? 'is-muted' : ''}`}
-            onClick={toggleSound}
-            aria-pressed={soundEnabled}
-            aria-label={soundEnabled ? 'Mykistä äänet' : 'Ota äänet käyttöön'}
-            title={soundEnabled ? 'Äänet päällä' : 'Äänet pois'}
-          >
-            {soundEnabled ? <Volume2 size={17} /> : <VolumeX size={17} />}
-          </button>
-          <button
-            type="button"
-            className="mobile-icon-btn"
-            aria-pressed={focusMode}
-            aria-label={focusMode ? 'Poistu koko näytön salitilasta' : 'Avaa koko näytön salitila'}
-            title={focusMode ? 'Pienennä (Esc)' : 'Salitila'}
-            onClick={() => setFocusMode((v) => !v)}
-          >
-            {focusMode ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
-          </button>
           <MobileHeaderActions />
         </div>
       </div>
@@ -427,12 +397,12 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
         )}
 
         <div className="timer-meta-strip">
-          <span>
+          <span className="timer-meta-item">
             Seuraavaksi: <strong>{nextPhaseText}</strong>
           </span>
-          <span aria-hidden="true">&middot;</span>
-          <span>
-            Kokonaisaika: <strong className="tabular-nums">{formatClock(totalRemainingWorkoutSeconds)}</strong>
+          <span className="timer-meta-item">
+            Kokonaisaika:{' '}
+            <strong className="tabular-nums">{formatClock(totalRemainingWorkoutSeconds)}</strong>
           </span>
           {wakeLockActive && (
             <span className="badge badge-success">
@@ -476,6 +446,48 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
             Nollaa
           </button>
         </div>
+
+        {!focusMode && (
+          <div className="timer-utility-bar" role="group" aria-label="Ajastimen asetukset">
+            <button
+              type="button"
+              className={`timer-utility-btn ${showCustomize ? 'active' : ''}`}
+              aria-expanded={showCustomize}
+              aria-label="Mukauta aikoja"
+              title="Mukauta aikoja"
+              onClick={() => setShowCustomize(true)}
+            >
+              <SlidersHorizontal size={14} aria-hidden="true" />
+              <span>Mukauta</span>
+            </button>
+            <button
+              type="button"
+              className={`timer-utility-btn ${!soundEnabled ? 'is-muted' : ''}`}
+              onClick={toggleSound}
+              aria-pressed={soundEnabled}
+              aria-label={soundEnabled ? 'Mykistä äänet' : 'Ota äänet käyttöön'}
+              title={soundEnabled ? 'Äänet päällä' : 'Äänet pois'}
+            >
+              {soundEnabled ? (
+                <Volume2 size={14} aria-hidden="true" />
+              ) : (
+                <VolumeX size={14} aria-hidden="true" />
+              )}
+              <span>{soundEnabled ? 'Äänet' : 'Mykistetty'}</span>
+            </button>
+            <button
+              type="button"
+              className="timer-utility-btn"
+              aria-pressed={focusMode}
+              aria-label="Avaa koko näytön salitila"
+              title="Salitila"
+              onClick={() => setFocusMode(true)}
+            >
+              <Maximize2 size={14} aria-hidden="true" />
+              <span>Salitila</span>
+            </button>
+          </div>
+        )}
 
         {(activeFocus !== null || focusTechniques.length > 0) && (
           <div className="timer-focus-strip" aria-label="Treenin focus">

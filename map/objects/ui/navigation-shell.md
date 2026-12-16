@@ -3,9 +3,9 @@ type: object
 cluster: ui
 universe: live
 status: verified
-verified_at: 2026-12-15
-verified_ref: tactical-obsidian-overhaul
-description: Sovelluskuori (App, Layout, Modal, AuthModal, SegmentedControl, MobileHeaderActions), 4 välilehteä + QuickLog-overlay, Framer Motion -jousianimaatiot ja Tactical Obsidian -väritokenit
+verified_at: 2026-12-16
+verified_ref: gym-tracking-v1
+description: Sovelluskuori (App, Layout, Modal, AuthModal, SegmentedControl, MobileHeaderActions), Kirjasto-välilehti, Spotify-mallinen GymWorkoutOverlay + GymMiniBar, WorkoutTypePickerModal, ExerciseDetailModal ja Tactical Obsidian -väritokenit
 entity: src/App.tsx
 ---
 
@@ -19,20 +19,22 @@ Sovellus käyttää kevyttä URL-hash-synkronoitua välilehtireititystä (`activ
 
 ## Shape
 
-- `NavTab = 'today' | 'techniques' | 'timer' | 'history' | 'settings'`
+- `NavTab = 'today' | 'library' | 'timer' | 'history' | 'settings'` (`#library`, takautuvasti yhteensopiva `#techniques`-alias)
 - `HomeSubView = 'today' | 'trends'` (`sessionStorage` + `#trends` hash)
-- Provider-järjestys: `AuthProvider` → `TrainingProvider` → `TimerProvider` → `AppContent`
-- `AppContent`-tila: `activeTab`, `homeSubView`, `quickLogOpen`, `editingSession`, `preselect`, `authModalOpen` (+ `quickLogBeforeCloseRef` tallentamattomien muokkausten suojaksi)
-- `Modal.tsx`: keskitetty modaalipino (`backdropClassName?: string`, focus trap, ylin-modaali-`Escape`, viitelaskettu `body`-scroll-lukko, `autoFocusDesktopOnly` mobiilinäppäimistön ehkäisemiseksi)
-- Globaali eräajastimen kelluva minipalkki (`TimerMiniBar`) renderöidään `Layout.tsx`:ssä muilla välilehdillä (tai aina kun `quickLogOpen === true`) ajastimen ollessa käynnissä/tauolla (`z-index: 82`, `3px` semanttinen vasen reunus) ja lisää `.app-shell`-elementtiin `.has-timer-bar`-luokan
+- Provider-järjestys: `AuthProvider` → `TrainingProvider` → `TimerProvider` → `GymWorkoutProvider` → `AppContent`
+- `AppContent`-tila: `activeTab`, `homeSubView`, `quickLogOpen`, `editingSession`, `preselect`, `authModalOpen`, `workoutTypePickerOpen`, `gymStartSheetOpen`, `selectedExerciseId` (+ `quickLogBeforeCloseRef`)
+- `Modal.tsx`: keskitetty modaalipino (`z-index: 85`, focus trap, ylin-modaali-`Escape`, viitelaskettu `body`-scroll-lukko)
+- Kelluva palkkipino (`.floating-bars-stack`, `z-index: 82`): pinouttaa päällekkäin `GymMiniBar`:n (pienennetty aktiivinen salitreeni) ja `TimerMiniBar`:n (eräajastin) ja asettaa `.app-shell`-elementtiin `.has-timer-bar` / `.has-dual-bars` -luokat
+- Globaali salikerros (`GymWorkoutOverlay`, `z-index: 83`): täyden ruudun aktiivinen salitila alavalikon ja palkkipinon päällä mutta modaalien (`ExerciseDetailModal`, `ConfirmDialog`) alla
+- `GymWorkoutOverlay`, `QuickLogView` ja `Layout`: mobiilin kosketuselastisuus (`useElasticOverscroll` / `src/hooks/useElasticOverscroll.ts`) pitää `overscroll-behavior: none` -suojauksen selainpäivitystä vastaan mutta tarjoaa jousipaluun molemmissa pystypäädyissä (`.main-content`, `.quicklog-sheet-body`, `.gym-overlay-scroll`)
 - Toast-ilmoitukset renderöidään `Layout.tsx`:ssä `z-index: 95` -tasolla (`--bg-elevated`, `3px` semanttinen vasen reunus, hover/focus-tauotus, `X`-sulkunappi ja aikapalkki 7 s Kumoa-toasteille; `role="alert"` virheille)
 - `AuthModal.tsx` käyttää `.modal-icon-badge-info`-kuvaketta ja yhtenäistä `.segmented-control`-tilavalintaa
 
-Citations: `src/App.tsx:1-329`, `src/components/Layout.tsx:1-306`, `src/components/MobileHeaderActions.tsx:1-60`, `src/components/SegmentedControl.tsx:1-79`, `src/components/Modal.tsx:1-139`, `src/components/TimerMiniBar.tsx:1-82`, `src/components/AuthModal.tsx:14-145`, `src/utils/haptics.ts:1-31`, `src/index.css:1-86`
+Citations: `src/App.tsx:1-329`, `src/components/Layout.tsx:1-359`, `src/hooks/useElasticOverscroll.ts:1-306`, `src/components/MobileHeaderActions.tsx:1-60`, `src/components/SegmentedControl.tsx:1-79`, `src/components/Modal.tsx:1-139`, `src/components/TimerMiniBar.tsx:1-82`, `src/components/AuthModal.tsx:14-145`, `src/utils/haptics.ts:1-31`, `src/index.css:1-86`
 
 ## Connected to
 
-- **owns:** [views](views.md) (renderöi aktiivisen näkymän), `ReflexionLogo`, `MobileHeaderActions`, `SegmentedControl`, `Modal`, `AuthModal`, `ConfirmDialog`, `TimerMiniBar`, `src/utils/haptics.ts`
+- **owns:** [views](views.md) (renderöi aktiivisen näkymän), `ReflexionLogo`, `MobileHeaderActions`, `SegmentedControl`, `Modal`, `AuthModal`, `ConfirmDialog`, `TimerMiniBar`, `src/utils/haptics.ts`, `src/hooks/useElasticOverscroll.ts`
 - **owned-by:** `src/main.tsx` (`#root`)
 - **joins:** [auth-session](../sync/auth-session.md), [sync-meta](../sync/sync-meta.md) (näyttää synkronointitilan badgen sivupalkissa ja mobiiliheaderissa)
 - **looks-like-but-is-not:** URL-reititin — välilehden vaihto ei muuta selaimen URL-polkua.

@@ -699,4 +699,102 @@ describe('sync merge engine', () => {
     expect('stances' in upsertAttempts[1]).toBe(false);
     expect('position_tag' in upsertAttempts[1]).toBe(true);
   });
+
+  it('syncs gym_workout and gym preferences and falls back when gym columns are missing', async () => {
+    const now = '2026-12-16T12:00:00.000Z';
+    const localData: AppData = {
+      version: 1,
+      topics: [],
+      techniques: [],
+      sessions: [
+        {
+          id: 'gym-1',
+          date: '2026-12-16',
+          durationMinutes: 55,
+          rpe: 8,
+          sessionTypes: ['gym'],
+          topicIds: ['topic-conditioning'],
+          techniqueIds: [],
+          notes: 'Hyvä treeni',
+          createdAt: now,
+          gymWorkout: {
+            name: 'Voima A',
+            exercises: [
+              {
+                id: 'gex-1',
+                exerciseId: 'ex-back-squat',
+                exerciseName: 'Takakyykky',
+                restSeconds: 180,
+                sets: [
+                  { id: 'set-1', weightKg: 100, reps: 5, type: 'normal', completed: true },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    };
+    const localMeta = createEmptySyncMeta();
+    localMeta.sessionUpdatedAt['gym-1'] = now;
+    localMeta.preferencesUpdatedAt = now;
+    const localPrefs = {
+      ...createDefaultPreferences(),
+      pinnedGymExerciseIds: ['ex-back-squat'],
+      gymExerciseNotes: { 'ex-back-squat': 'Kapeampi jalka-asento' },
+    };
+
+    const merged = mergeAppDataWithRemote(
+      localData,
+      localMeta,
+      { topics: [], techniques: [], sessions: [], preferences: null },
+      USER_ID,
+      now,
+      localPrefs
+    );
+
+    expect(merged.pushPlan.sessionsToUpsert[0].gym_workout).toEqual(localData.sessions[0].gymWorkout);
+    expect(merged.pushPlan.preferencesToUpsert?.pinned_gym_exercise_ids).toEqual([
+      'ex-back-squat',
+    ]);
+    expect(merged.pushPlan.preferencesToUpsert?.gym_exercise_notes).toEqual({
+      'ex-back-squat': 'Kapeampi jalka-asento',
+    });
+
+    const sessionAttempts: Array<Record<string, unknown>> = [];
+    const prefAttempts: Array<Record<string, unknown>> = [];
+    const missingGymClient = {
+      from: (table: string) => ({
+        upsert: (rows: unknown) => {
+          if (table === 'training_sessions') {
+            const first = (rows as Array<Record<string, unknown>>)[0];
+            sessionAttempts.push(first);
+            if ('gym_workout' in first) {
+              return Promise.resolve({
+                error: { code: 'PGRST204', message: 'Could not find column gym_workout' },
+              });
+            }
+          }
+          if (table === 'user_preferences') {
+            const row = rows as Record<string, unknown>;
+            prefAttempts.push(row);
+            if ('gym_routines' in row) {
+              return Promise.resolve({
+                error: { code: 'PGRST204', message: 'Could not find column gym_routines' },
+              });
+            }
+          }
+          return Promise.resolve({ error: null });
+        },
+      }),
+    } as unknown as SupabaseClient;
+
+    await expect(
+      pushSyncPlan(missingGymClient, USER_ID, merged.pushPlan)
+    ).resolves.toBeUndefined();
+
+    expect(sessionAttempts).toHaveLength(2);
+    expect('gym_workout' in sessionAttempts[1]).toBe(false);
+    expect(prefAttempts).toHaveLength(2);
+    expect('gym_routines' in prefAttempts[1]).toBe(false);
+  });
 });

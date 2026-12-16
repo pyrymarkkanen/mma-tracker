@@ -1,6 +1,10 @@
 import { createInitialAppData } from '../data/defaultSeed';
 import {
   AppData,
+  GymSet,
+  GymSetType,
+  GymWorkoutData,
+  GymWorkoutExercise,
   ProficiencyLevel,
   SESSION_TYPE_LABELS,
   SessionType,
@@ -19,8 +23,11 @@ const VALID_SESSION_TYPES = new Set<SessionType>([
   'drill',
   'sparring',
   'conditioning',
+  'gym',
   'other',
 ]);
+
+const VALID_GYM_SET_TYPES = new Set<GymSetType>(['normal', 'warmup', 'drop', 'failure']);
 
 const VALID_PROFICIENCIES = new Set<ProficiencyLevel>([
   'learning',
@@ -66,6 +73,75 @@ function sanitizeRoundDuration(raw: unknown): number | undefined {
   if (typeof raw !== 'number' || !Number.isFinite(raw)) return undefined;
   const rounded = Math.round(raw * 10) / 10;
   return rounded >= 0.5 && rounded <= 60 ? rounded : undefined;
+}
+
+export function sanitizeGymWorkout(raw: unknown): GymWorkoutData | undefined {
+  if (!isRecord(raw) || !Array.isArray(raw.exercises)) return undefined;
+
+  const exercises: GymWorkoutExercise[] = [];
+  for (let i = 0; i < raw.exercises.length; i += 1) {
+    const rawEx = raw.exercises[i];
+    if (!isRecord(rawEx) || !isNonEmptyString(rawEx.exerciseId)) continue;
+    const exerciseId = rawEx.exerciseId.trim();
+    const exerciseName = isNonEmptyString(rawEx.exerciseName)
+      ? rawEx.exerciseName.trim().slice(0, 80)
+      : exerciseId;
+    const restSeconds =
+      typeof rawEx.restSeconds === 'number' && Number.isFinite(rawEx.restSeconds)
+        ? Math.min(600, Math.max(0, Math.round(rawEx.restSeconds)))
+        : 90;
+    const notes =
+      typeof rawEx.notes === 'string' && rawEx.notes.trim().length > 0
+        ? rawEx.notes.trim().slice(0, 280)
+        : undefined;
+
+    const sets: GymSet[] = [];
+    if (Array.isArray(rawEx.sets)) {
+      for (let j = 0; j < rawEx.sets.length; j += 1) {
+        const rawSet = rawEx.sets[j];
+        if (!isRecord(rawSet)) continue;
+        const id = isNonEmptyString(rawSet.id) ? rawSet.id.trim() : `set-${i}-${j}`;
+        const weightKg =
+          typeof rawSet.weightKg === 'number' &&
+          Number.isFinite(rawSet.weightKg) &&
+          rawSet.weightKg >= 0
+            ? Math.min(1000, Math.round(rawSet.weightKg * 10) / 10)
+            : null;
+        const reps =
+          typeof rawSet.reps === 'number' && Number.isFinite(rawSet.reps) && rawSet.reps >= 0
+            ? Math.min(500, Math.round(rawSet.reps))
+            : null;
+        const type: GymSetType = VALID_GYM_SET_TYPES.has(rawSet.type as GymSetType)
+          ? (rawSet.type as GymSetType)
+          : 'normal';
+        sets.push({
+          id,
+          weightKg,
+          reps,
+          type,
+          completed: Boolean(rawSet.completed),
+        });
+      }
+    }
+
+    exercises.push({
+      id: isNonEmptyString(rawEx.id) ? rawEx.id.trim() : `gex-${i}`,
+      exerciseId,
+      exerciseName,
+      restSeconds,
+      ...(notes ? { notes } : {}),
+      sets,
+    });
+  }
+
+  const name = isNonEmptyString(raw.name) ? raw.name.trim().slice(0, 80) : 'Kuntosalitreeni';
+  const routineId = isNonEmptyString(raw.routineId) ? raw.routineId.trim() : undefined;
+
+  return {
+    name,
+    ...(routineId ? { routineId } : {}),
+    exercises,
+  };
 }
 
 export function validateAppData(raw: unknown): AppData {
@@ -152,13 +228,14 @@ export function validateAppData(raw: unknown): AppData {
       typeof item.nextFocus === 'string' && item.nextFocus.trim().length > 0
         ? item.nextFocus.trim().slice(0, 280)
         : undefined;
+    const gymWorkout = sanitizeGymWorkout(item.gymWorkout);
 
     return {
       id: item.id,
       date: item.date,
       durationMinutes,
       rpe,
-      sessionTypes: sessionTypes.length > 0 ? sessionTypes : ['technique'],
+      sessionTypes: sessionTypes.length > 0 ? sessionTypes : gymWorkout ? ['gym'] : ['technique'],
       topicIds: Array.isArray(item.topicIds)
         ? item.topicIds.filter((id): id is string => typeof id === 'string')
         : [],
@@ -170,6 +247,7 @@ export function validateAppData(raw: unknown): AppData {
       createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString(),
       ...(sparringRounds !== undefined ? { sparringRounds } : {}),
       ...(roundDurationMinutes !== undefined ? { roundDurationMinutes } : {}),
+      ...(gymWorkout ? { gymWorkout } : {}),
     };
   });
 

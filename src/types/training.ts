@@ -1,4 +1,25 @@
-export type SessionType = 'technique' | 'drill' | 'sparring' | 'conditioning' | 'other';
+import type { GymExercise, GymRoutine, GymWorkoutData } from './gym';
+
+export type {
+  EquipmentType,
+  GymExercise,
+  GymRoutine,
+  GymRoutineExercise,
+  GymSet,
+  GymSetType,
+  GymWorkoutData,
+  GymWorkoutExercise,
+  MuscleGroup,
+} from './gym';
+export {
+  EQUIPMENT_LABELS,
+  GYM_SET_TYPE_LABELS,
+  GYM_SET_TYPE_SHORT,
+  MUSCLE_GROUP_LABELS,
+  MUSCLE_GROUP_ORDER,
+} from './gym';
+
+export type SessionType = 'technique' | 'drill' | 'sparring' | 'conditioning' | 'gym' | 'other';
 
 export type ProficiencyLevel = 'learning' | 'drilling' | 'sparring_ready' | 'go_to';
 
@@ -55,6 +76,7 @@ export interface TrainingSession {
   createdAt: string;
   sparringRounds?: number;
   roundDurationMinutes?: number;
+  gymWorkout?: GymWorkoutData;
 }
 
 export interface TrainingTemplate {
@@ -67,6 +89,7 @@ export interface TrainingTemplate {
   techniqueIds?: string[];
   sparringRounds?: number;
   roundDurationMinutes?: number;
+  gymWorkout?: GymWorkoutData;
 }
 
 export type TimerSoundStyle = 'digital' | 'bell' | 'airhorn';
@@ -96,6 +119,7 @@ export interface QuickLogPreselect {
   sessionTypes?: TrainingSession['sessionTypes'];
   sparringRounds?: number;
   roundDurationMinutes?: number;
+  gymWorkout?: GymWorkoutData;
 }
 
 export type WeeklyGoalMode = 'sessions' | 'minutes';
@@ -113,6 +137,10 @@ export interface UserPreferences {
   customFocusNote?: string;
   customFocusUpdatedAt?: string;
   dismissedFocusSessionId?: string;
+  gymRoutines?: GymRoutine[];
+  customGymExercises?: GymExercise[];
+  gymExerciseNotes?: Record<string, string>;
+  pinnedGymExerciseIds?: string[];
 }
 
 export interface AppData {
@@ -128,6 +156,7 @@ export const SESSION_TYPE_LABELS: Record<SessionType, string> = {
   drill: 'Drilli',
   sparring: 'Sparri',
   conditioning: 'Fysiikka',
+  gym: 'Kuntosali',
   other: 'Muu',
 };
 
@@ -136,6 +165,7 @@ export const SESSION_TYPE_COLORS: Record<SessionType, string> = {
   drill: '#2DD4BF',
   sparring: '#F59E0B',
   conditioning: '#10B981',
+  gym: '#D4D4D8',
   other: '#64748B',
 };
 

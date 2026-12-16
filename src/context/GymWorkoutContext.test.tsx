@@ -1,0 +1,132 @@
+import '@testing-library/jest-dom/vitest';
+import React from 'react';
+import { act, cleanup, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AuthProvider } from './AuthContext';
+import {
+  ACTIVE_GYM_STORAGE_KEY,
+  GymWorkoutProvider,
+  useGymWorkout,
+} from './GymWorkoutContext';
+import { TrainingProvider } from './TrainingContext';
+import { DEFAULT_GYM_ROUTINES } from '../data/gymExercises';
+
+function createMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.get(key) ?? null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, String(value));
+    },
+  };
+}
+
+let latestCtx: ReturnType<typeof useGymWorkout> | null = null;
+
+const Harness: React.FC = () => {
+  latestCtx = useGymWorkout();
+  return (
+    <div>
+      <span data-testid="mode">{latestCtx.displayMode}</span>
+      <span data-testid="name">{latestCtx.activeWorkout?.name ?? 'none'}</span>
+      <span data-testid="rest">{latestCtx.restRemainingSeconds}</span>
+    </div>
+  );
+};
+
+function renderGymContext() {
+  return render(
+    <AuthProvider>
+      <TrainingProvider>
+        <GymWorkoutProvider>
+          <Harness />
+        </GymWorkoutProvider>
+      </TrainingProvider>
+    </AuthProvider>
+  );
+}
+
+describe('GymWorkoutContext', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-16T12:00:00.000Z'));
+    const ls = createMemoryStorage();
+    const ss = createMemoryStorage();
+    Object.defineProperty(window, 'localStorage', { value: ls, configurable: true });
+    Object.defineProperty(window, 'sessionStorage', { value: ss, configurable: true });
+    Object.defineProperty(globalThis, 'localStorage', { value: ls, configurable: true });
+    Object.defineProperty(globalThis, 'sessionStorage', { value: ss, configurable: true });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    latestCtx = null;
+  });
+
+  it('starts from routine, runs rest timer on set check, supports +/-15s & skip, and restores across remount', () => {
+    const view = renderGymContext();
+
+    act(() => {
+      latestCtx!.startFromRoutine(DEFAULT_GYM_ROUTINES[0]);
+    });
+
+    expect(screen.getByTestId('name')).toHaveTextContent('Voima A — Perusvoima');
+    expect(screen.getByTestId('mode')).toHaveTextContent('expanded');
+
+    const firstEx = latestCtx!.activeWorkout!.exercises[0];
+    const firstSet = firstEx.sets[0];
+
+    act(() => {
+      latestCtx!.updateSet(firstEx.id, firstSet.id, { weightKg: 100, reps: 5 });
+      latestCtx!.toggleSetComplete(firstEx.id, firstSet.id);
+    });
+
+    expect(latestCtx!.isRestRunning).toBe(true);
+    expect(Number(screen.getByTestId('rest').textContent)).toBe(180);
+
+    act(() => {
+      latestCtx!.adjustRestTimer(-15);
+    });
+    expect(Number(screen.getByTestId('rest').textContent)).toBe(165);
+
+    act(() => {
+      latestCtx!.minimize();
+    });
+    expect(screen.getByTestId('mode')).toHaveTextContent('minimized');
+
+    // Verify localStorage persistence & restoration across remount
+    expect(window.localStorage.getItem(ACTIVE_GYM_STORAGE_KEY)).toBeTruthy();
+    view.unmount();
+
+    act(() => {
+      vi.advanceTimersByTime(10_000);
+    });
+
+    renderGymContext();
+    expect(screen.getByTestId('name')).toHaveTextContent('Voima A — Perusvoima');
+    expect(screen.getByTestId('mode')).toHaveTextContent('minimized');
+    expect(Number(screen.getByTestId('rest').textContent)).toBe(155);
+
+    act(() => {
+      latestCtx!.skipRestTimer();
+      latestCtx!.expand();
+    });
+    expect(latestCtx!.isRestRunning).toBe(false);
+    expect(screen.getByTestId('mode')).toHaveTextContent('expanded');
+  });
+});

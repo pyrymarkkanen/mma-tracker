@@ -720,7 +720,7 @@ export const TechniqueDetailModal: React.FC<TechniqueDetailModalProps> = ({
                         type="text"
                         className="input input-has-search-icon"
                         aria-label="Hae ketjutettavaa tekniikkaa"
-                        placeholder="Hae tekniikkaa, positiota tai aihealuetta..."
+                        placeholder="Hae tekniikkaa..."
                         value={relatedSearch}
                         onChange={(e) => setRelatedSearch(e.target.value)}
                       />

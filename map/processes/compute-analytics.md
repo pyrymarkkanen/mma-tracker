@@ -1,9 +1,9 @@
 ---
 type: process
 status: verified
-verified_at: 2026-12-13
-verified_ref: redesign/oura-whoop
-description: Paikallisen päivämäärälaskennan, KPI-lukujen, viikon rytmin, heatmapin ja ruostumisen laskenta
+verified_at: 2026-12-16
+verified_ref: gym-tracking-v1
+description: Paikallisen päivämäärälaskennan, KPI-lukujen, viikon rytmin, heatmapin, ruostumisen sekä saliliikkeiden 1RM/volyymi/PR-laskennan prosessi
 consumes: [../objects/domain/training-session.md, ../objects/domain/technique.md, ../objects/domain/topic.md]
 produces: [../objects/ui/views.md]
 ---
@@ -31,7 +31,7 @@ Kaikki laskenta on eristetty puhtaisiin, `now: Date`-parametrilla testattaviin f
 
 ## If you change this
 
-- **Hits:** `src/utils/analytics.ts`, `src/utils/analytics.test.ts`, `src/views/DashboardView.tsx`, `src/components/dashboard/TrendsPanel.tsx`, `src/components/dashboard/TrendsTelemetryStrip.tsx`, `src/components/dashboard/HeroTrendCard.tsx`, `src/components/dashboard/TrainingDistributionCard.tsx`, `src/components/dashboard/TodayHeroRings.tsx`, `src/components/dashboard/WeekRhythmStrip.tsx`, `src/components/dashboard/SmartInsightsSection.tsx`, `src/components/dashboard/TechniqueOverviewCard.tsx`, `src/views/TechniquesView.tsx`, `src/views/HistoryView.tsx`, `src/components/ActivityHeatmap.tsx`
+- **Hits:** `src/utils/analytics.ts`, `src/utils/analytics.test.ts`, `src/utils/gymAnalytics.ts`, `src/utils/gymAnalytics.test.ts`, `src/views/DashboardView.tsx`, `src/components/dashboard/TrendsPanel.tsx`, `src/components/dashboard/StrengthTrendsSection.tsx`, `src/components/gym/ExerciseDetailModal.tsx`, `src/components/dashboard/TrendsTelemetryStrip.tsx`, `src/components/dashboard/HeroTrendCard.tsx`, `src/components/dashboard/TrainingDistributionCard.tsx`, `src/components/dashboard/TodayHeroRings.tsx`, `src/components/dashboard/WeekRhythmStrip.tsx`, `src/components/dashboard/SmartInsightsSection.tsx`, `src/components/dashboard/TechniqueOverviewCard.tsx`, `src/views/TechniquesView.tsx`, `src/views/HistoryView.tsx`, `src/components/ActivityHeatmap.tsx`
 - **Does not hit:** `src/utils/storage.ts`, `src/utils/sync.ts`, `supabase/migrations/`
 
 ## Surfaces

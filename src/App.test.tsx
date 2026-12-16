@@ -33,6 +33,11 @@ function createMemoryStorage(): Storage {
   };
 }
 
+function openMmaQuickLog() {
+  fireEvent.click(screen.getAllByRole('button', { name: /Kirjaa/i })[0]);
+  fireEvent.click(screen.getByRole('button', { name: /Vapaaottelu/i }));
+}
+
 describe('Reflexion App integration', () => {
   beforeEach(() => {
     const ls = createMemoryStorage();
@@ -60,9 +65,8 @@ describe('Reflexion App integration', () => {
         await screen.findByRole('heading', { name: 'Tänään' }, { timeout: 10000 })
       ).toBeInTheDocument();
 
-      // Navigate to Kirjaa tab (sidebar button)
-      const logButtons = screen.getAllByRole('button', { name: /Kirjaa/i });
-      fireEvent.click(logButtons[0]);
+      // Navigate to Kirjaa -> Vapaaottelu
+      openMmaQuickLog();
 
       expect(
         await screen.findByText('Treenipohjat', {}, { timeout: 5000 })
@@ -86,8 +90,8 @@ describe('Reflexion App integration', () => {
       ).toBeInTheDocument();
       expect(window.location.hash).toBe('#timer');
 
-      // Return to Kirjaa and verify draft persisted
-      fireEvent.click(screen.getAllByRole('button', { name: /Kirjaa/i })[0]);
+      // Return to Kirjaa -> Vapaaottelu and verify draft persisted
+      openMmaQuickLog();
       expect(
         await screen.findByDisplayValue('Hyvä jab-harjoitus', {}, { timeout: 5000 })
       ).toBeInTheDocument();
@@ -141,7 +145,7 @@ describe('Reflexion App integration', () => {
       ).toBeInTheDocument();
 
       // Log a session with nextFocus
-      fireEvent.click(screen.getAllByRole('button', { name: /Kirjaa/i })[0]);
+      openMmaQuickLog();
       const notesToggle = await screen.findByRole(
         'button',
         { name: /Muistiinpanot & Seuraava focus/i },
@@ -179,7 +183,7 @@ describe('Reflexion App integration', () => {
       fireEvent.click(startBtn);
 
       // Verify QuickLogView surfaces active focus reminder + TimerMiniBar + has-timer-bar class
-      fireEvent.click(screen.getAllByRole('button', { name: /Kirjaa/i })[0]);
+      openMmaQuickLog();
       expect(
         await screen.findByRole('region', { name: 'Tämän treenin focus' }, { timeout: 5000 })
       ).toBeInTheDocument();
@@ -234,8 +238,8 @@ describe('Reflexion App integration', () => {
         await screen.findByRole('heading', { name: 'Tänään' }, { timeout: 10000 })
       ).toBeInTheDocument();
 
-      // Navigate to Tekniikat and expand Nyrkkeily category (collapsed by default)
-      fireEvent.click(screen.getAllByRole('button', { name: /Tekniikat/i })[0]);
+      // Navigate to Kirjasto (defaults to Laji) and expand Nyrkkeily category (collapsed by default)
+      fireEvent.click(screen.getAllByRole('button', { name: /Kirjasto/i })[0]);
       fireEvent.click(await screen.findByRole('button', { name: /Nyrkkeily/i }, { timeout: 5000 }));
       const techCardBtn = await screen.findByRole('button', { name: 'Jab' }, { timeout: 5000 });
       fireEvent.click(techCardBtn);
@@ -341,16 +345,17 @@ describe('Reflexion App integration', () => {
       fireEvent.click(screen.getByRole('tab', { name: 'Kuorma' }));
       expect(screen.getByRole('heading', { name: 'Kuormitustrendi' })).toBeInTheDocument();
 
-      // TrainingDistributionCard tabs: Aihealueet <-> Treenityypit
+      // ActivityHeatmap consistency header (in Yhteenveto)
+      expect(screen.getByRole('heading', { name: 'Aktiivisuus' })).toBeInTheDocument();
+      expect(screen.getByLabelText('12 viikon johdonmukaisuus')).toBeInTheDocument();
+
+      // Switch to Laji trends tab for TrainingDistributionCard & TechniqueOverviewCard
+      fireEvent.click(screen.getByRole('tab', { name: 'Laji' }));
       expect(screen.getByRole('group', { name: 'Aihealueiden mittari' })).toBeInTheDocument();
       fireEvent.click(screen.getByRole('tab', { name: 'Treenityypit' }));
       expect(screen.queryByRole('group', { name: 'Aihealueiden mittari' })).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole('tab', { name: 'Aihealueet' }));
       expect(screen.getByRole('group', { name: 'Aihealueiden mittari' })).toBeInTheDocument();
-
-      // ActivityHeatmap consistency header
-      expect(screen.getByRole('heading', { name: 'Aktiivisuus' })).toBeInTheDocument();
-      expect(screen.getByLabelText('12 viikon johdonmukaisuus')).toBeInTheDocument();
 
       // TechniqueOverviewCard tabs
       expect(screen.getByRole('heading', { name: 'Tekniikkakatsaus' })).toBeInTheDocument();
@@ -362,6 +367,24 @@ describe('Reflexion App integration', () => {
       ).toBeInTheDocument();
       fireEvent.click(screen.getByRole('tab', { name: 'Eniten harjoitellut' }));
       expect(screen.getByText(/Valitun jakson eniten toistetut tekniikat/)).toBeInTheDocument();
+
+      // Switch to Voima trends tab and verify strength KPIs, pinned cards & ExerciseDetailModal
+      fireEvent.click(screen.getByRole('tab', { name: 'Voima' }));
+      const strengthStats = screen.getByRole('region', { name: 'Voimaharjoittelun tunnusluvut' });
+      expect(strengthStats).toHaveClass('telemetry-strip');
+      expect(within(strengthStats).getByText('Salitreenit')).toBeInTheDocument();
+      expect(within(strengthStats).getByText('Tehdyt sarjat')).toBeInTheDocument();
+      expect(within(strengthStats).getByText('Volyymi')).toBeInTheDocument();
+      expect(within(strengthStats).getByText('Keskim. RPE')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Voimakehitys' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Salin viikkovolyymi (kg)' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /Takakyykky/i }));
+      expect(await screen.findByRole('heading', { name: 'Takakyykky' })).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Liikkeen ennätykset' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Sulje' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
     },
     15000
   );
@@ -376,7 +399,7 @@ describe('Reflexion App integration', () => {
       ).toBeInTheDocument();
 
       // Log a quick session
-      fireEvent.click(screen.getAllByRole('button', { name: /Kirjaa/i })[0]);
+      openMmaQuickLog();
       fireEvent.click(await screen.findByRole('button', { name: 'Nyrkkeily' }));
       fireEvent.click(screen.getByRole('button', { name: /Tallenna treeni/i }));
 
@@ -433,10 +456,10 @@ describe('Reflexion App integration', () => {
       expect(screen.queryByText(/kiinnitetyt tekniikat/i)).not.toBeInTheDocument();
       expect(screen.queryByText('Ehdotus:')).not.toBeInTheDocument();
 
-      // Navigate to Tekniikat
-      fireEvent.click(screen.getAllByRole('button', { name: /Tekniikat/i })[0]);
+      // Navigate to Kirjasto
+      fireEvent.click(screen.getAllByRole('button', { name: /Kirjasto/i })[0]);
       expect(
-        await screen.findByRole('heading', { name: 'Tekniikat' }, { timeout: 5000 })
+        await screen.findByRole('heading', { name: 'Kirjasto' }, { timeout: 5000 })
       ).toBeInTheDocument();
       expect(
         screen.getByRole('region', { name: 'Tekniikkakirjaston yhteenveto' })
@@ -552,10 +575,10 @@ describe('Reflexion App integration', () => {
         await screen.findByRole('heading', { name: 'Tänään' }, { timeout: 10000 })
       ).toBeInTheDocument();
 
-      // Navigate to Tekniikat
-      fireEvent.click(screen.getAllByRole('button', { name: /Tekniikat/i })[0]);
+      // Navigate to Kirjasto
+      fireEvent.click(screen.getAllByRole('button', { name: /Kirjasto/i })[0]);
       expect(
-        await screen.findByRole('heading', { name: 'Tekniikat' }, { timeout: 5000 })
+        await screen.findByRole('heading', { name: 'Kirjasto' }, { timeout: 5000 })
       ).toBeInTheDocument();
 
       // Expand Nyrkkeily and Lopetukset (categories start collapsed by default)
@@ -679,6 +702,190 @@ describe('Reflexion App integration', () => {
 
       expect(within(newTechRow).getByLabelText('Taitotaso: Keskiverto')).toBeInTheDocument();
       expect(within(newTechRow).getByText('1 jatkoa')).toBeInTheDocument();
+    },
+    15000
+  );
+
+  it(
+    'supports Spotify-style active gym workout (start, rest timer, minimize/expand, ExerciseDetailModal, finish, History Voima filter & edit)',
+    async () => {
+      render(<App />);
+
+      expect(
+        await screen.findByRole('heading', { name: 'Tänään' }, { timeout: 10000 })
+      ).toBeInTheDocument();
+
+      // Open + -> Kuntosali -> Start first routine (Voima A — Perusvoima)
+      fireEvent.click(screen.getAllByRole('button', { name: /Kirjaa/i })[0]);
+      fireEvent.click(await screen.findByRole('button', { name: /Kuntosali/i }));
+      expect(await screen.findByRole('heading', { name: 'Aloita salitreeni' })).toBeInTheDocument();
+      fireEvent.click(screen.getAllByRole('button', { name: 'Aloita' })[0]);
+
+      // Active GymWorkoutOverlay is expanded
+      const activeSection = await screen.findByRole('region', { name: 'Aktiivinen salitreeni' });
+      expect(activeSection).toBeInTheDocument();
+      expect(screen.getByLabelText('Treenin nimi')).toHaveValue('Voima A — Perusvoima');
+
+      // Log weight/reps on first set and mark completed -> rest timer starts
+      const weightInputs = screen.getAllByLabelText(/Sarja 1 paino kg/i);
+      const repsInputs = screen.getAllByLabelText(/Sarja 1 toistot/i);
+      fireEvent.change(weightInputs[0], { target: { value: '100' } });
+      fireEvent.change(repsInputs[0], { target: { value: '5' } });
+      fireEvent.click(screen.getAllByLabelText(/Kuittaa sarja 1 tehdyksi/i)[0]);
+
+      expect(screen.getByRole('region', { name: 'Lepoajastin' })).toBeInTheDocument();
+
+      // Minimize to Spotify-style GymMiniBar and browse History + Library Voima
+      fireEvent.click(screen.getByRole('button', { name: 'Pienennä salitreeni' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('region', { name: 'Aktiivinen salitreeni' })).not.toBeInTheDocument();
+      });
+      const miniBar = screen.getByRole('region', { name: 'Käynnissä oleva salitreeni' });
+      expect(miniBar).toBeInTheDocument();
+      expect(within(miniBar).getByText('Voima A — Perusvoima')).toBeInTheDocument();
+
+      fireEvent.click(screen.getAllByRole('button', { name: /Kirjasto/i })[0]);
+      expect(await screen.findByRole('heading', { name: 'Kirjasto' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('tab', { name: 'Voima' }));
+      const gymKpiStrip = await screen.findByRole('region', { name: 'Voimakirjaston yhteenveto' });
+      expect(within(gymKpiStrip).getByRole('tab', { name: 'Kaikki' })).toBeInTheDocument();
+      expect(within(gymKpiStrip).getByRole('tab', { name: /Kiinnitetyt/i })).toBeInTheDocument();
+      expect(within(gymKpiStrip).getByRole('tab', { name: /Treenatut/i })).toBeInTheDocument();
+      expect(within(gymKpiStrip).getByRole('tab', { name: /Omat/i })).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Treenirutiinit' })).not.toBeInTheDocument();
+
+      // Muscle groups are collapsed by default, expand on click and auto-expand on search
+      const legsHeader = screen.getByRole('button', { name: /Jalat/i });
+      expect(legsHeader).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByRole('button', { name: 'Takakyykky' })).not.toBeInTheDocument();
+      fireEvent.click(legsHeader);
+      expect(legsHeader).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByRole('button', { name: 'Takakyykky' })).toBeInTheDocument();
+      fireEvent.click(legsHeader);
+      expect(legsHeader).toHaveAttribute('aria-expanded', 'false');
+
+      const gymSearch = screen.getByLabelText('Hae saliliikettä');
+      fireEvent.change(gymSearch, { target: { value: 'Takakyykky' } });
+      expect(screen.getByRole('button', { name: /Jalat/i })).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByRole('button', { name: 'Takakyykky' })).toBeInTheDocument();
+      fireEvent.click(screen.getByLabelText('Tyhjennä liikehaku'));
+      expect(screen.getByRole('button', { name: /Jalat/i })).toHaveAttribute('aria-expanded', 'false');
+
+      expect(screen.getByRole('region', { name: 'Käynnissä oleva salitreeni' })).toBeInTheDocument();
+
+      // Expand back from mini bar and click exercise name to open ExerciseDetailModal
+      fireEvent.click(screen.getByRole('button', { name: /Avaa salitreeni/i }));
+      expect(await screen.findByRole('region', { name: 'Aktiivinen salitreeni' })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Takakyykky' }));
+      const detailDialog = await screen.findByRole('dialog');
+      expect(within(detailDialog).getByRole('heading', { name: 'Takakyykky' })).toBeInTheDocument();
+      fireEvent.click(within(detailDialog).getByRole('tab', { name: 'Muistiinpano' }));
+      fireEvent.change(within(detailDialog).getByLabelText(/Pysyvä muistiinpano liikkeelle/i), {
+        target: { value: 'Syvä kyykky, vyö mukana' },
+      });
+      fireEvent.click(within(detailDialog).getByRole('button', { name: 'Tallenna muistiinpano' }));
+      fireEvent.click(within(detailDialog).getByRole('button', { name: 'Sulje' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
+      expect(screen.getByText('Syvä kyykky, vyö mukana')).toBeInTheDocument();
+
+      // Finish workout and save with RPE
+      fireEvent.click(screen.getByRole('button', { name: 'Lopeta' }));
+      expect(await screen.findByText('TREENI VALMIS')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Tallenna treeni' }));
+
+      await waitFor(() => {
+        expect(screen.queryByRole('region', { name: 'Aktiivinen salitreeni' })).not.toBeInTheDocument();
+      });
+
+      // Verify saved gym workout in Historia (Kaikki & Voima) and open in edit mode
+      fireEvent.click(screen.getAllByRole('button', { name: /Historia/i })[0]);
+      expect(await screen.findByRole('heading', { name: 'Historia' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('tab', { name: 'Voima' }));
+
+      const expandBtn = await screen.findByRole('button', { name: /näytä tiedot/i });
+      fireEvent.click(expandBtn);
+      expect(screen.getByRole('button', { name: /Takakyykky/i })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /Muokkaa treeniä/i }));
+      expect(await screen.findByRole('region', { name: 'Muokkaa salitreeniä' })).toBeInTheDocument();
+    },
+    15000
+  );
+
+  it(
+    'stacks TimerMiniBar and GymMiniBar simultaneously with has-dual-bars',
+    async () => {
+      render(<App />);
+      expect(
+        await screen.findByRole('heading', { name: 'Tänään' }, { timeout: 10000 })
+      ).toBeInTheDocument();
+
+      // Start MMA round timer
+      fireEvent.click(screen.getAllByRole('button', { name: /Ajastin/i })[0]);
+      fireEvent.click(await screen.findByRole('button', { name: 'Käynnistä' }));
+
+      // Start empty gym workout, minimize it, and switch away from Ajastin tab
+      fireEvent.click(screen.getAllByRole('button', { name: /Kirjaa/i })[0]);
+      fireEvent.click(await screen.findByRole('button', { name: /Kuntosali/i }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Aloita tyhjä treeni' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Pienennä salitreeni' }));
+      fireEvent.click(screen.getAllByRole('button', { name: /Historia/i })[0]);
+      expect(await screen.findByRole('heading', { name: 'Historia' })).toBeInTheDocument();
+
+      expect(screen.getByRole('region', { name: 'Käynnissä oleva eräajastin' })).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Käynnissä oleva salitreeni' })).toBeInTheDocument();
+      expect(document.querySelector('.app-shell')).toHaveClass('has-timer-bar', 'has-dual-bars');
+    },
+    15000
+  );
+
+  it(
+    'allows cancelling a gym workout from finish modal after confirmation without saving',
+    async () => {
+      render(<App />);
+      expect(
+        await screen.findByRole('heading', { name: 'Tänään' }, { timeout: 10000 })
+      ).toBeInTheDocument();
+
+      fireEvent.click(screen.getAllByRole('button', { name: /Kirjaa/i })[0]);
+      fireEvent.click(await screen.findByRole('button', { name: /Kuntosali/i }));
+      fireEvent.click(screen.getAllByRole('button', { name: 'Aloita' })[0]);
+
+      expect(await screen.findByRole('region', { name: 'Aktiivinen salitreeni' })).toBeInTheDocument();
+
+      // Open finish modal and trigger "Peru treeni" -> opens confirmation dialog
+      fireEvent.click(screen.getByRole('button', { name: 'Lopeta' }));
+      expect(await screen.findByText('TREENI VALMIS')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /Peru treeni/i }));
+      const confirmHeading = await screen.findByRole('heading', { name: 'Perutaanko salitreeni?' });
+      const confirmDialog = confirmHeading.closest('[role="dialog"]') as HTMLElement;
+      expect(within(confirmDialog).getByText(/Oletko varma/i)).toBeInTheDocument();
+
+      // Backing out keeps finish modal and active workout intact
+      fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Takaisin' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('heading', { name: 'Perutaanko salitreeni?' })).not.toBeInTheDocument();
+      });
+      expect(screen.getByText('TREENI VALMIS')).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Aktiivinen salitreeni' })).toBeInTheDocument();
+
+      // Re-open and confirm cancellation -> discards workout without saving
+      fireEvent.click(screen.getByRole('button', { name: /Peru treeni/i }));
+      const secondHeading = await screen.findByRole('heading', { name: 'Perutaanko salitreeni?' });
+      const secondDialog = secondHeading.closest('[role="dialog"]') as HTMLElement;
+      fireEvent.click(within(secondDialog).getByRole('button', { name: 'Peru treeni' }));
+
+      await waitFor(() => {
+        expect(screen.queryByRole('region', { name: 'Aktiivinen salitreeni' })).not.toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getAllByRole('button', { name: /Historia/i })[0]);
+      expect(await screen.findByRole('heading', { name: 'Historia' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /näytä tiedot/i })).not.toBeInTheDocument();
     },
     15000
   );

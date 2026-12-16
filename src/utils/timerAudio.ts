@@ -562,3 +562,14 @@ export function playCountdownTick(): void {
     // Ignore audio errors
   }
 }
+
+export function playRestCompleteCue(): void {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    playTone(ctx, 659.25, 0, 0.14, 'triangle', 0.24);
+    playTone(ctx, 880, 0.14, 0.22, 'triangle', 0.26);
+  } catch {
+    // Ignore audio errors
+  }
+}
