@@ -7,7 +7,11 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { buildGymExerciseMap } from '../data/gymExercises';
+import {
+  buildGymExerciseMap,
+  DEFAULT_GYM_REST_SECONDS,
+  DEFAULT_GYM_SETS,
+} from '../data/gymExercises';
 import {
   GymExercise,
   GymRoutine,
@@ -276,8 +280,8 @@ export const GymWorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const exMap = buildGymExerciseMap(preferences.customGymExercises);
       const exercises: GymWorkoutExercise[] = routine.exercises.map((item) => {
         const meta = exMap.get(item.exerciseId);
-        const restSeconds = item.restSeconds ?? meta?.defaultRestSeconds ?? 90;
-        const setCount = Math.max(1, item.defaultSets || 3);
+        const restSeconds = item.restSeconds ?? meta?.defaultRestSeconds ?? DEFAULT_GYM_REST_SECONDS;
+        const setCount = Math.max(1, item.defaultSets || DEFAULT_GYM_SETS);
         const sets: GymSet[] = Array.from({ length: setCount }, () =>
           makeEmptySet(item.targetWeightKg ?? null, item.targetReps ?? null)
         );
@@ -381,8 +385,8 @@ export const GymWorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         id: makeId('gex'),
         exerciseId: exercise.id,
         exerciseName: exercise.name,
-        restSeconds: exercise.defaultRestSeconds ?? 90,
-        sets: [makeEmptySet(), makeEmptySet(), makeEmptySet()],
+        restSeconds: exercise.defaultRestSeconds ?? DEFAULT_GYM_REST_SECONDS,
+        sets: Array.from({ length: DEFAULT_GYM_SETS }, () => makeEmptySet()),
       };
       return {
         ...prev,

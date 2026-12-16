@@ -1,4 +1,4 @@
-import { DEFAULT_GYM_ROUTINES } from '../data/gymExercises';
+import { DEFAULT_GYM_ROUTINES, DEFAULT_GYM_SETS } from '../data/gymExercises';
 import {
   EquipmentType,
   GymExercise,
@@ -360,7 +360,7 @@ function sanitizeGymRoutines(raw: unknown, fallback: GymRoutine[]): GymRoutine[]
         const defaultSets =
           typeof ex.defaultSets === 'number' && Number.isFinite(ex.defaultSets)
             ? Math.min(20, Math.max(1, Math.round(ex.defaultSets)))
-            : 3;
+            : DEFAULT_GYM_SETS;
         const targetReps =
           typeof ex.targetReps === 'number' && Number.isFinite(ex.targetReps) && ex.targetReps > 0
             ? Math.min(200, Math.round(ex.targetReps))

@@ -1,7 +1,7 @@
 import React, { useId, useMemo, useState } from 'react';
 import { Plus, Search, X } from 'lucide-react';
 import { useTraining } from '../../context/TrainingContext';
-import { getAllGymExercises } from '../../data/gymExercises';
+import { DEFAULT_GYM_REST_SECONDS, getAllGymExercises } from '../../data/gymExercises';
 import {
   EQUIPMENT_LABELS,
   EquipmentType,
@@ -36,7 +36,7 @@ export const GymExercisePickerModal: React.FC<GymExercisePickerModalProps> = ({
   const [customName, setCustomName] = useState('');
   const [customMuscle, setCustomMuscle] = useState<MuscleGroup>('full_body');
   const [customEquipment, setCustomEquipment] = useState<EquipmentType>('barbell');
-  const [customRest, setCustomRest] = useState(90);
+  const [customRest, setCustomRest] = useState(String(DEFAULT_GYM_REST_SECONDS));
 
   const allExercises = useMemo(
     () => getAllGymExercises(preferences.customGymExercises),
@@ -62,13 +62,15 @@ export const GymExercisePickerModal: React.FC<GymExercisePickerModalProps> = ({
     e.preventDefault();
     const trimmed = customName.trim();
     if (!trimmed) return;
+    const parsedRest = Math.min(600, Math.max(0, Number.parseInt(customRest.trim(), 10) || 0));
     const created = addCustomGymExercise({
       name: trimmed,
       muscleGroup: customMuscle,
       equipment: customEquipment,
-      defaultRestSeconds: customRest,
+      defaultRestSeconds: parsedRest,
     });
     setCustomName('');
+    setCustomRest(String(DEFAULT_GYM_REST_SECONDS));
     setCreatingCustom(false);
     onSelect(created);
     onClose();
@@ -152,13 +154,17 @@ export const GymExercisePickerModal: React.FC<GymExercisePickerModalProps> = ({
             </label>
             <input
               id="custom-ex-rest"
-              type="number"
+              type="text"
+              inputMode="numeric"
               className="input tabular-nums"
-              min={0}
-              max={600}
-              step={15}
+              placeholder="0"
               value={customRest}
-              onChange={(e) => setCustomRest(Math.max(0, Number(e.target.value) || 0))}
+              onChange={(e) => setCustomRest(e.target.value.replace(/\D/g, ''))}
+              onBlur={() => {
+                if (customRest.trim() === '') return;
+                const parsed = Number.parseInt(customRest.trim(), 10);
+                setCustomRest(String(Math.min(600, Math.max(0, Number.isFinite(parsed) ? parsed : 0))));
+              }}
             />
           </div>
 

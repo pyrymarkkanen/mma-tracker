@@ -1,7 +1,11 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react';
 import { useTraining } from '../../context/TrainingContext';
-import { buildGymExerciseMap } from '../../data/gymExercises';
+import {
+  buildGymExerciseMap,
+  DEFAULT_GYM_REST_SECONDS,
+  DEFAULT_GYM_SETS,
+} from '../../data/gymExercises';
 import { GymExercise, GymRoutine, GymRoutineExercise } from '../../types/training';
 import { Modal } from '../Modal';
 import { GymExercisePickerModal } from './GymExercisePickerModal';
@@ -10,6 +14,26 @@ interface GymRoutineEditorModalProps {
   open: boolean;
   routine: GymRoutine | null;
   onClose: () => void;
+}
+
+interface RoutineExerciseDraft {
+  exerciseId: string;
+  defaultSets: string;
+  targetReps: string;
+  targetWeightKg?: number;
+  restSeconds: string;
+}
+
+function sanitizeDigits(raw: string): string {
+  return raw.replace(/\D/g, '');
+}
+
+function parseClampedInt(raw: string, emptyFallback: number, min: number, max: number): number {
+  const trimmed = raw.trim();
+  if (!trimmed) return emptyFallback;
+  const parsed = Number.parseInt(trimmed, 10);
+  if (!Number.isFinite(parsed)) return emptyFallback;
+  return Math.min(max, Math.max(min, parsed));
 }
 
 export const GymRoutineEditorModal: React.FC<GymRoutineEditorModalProps> = ({
@@ -22,14 +46,24 @@ export const GymRoutineEditorModal: React.FC<GymRoutineEditorModalProps> = ({
 
   const [name, setName] = useState('');
   const [notes, setNotes] = useState('');
-  const [exercises, setExercises] = useState<GymRoutineExercise[]>([]);
+  const [exercises, setExercises] = useState<RoutineExerciseDraft[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setName(routine?.name ?? '');
     setNotes(routine?.notes ?? '');
-    setExercises(routine ? routine.exercises.map((ex) => ({ ...ex })) : []);
+    setExercises(
+      routine
+        ? routine.exercises.map((ex) => ({
+            exerciseId: ex.exerciseId,
+            defaultSets: String(ex.defaultSets),
+            targetReps: ex.targetReps !== undefined ? String(ex.targetReps) : '',
+            ...(ex.targetWeightKg !== undefined ? { targetWeightKg: ex.targetWeightKg } : {}),
+            restSeconds: String(ex.restSeconds ?? DEFAULT_GYM_REST_SECONDS),
+          }))
+        : []
+    );
   }, [open, routine]);
 
   const exerciseMap = useMemo(
@@ -42,9 +76,9 @@ export const GymRoutineEditorModal: React.FC<GymRoutineEditorModalProps> = ({
       ...prev,
       {
         exerciseId: ex.id,
-        defaultSets: 3,
-        targetReps: 8,
-        restSeconds: ex.defaultRestSeconds ?? 90,
+        defaultSets: String(DEFAULT_GYM_SETS),
+        targetReps: '8',
+        restSeconds: String(ex.defaultRestSeconds ?? DEFAULT_GYM_REST_SECONDS),
       },
     ]);
   };
@@ -60,14 +94,25 @@ export const GymRoutineEditorModal: React.FC<GymRoutineEditorModalProps> = ({
     });
   };
 
+  const updateExerciseDraft = (index: number, patch: Partial<RoutineExerciseDraft>) => {
+    setExercises((prev) => prev.map((x, i) => (i === index ? { ...x, ...patch } : x)));
+  };
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
+    const normalizedExercises: GymRoutineExercise[] = exercises.map((item) => ({
+      exerciseId: item.exerciseId,
+      defaultSets: parseClampedInt(item.defaultSets, 1, 1, 20),
+      targetReps: parseClampedInt(item.targetReps, 1, 1, 100),
+      ...(item.targetWeightKg !== undefined ? { targetWeightKg: item.targetWeightKg } : {}),
+      restSeconds: parseClampedInt(item.restSeconds, 0, 0, 600),
+    }));
     saveGymRoutine({
       ...(routine ? { id: routine.id } : {}),
       name: name.trim(),
       notes: notes.trim() || undefined,
-      exercises,
+      exercises: normalizedExercises,
     });
     onClose();
   };
@@ -181,51 +226,63 @@ export const GymRoutineEditorModal: React.FC<GymRoutineEditorModalProps> = ({
                       <label className="gym-routine-mini-field">
                         <span>Sarjat</span>
                         <input
-                          type="number"
-                          min={1}
-                          max={20}
+                          type="text"
+                          inputMode="numeric"
                           className="input tabular-nums"
                           value={item.defaultSets}
+                          placeholder="1"
                           onChange={(e) => {
-                            const val = Math.min(20, Math.max(1, Number(e.target.value) || 1));
-                            setExercises((prev) =>
-                              prev.map((x, i) => (i === idx ? { ...x, defaultSets: val } : x))
-                            );
+                            updateExerciseDraft(idx, {
+                              defaultSets: sanitizeDigits(e.target.value),
+                            });
+                          }}
+                          onBlur={() => {
+                            if (item.defaultSets.trim() === '') return;
+                            updateExerciseDraft(idx, {
+                              defaultSets: String(parseClampedInt(item.defaultSets, 1, 1, 20)),
+                            });
                           }}
                         />
                       </label>
                       <label className="gym-routine-mini-field">
                         <span>Toistot</span>
                         <input
-                          type="number"
-                          min={1}
-                          max={100}
+                          type="text"
+                          inputMode="numeric"
                           className="input tabular-nums"
-                          value={item.targetReps ?? ''}
-                          placeholder="—"
+                          value={item.targetReps}
+                          placeholder="1"
                           onChange={(e) => {
-                            const raw = e.target.value.trim();
-                            const val = raw ? Math.min(100, Math.max(1, Number(raw) || 1)) : undefined;
-                            setExercises((prev) =>
-                              prev.map((x, i) => (i === idx ? { ...x, targetReps: val } : x))
-                            );
+                            updateExerciseDraft(idx, {
+                              targetReps: sanitizeDigits(e.target.value),
+                            });
+                          }}
+                          onBlur={() => {
+                            if (item.targetReps.trim() === '') return;
+                            updateExerciseDraft(idx, {
+                              targetReps: String(parseClampedInt(item.targetReps, 1, 1, 100)),
+                            });
                           }}
                         />
                       </label>
                       <label className="gym-routine-mini-field">
                         <span>Lepo (s)</span>
                         <input
-                          type="number"
-                          min={0}
-                          max={600}
-                          step={15}
+                          type="text"
+                          inputMode="numeric"
                           className="input tabular-nums"
-                          value={item.restSeconds ?? 90}
+                          value={item.restSeconds}
+                          placeholder="0"
                           onChange={(e) => {
-                            const val = Math.min(600, Math.max(0, Number(e.target.value) || 0));
-                            setExercises((prev) =>
-                              prev.map((x, i) => (i === idx ? { ...x, restSeconds: val } : x))
-                            );
+                            updateExerciseDraft(idx, {
+                              restSeconds: sanitizeDigits(e.target.value),
+                            });
+                          }}
+                          onBlur={() => {
+                            if (item.restSeconds.trim() === '') return;
+                            updateExerciseDraft(idx, {
+                              restSeconds: String(parseClampedInt(item.restSeconds, 0, 0, 600)),
+                            });
                           }}
                         />
                       </label>

@@ -9,7 +9,7 @@ import {
   useGymWorkout,
 } from './GymWorkoutContext';
 import { TrainingProvider } from './TrainingContext';
-import { DEFAULT_GYM_ROUTINES } from '../data/gymExercises';
+import { BUILTIN_GYM_EXERCISES, DEFAULT_GYM_ROUTINES } from '../data/gymExercises';
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -128,5 +128,20 @@ describe('GymWorkoutContext', () => {
     });
     expect(latestCtx!.isRestRunning).toBe(false);
     expect(screen.getByTestId('mode')).toHaveTextContent('expanded');
+  });
+
+  it('defaults builtin exercises to 180s rest and addExercise to 2 sets / 180s rest', () => {
+    expect(BUILTIN_GYM_EXERCISES.every((ex) => ex.defaultRestSeconds === 180)).toBe(true);
+
+    renderGymContext();
+
+    act(() => {
+      latestCtx!.startEmptyWorkout('Testi');
+      latestCtx!.addExercise(BUILTIN_GYM_EXERCISES[0]);
+    });
+
+    const added = latestCtx!.activeWorkout!.exercises[0];
+    expect(added.sets).toHaveLength(2);
+    expect(added.restSeconds).toBe(180);
   });
 });

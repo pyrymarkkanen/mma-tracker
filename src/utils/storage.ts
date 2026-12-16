@@ -1,4 +1,5 @@
 import { createInitialAppData } from '../data/defaultSeed';
+import { DEFAULT_GYM_REST_SECONDS } from '../data/gymExercises';
 import {
   AppData,
   GymSet,
@@ -89,7 +90,7 @@ export function sanitizeGymWorkout(raw: unknown): GymWorkoutData | undefined {
     const restSeconds =
       typeof rawEx.restSeconds === 'number' && Number.isFinite(rawEx.restSeconds)
         ? Math.min(600, Math.max(0, Math.round(rawEx.restSeconds)))
-        : 90;
+        : DEFAULT_GYM_REST_SECONDS;
     const notes =
       typeof rawEx.notes === 'string' && rawEx.notes.trim().length > 0
         ? rawEx.notes.trim().slice(0, 280)

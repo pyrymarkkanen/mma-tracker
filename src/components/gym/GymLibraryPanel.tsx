@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ChevronDown, Plus, Search, SlidersHorizontal, Star, X } from 'lucide-react';
 import { useTraining } from '../../context/TrainingContext';
-import { getAllGymExercises } from '../../data/gymExercises';
+import { DEFAULT_GYM_REST_SECONDS, getAllGymExercises } from '../../data/gymExercises';
 import {
   EQUIPMENT_LABELS,
   EquipmentType,
@@ -97,7 +97,7 @@ export const GymLibraryPanel: React.FC<GymLibraryPanelProps> = ({ onOpenExercise
   const [customName, setCustomName] = useState('');
   const [customMuscle, setCustomMuscle] = useState<MuscleGroup>('full_body');
   const [customEquipment, setCustomEquipment] = useState<EquipmentType>('barbell');
-  const [customRest, setCustomRest] = useState(90);
+  const [customRest, setCustomRest] = useState(String(DEFAULT_GYM_REST_SECONDS));
 
   useEffect(() => {
     try {
@@ -267,11 +267,12 @@ export const GymLibraryPanel: React.FC<GymLibraryPanelProps> = ({ onOpenExercise
   const handleCreateCustomExercise = (e: React.FormEvent) => {
     e.preventDefault();
     if (!customName.trim()) return;
+    const parsedRest = Math.min(600, Math.max(0, Number.parseInt(customRest.trim(), 10) || 0));
     addCustomGymExercise({
       name: customName.trim(),
       muscleGroup: customMuscle,
       equipment: customEquipment,
-      defaultRestSeconds: customRest,
+      defaultRestSeconds: parsedRest,
     });
     setExpandedGroups((prev) => {
       if (prev.has(customMuscle)) return prev;
@@ -280,6 +281,7 @@ export const GymLibraryPanel: React.FC<GymLibraryPanelProps> = ({ onOpenExercise
       return next;
     });
     setCustomName('');
+    setCustomRest(String(DEFAULT_GYM_REST_SECONDS));
     setCustomModalOpen(false);
   };
 
@@ -708,13 +710,17 @@ export const GymLibraryPanel: React.FC<GymLibraryPanelProps> = ({ onOpenExercise
             </label>
             <input
               id="lib-custom-ex-rest"
-              type="number"
+              type="text"
+              inputMode="numeric"
               className="input tabular-nums"
-              min={0}
-              max={600}
-              step={15}
+              placeholder="0"
               value={customRest}
-              onChange={(e) => setCustomRest(Math.max(0, Number(e.target.value) || 0))}
+              onChange={(e) => setCustomRest(e.target.value.replace(/\D/g, ''))}
+              onBlur={() => {
+                if (customRest.trim() === '') return;
+                const parsed = Number.parseInt(customRest.trim(), 10);
+                setCustomRest(String(Math.min(600, Math.max(0, Number.isFinite(parsed) ? parsed : 0))));
+              }}
             />
           </div>
 
