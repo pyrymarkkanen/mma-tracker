@@ -47,6 +47,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
     lastSyncedAt,
     lastSyncedUserId,
     syncError,
+    syncSchemaWarning,
     hasPendingChanges,
     syncNow,
   } = useTraining();
@@ -281,6 +282,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
                   Ei verkkoyhteyttä — muutokset tallennetaan paikallisesti ja synkronoidaan heti
                   yhteyden palattua.
                 </span>
+              </div>
+            </div>
+          )}
+
+          {user && syncSchemaWarning && (
+            <div className="settings-row">
+              <div className="text-warn" role="status">
+                {syncSchemaWarning}
               </div>
             </div>
           )}

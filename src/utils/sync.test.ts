@@ -7,11 +7,13 @@ import {
   applySoftDeletes,
   buildMetaAfterFullReplace,
   createEmptySyncMeta,
+  formatSyncSchemaWarning,
   mergeAppDataWithRemote,
   pullRemoteDataset,
   pushSyncPlan,
   RemoteDataset,
   SEED_EPOCH,
+  SyncSchemaFallback,
 } from './sync';
 
 const USER_ID = 'user-123';
@@ -796,5 +798,364 @@ describe('sync merge engine', () => {
     expect('gym_workout' in sessionAttempts[1]).toBe(false);
     expect(prefAttempts).toHaveLength(2);
     expect('gym_routines' in prefAttempts[1]).toBe(false);
+  });
+
+  it('preserves stanceAware across multiple techniques during delta/full sync when remote DB lacks stance columns', async () => {
+    const t1 = '2026-12-16T10:00:00.000Z';
+    const t2 = '2026-12-16T10:00:20.000Z';
+
+    const techA = {
+      id: 'tech-rnc',
+      name: 'RNC',
+      topicId: 'topic-submissions',
+      proficiency: 'sparring_ready' as const,
+      notes: 'Orthodox kuristus',
+      createdAt: '2026-12-01T10:00:00.000Z',
+      stanceAware: true,
+      stances: {
+        orthodox: { proficiency: 'sparring_ready' as const, notes: 'Orthodox kuristus' },
+        southpaw: { proficiency: 'drilling' as const, notes: 'Southpaw kuristus' },
+      },
+    };
+    const techB = {
+      id: 'tech-armbar',
+      name: 'Armbar',
+      topicId: 'topic-submissions',
+      proficiency: 'drilling' as const,
+      notes: 'Orthodox käsilukko',
+      createdAt: '2026-12-01T10:00:00.000Z',
+      stanceAware: true,
+      stances: {
+        orthodox: { proficiency: 'drilling' as const, notes: 'Orthodox käsilukko' },
+        southpaw: { proficiency: 'learning' as const, notes: 'Southpaw käsilukko' },
+      },
+    };
+
+    // 1. User enables stanceAware on Tech A at t1; remote lacks stance_aware/stances columns.
+    const meta1 = createEmptySyncMeta();
+    meta1.techniqueUpdatedAt['tech-rnc'] = t1;
+    const merge1 = mergeAppDataWithRemote(
+      { version: 1, topics: [], techniques: [techA, { ...techB, stanceAware: undefined, stances: undefined }], sessions: [] },
+      meta1,
+      { topics: [], techniques: [], sessions: [] },
+      USER_ID,
+      t1
+    );
+
+    const fallbacks: SyncSchemaFallback[] = [];
+    const legacyClient = {
+      from: (table: string) => ({
+        upsert: (rows: unknown) => {
+          if (table === 'techniques') {
+            const first = (rows as Array<Record<string, unknown>>)[0];
+            if ('stance_aware' in first) {
+              return Promise.resolve({
+                error: { code: 'PGRST204', message: 'Could not find column stance_aware' },
+              });
+            }
+          }
+          return Promise.resolve({ error: null });
+        },
+      }),
+    } as unknown as SupabaseClient;
+
+    await pushSyncPlan(legacyClient, USER_ID, merge1.pushPlan, {
+      onSchemaFallback: (f) => fallbacks.push(f),
+    });
+    expect(fallbacks).toEqual(['technique_stances']);
+
+    // 2. User enables stanceAware on Tech B at t2; delta pull echoes Tech A at t1 without stance columns.
+    const meta2 = {
+      ...merge1.meta,
+      techniqueUpdatedAt: {
+        ...merge1.meta.techniqueUpdatedAt,
+        'tech-rnc': t1,
+        'tech-armbar': t2,
+      },
+    };
+    const merge2 = mergeAppDataWithRemote(
+      { version: 1, topics: [], techniques: [techA, techB], sessions: [] },
+      meta2,
+      {
+        topics: [],
+        techniques: [
+          {
+            user_id: USER_ID,
+            id: 'tech-rnc',
+            name: 'RNC',
+            topic_id: 'topic-submissions',
+            proficiency: 'sparring_ready',
+            notes: 'Orthodox kuristus',
+            video_url: '',
+            position_tag: '',
+            related_technique_ids: [],
+            created_at: '2026-12-01T10:00:00.000Z',
+            updated_at: t1,
+            deleted_at: null,
+          },
+        ],
+        sessions: [],
+      },
+      USER_ID,
+      t2,
+      undefined,
+      { isDeltaPull: true }
+    );
+
+    const mergedA = merge2.data.techniques.find((t) => t.id === 'tech-rnc');
+    const mergedB = merge2.data.techniques.find((t) => t.id === 'tech-armbar');
+    expect(mergedA?.stanceAware).toBe(true);
+    expect(mergedA?.stances?.southpaw).toEqual({
+      proficiency: 'drilling',
+      notes: 'Southpaw kuristus',
+    });
+    expect(mergedB?.stanceAware).toBe(true);
+    expect(mergedB?.stances?.southpaw).toEqual({
+      proficiency: 'learning',
+      notes: 'Southpaw käsilukko',
+    });
+    expect(merge2.pushPlan.techniquesToUpsert.map((t) => t.id)).toEqual(['tech-armbar']);
+  });
+
+  it('preserves local stanceAware when remote lacks stance columns even if remote is newer, and updates orthodox root fields', () => {
+    const localTech = {
+      id: 'tech-jab',
+      name: 'Jab',
+      topicId: 'topic-boxing',
+      proficiency: 'drilling' as const,
+      notes: 'Vanha orthodox',
+      createdAt: '2026-12-01T10:00:00.000Z',
+      stanceAware: true,
+      stances: {
+        orthodox: { proficiency: 'drilling' as const, notes: 'Vanha orthodox' },
+        southpaw: {
+          proficiency: 'sparring_ready' as const,
+          notes: 'Southpaw tallessa',
+          relatedTechniqueIds: ['tech-cross'],
+        },
+      },
+    };
+
+    const meta = createEmptySyncMeta();
+    meta.techniqueUpdatedAt['tech-jab'] = '2026-12-16T10:00:00.000Z';
+
+    const merged = mergeAppDataWithRemote(
+      { version: 1, topics: [], techniques: [localTech], sessions: [] },
+      meta,
+      {
+        topics: [],
+        techniques: [
+          {
+            user_id: USER_ID,
+            id: 'tech-jab',
+            name: 'Jab',
+            topic_id: 'topic-boxing',
+            proficiency: 'go_to',
+            notes: 'Uudempi pilvimuokkaus',
+            created_at: '2026-12-01T10:00:00.000Z',
+            updated_at: '2026-12-16T11:00:00.000Z',
+            deleted_at: null,
+          },
+        ],
+        sessions: [],
+      },
+      USER_ID
+    );
+
+    const tech = merged.data.techniques[0];
+    expect(tech.stanceAware).toBe(true);
+    expect(tech.proficiency).toBe('go_to');
+    expect(tech.notes).toBe('Uudempi pilvimuokkaus');
+    expect(tech.stances?.orthodox).toEqual({
+      proficiency: 'go_to',
+      notes: 'Uudempi pilvimuokkaus',
+    });
+    expect(tech.stances?.southpaw).toEqual({
+      proficiency: 'sparring_ready',
+      notes: 'Southpaw tallessa',
+      relatedTechniqueIds: ['tech-cross'],
+    });
+  });
+
+  it('backfills local stanceAware to remote after stance migration adds default false columns, and respects genuine remote disable when remote is newer', () => {
+    const t1 = '2026-12-16T10:00:00.000Z';
+    const t2 = '2026-12-16T11:00:00.000Z';
+
+    const localTech = {
+      id: 'tech-rnc',
+      name: 'RNC',
+      topicId: 'topic-submissions',
+      proficiency: 'sparring_ready' as const,
+      notes: 'Kuristus',
+      createdAt: '2026-12-01T10:00:00.000Z',
+      stanceAware: true,
+      stances: {
+        orthodox: { proficiency: 'sparring_ready' as const, notes: 'Kuristus' },
+        southpaw: { proficiency: 'drilling' as const, notes: 'Vasen puoli' },
+      },
+    };
+
+    const meta = createEmptySyncMeta();
+    meta.techniqueUpdatedAt['tech-rnc'] = t1;
+
+    // Case A: Tie at t1 where migration just added stance_aware = false, stances = null
+    const backfillMerge = mergeAppDataWithRemote(
+      { version: 1, topics: [], techniques: [localTech], sessions: [] },
+      meta,
+      {
+        topics: [],
+        techniques: [
+          {
+            user_id: USER_ID,
+            id: 'tech-rnc',
+            name: 'RNC',
+            topic_id: 'topic-submissions',
+            proficiency: 'sparring_ready',
+            notes: 'Kuristus',
+            video_url: '',
+            position_tag: '',
+            related_technique_ids: [],
+            stance_aware: false,
+            stances: null,
+            created_at: '2026-12-01T10:00:00.000Z',
+            updated_at: t1,
+            deleted_at: null,
+          },
+        ],
+        sessions: [],
+      },
+      USER_ID
+    );
+
+    expect(backfillMerge.data.techniques[0].stanceAware).toBe(true);
+    expect(backfillMerge.pushPlan.techniquesToUpsert).toHaveLength(1);
+    expect(backfillMerge.pushPlan.techniquesToUpsert[0].stance_aware).toBe(true);
+
+    // Case B: Remote explicitly disabled stanceAware at t2 > t1
+    const disabledMerge = mergeAppDataWithRemote(
+      { version: 1, topics: [], techniques: [localTech], sessions: [] },
+      meta,
+      {
+        topics: [],
+        techniques: [
+          {
+            user_id: USER_ID,
+            id: 'tech-rnc',
+            name: 'RNC',
+            topic_id: 'topic-submissions',
+            proficiency: 'sparring_ready',
+            notes: 'Kuristus',
+            video_url: '',
+            position_tag: '',
+            related_technique_ids: [],
+            stance_aware: false,
+            stances: null,
+            created_at: '2026-12-01T10:00:00.000Z',
+            updated_at: t2,
+            deleted_at: null,
+          },
+        ],
+        sessions: [],
+      },
+      USER_ID
+    );
+
+    expect(disabledMerge.data.techniques[0].stanceAware).toBeUndefined();
+    expect(disabledMerge.data.techniques[0].stances).toBeUndefined();
+    expect(disabledMerge.pushPlan.techniquesToUpsert).toHaveLength(0);
+  });
+
+  it('preserves local gymWorkout and gym preferences when remote DB lacks gym columns', () => {
+    const t1 = '2026-12-16T10:00:00.000Z';
+    const t2 = '2026-12-16T11:00:00.000Z';
+
+    const gymWorkout = {
+      name: 'Voima A',
+      exercises: [
+        {
+          id: 'gex-1',
+          exerciseId: 'ex-back-squat',
+          exerciseName: 'Back Squat',
+          restSeconds: 180,
+          sets: [{ id: 'set-1', weightKg: 100, reps: 5, type: 'normal' as const, completed: true }],
+        },
+      ],
+    };
+
+    const localData: AppData = {
+      version: 1,
+      topics: [],
+      techniques: [],
+      sessions: [
+        {
+          ...makeSession('gym-1', '2026-12-16', 'Salitreeni'),
+          sessionTypes: ['gym'],
+          gymWorkout,
+        },
+      ],
+    };
+
+    const meta = createEmptySyncMeta();
+    meta.sessionUpdatedAt['gym-1'] = t1;
+    meta.preferencesUpdatedAt = t1;
+
+    const localPrefs = {
+      ...createDefaultPreferences(),
+      pinnedGymExerciseIds: ['ex-back-squat'],
+      gymExerciseNotes: { 'ex-back-squat': 'Kapea jalka-asento' },
+    };
+
+    // Remote returns session and preferences without gym_* columns (even at t2 > t1)
+    const merged = mergeAppDataWithRemote(
+      localData,
+      meta,
+      {
+        topics: [],
+        techniques: [],
+        sessions: [
+          {
+            user_id: USER_ID,
+            id: 'gym-1',
+            date: '2026-12-16',
+            duration_minutes: 60,
+            rpe: 7,
+            session_types: ['gym'],
+            topic_ids: ['topic-boxing'],
+            technique_ids: ['tech-jab'],
+            notes: 'Salitreeni päivitetty',
+            created_at: '2026-12-16T10:00:00.000Z',
+            updated_at: t2,
+            deleted_at: null,
+          },
+        ],
+        preferences: {
+          user_id: USER_ID,
+          weekly_goal_mode: 'sessions',
+          weekly_goal_sessions: 4,
+          weekly_goal_minutes: 180,
+          focus_technique_ids: [],
+          templates: [],
+          custom_timer_presets: [],
+          dismissed_proficiency_nudges: {},
+          updated_at: t2,
+        },
+      },
+      USER_ID,
+      t2,
+      localPrefs
+    );
+
+    expect(merged.data.sessions[0].notes).toBe('Salitreeni päivitetty');
+    expect(merged.data.sessions[0].gymWorkout).toEqual(gymWorkout);
+    expect(merged.preferences?.weeklyGoalSessions).toBe(4);
+    expect(merged.preferences?.pinnedGymExerciseIds).toEqual(['ex-back-squat']);
+    expect(merged.preferences?.gymExerciseNotes).toEqual({
+      'ex-back-squat': 'Kapea jalka-asento',
+    });
+
+    const warning = formatSyncSchemaWarning(['technique_stances', 'session_gym', 'preferences_gym']);
+    expect(warning).toContain('20261213000000_add_technique_stances.sql');
+    expect(warning).toContain('20261216000000_add_gym_tracking.sql');
+    expect(formatSyncSchemaWarning([])).toBeNull();
   });
 });

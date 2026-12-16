@@ -3,6 +3,7 @@ import {
   AppData,
   ProficiencyLevel,
   SessionType,
+  StanceData,
   Technique,
   Topic,
   TopicCategory,
@@ -21,6 +22,36 @@ export const SYNC_META_KEY = 'reflexion_sync_meta_v1';
 export const SEED_EPOCH = '1970-01-01T00:00:00.000Z';
 
 export type SyncStatus = 'local' | 'syncing' | 'synced' | 'offline' | 'error';
+
+export type SyncSchemaFallback =
+  | 'technique_stances'
+  | 'technique_extended'
+  | 'session_gym'
+  | 'session_extended'
+  | 'preferences_gym'
+  | 'preferences_table';
+
+export function formatSyncSchemaWarning(fallbacks: readonly SyncSchemaFallback[]): string | null {
+  if (fallbacks.length === 0) return null;
+
+  const set = new Set(fallbacks);
+  const migrations: string[] = [];
+
+  if (set.has('technique_extended') || set.has('session_extended')) {
+    migrations.push('20261207000000_extend_techniques_and_sessions.sql');
+  }
+  if (set.has('preferences_table')) {
+    migrations.push('20261209000000_learning_loop_and_preferences.sql');
+  }
+  if (set.has('technique_stances')) {
+    migrations.push('20261213000000_add_technique_stances.sql (tekniikoiden asennot)');
+  }
+  if (set.has('session_gym') || set.has('preferences_gym')) {
+    migrations.push('20261216000000_add_gym_tracking.sql (kuntosaliseuranta)');
+  }
+
+  return `Pilvitietokannasta puuttuu uusia sarakkeita — asetukset säilyvät tällä laitteella, mutta eivät synkronoidu muihin laitteisiin ennen Supabase-migraation ajoa (${migrations.join(', ')}).`;
+}
 
 export interface SyncMeta {
   topicUpdatedAt: Record<string, string>;
@@ -301,30 +332,78 @@ function sanitizeTopicFromRemote(row: RemoteTopicRow): Topic {
   };
 }
 
-function sanitizeTechniqueFromRemote(row: RemoteTechniqueRow): Technique {
-  const videoUrl = sanitizeSafeUrl(row.video_url);
-  const positionTag =
-    typeof row.position_tag === 'string' && row.position_tag.trim().length > 0
+function sanitizeTechniqueFromRemote(
+  row: RemoteTechniqueRow,
+  localTech?: Technique,
+  remoteIsNewer: boolean = true
+): Technique {
+  const hasVideoUrl = row.video_url !== undefined;
+  const hasPositionTag = row.position_tag !== undefined;
+  const hasRelatedIds = row.related_technique_ids !== undefined;
+  const hasStanceColumns = row.stance_aware !== undefined || row.stances !== undefined;
+
+  const videoUrl = hasVideoUrl ? sanitizeSafeUrl(row.video_url) : localTech?.videoUrl;
+  const positionTag = hasPositionTag
+    ? typeof row.position_tag === 'string' && row.position_tag.trim().length > 0
       ? row.position_tag.trim()
-      : undefined;
-  const relatedTechniqueIds = sanitizeRelatedIds(row.related_technique_ids, row.id);
-  const stanceAware = row.stance_aware === true;
+      : undefined
+    : localTech?.positionTag;
+  const relatedTechniqueIds = hasRelatedIds
+    ? sanitizeRelatedIds(row.related_technique_ids, row.id)
+    : localTech?.relatedTechniqueIds;
+
+  const proficiency = sanitizeProficiency(row.proficiency);
+  const notes = row.notes ?? '';
+
+  let stanceAware = false;
+  let stances: Technique['stances'] | undefined;
+
+  if (hasStanceColumns) {
+    stanceAware = row.stance_aware === true;
+    stances = stanceAware ? (row.stances as Technique['stances']) : undefined;
+  } else if (localTech && isStanceAware(localTech) && localTech.stances) {
+    stanceAware = true;
+    if (remoteIsNewer) {
+      const localSouthpaw = localTech.stances.southpaw;
+      const southpawBranch: StanceData = {
+        proficiency: localSouthpaw.proficiency,
+        notes: localSouthpaw.notes,
+        ...(localSouthpaw.relatedTechniqueIds && localSouthpaw.relatedTechniqueIds.length > 0
+          ? { relatedTechniqueIds: [...localSouthpaw.relatedTechniqueIds] }
+          : {}),
+      };
+      const orthodoxBranch: StanceData = {
+        proficiency,
+        notes,
+        ...(relatedTechniqueIds ? { relatedTechniqueIds } : {}),
+      };
+      stances = {
+        orthodox: orthodoxBranch,
+        southpaw: southpawBranch,
+      };
+    } else {
+      stances = localTech.stances;
+    }
+  }
 
   return normalizeTechniqueStanceFields({
     id: row.id,
     name: row.name,
     topicId: row.topic_id,
-    proficiency: sanitizeProficiency(row.proficiency),
-    notes: row.notes ?? '',
+    proficiency,
+    notes,
     createdAt: row.created_at,
     ...(videoUrl ? { videoUrl } : {}),
     ...(positionTag ? { positionTag } : {}),
     ...(relatedTechniqueIds ? { relatedTechniqueIds } : {}),
-    ...(stanceAware ? { stanceAware: true, stances: row.stances as Technique['stances'] } : {}),
+    ...(stanceAware ? { stanceAware: true, stances } : {}),
   });
 }
 
-function sanitizeSessionFromRemote(row: RemoteSessionRow): TrainingSession {
+function sanitizeSessionFromRemote(
+  row: RemoteSessionRow,
+  localSession?: TrainingSession
+): TrainingSession {
   const durationMinutes =
     typeof row.duration_minutes === 'number' && row.duration_minutes > 0
       ? Math.round(row.duration_minutes)
@@ -332,22 +411,31 @@ function sanitizeSessionFromRemote(row: RemoteSessionRow): TrainingSession {
   const rpe =
     typeof row.rpe === 'number' && row.rpe >= 1 && row.rpe <= 10 ? Math.round(row.rpe) : 5;
   const sparringRounds =
-    typeof row.sparring_rounds === 'number' &&
-    row.sparring_rounds >= 1 &&
-    row.sparring_rounds <= 100
-      ? Math.round(row.sparring_rounds)
-      : undefined;
+    row.sparring_rounds !== undefined
+      ? typeof row.sparring_rounds === 'number' &&
+        row.sparring_rounds >= 1 &&
+        row.sparring_rounds <= 100
+        ? Math.round(row.sparring_rounds)
+        : undefined
+      : localSession?.sparringRounds;
   const roundDurationMinutes =
-    typeof row.round_duration_minutes === 'number' &&
-    row.round_duration_minutes >= 0.5 &&
-    row.round_duration_minutes <= 60
-      ? Math.round(row.round_duration_minutes * 10) / 10
-      : undefined;
+    row.round_duration_minutes !== undefined
+      ? typeof row.round_duration_minutes === 'number' &&
+        row.round_duration_minutes >= 0.5 &&
+        row.round_duration_minutes <= 60
+        ? Math.round(row.round_duration_minutes * 10) / 10
+        : undefined
+      : localSession?.roundDurationMinutes;
   const nextFocus =
-    typeof row.next_focus === 'string' && row.next_focus.trim().length > 0
-      ? row.next_focus.trim().slice(0, 280)
-      : undefined;
-  const gymWorkout = sanitizeGymWorkout(row.gym_workout);
+    row.next_focus !== undefined
+      ? typeof row.next_focus === 'string' && row.next_focus.trim().length > 0
+        ? row.next_focus.trim().slice(0, 280)
+        : undefined
+      : localSession?.nextFocus;
+  const gymWorkout =
+    row.gym_workout !== undefined
+      ? sanitizeGymWorkout(row.gym_workout)
+      : localSession?.gymWorkout;
 
   return {
     id: row.id,
@@ -370,7 +458,25 @@ function sanitizeSessionFromRemote(row: RemoteSessionRow): TrainingSession {
   };
 }
 
-function sanitizePreferencesFromRemote(row: RemotePreferencesRow): UserPreferences {
+function sanitizePreferencesFromRemote(
+  row: RemotePreferencesRow,
+  localPrefs?: UserPreferences
+): UserPreferences {
+  const gymRoutines =
+    row.gym_routines !== undefined ? row.gym_routines : localPrefs?.gymRoutines;
+  const customGymExercises =
+    row.custom_gym_exercises !== undefined
+      ? row.custom_gym_exercises
+      : localPrefs?.customGymExercises;
+  const gymExerciseNotes =
+    row.gym_exercise_notes !== undefined
+      ? row.gym_exercise_notes
+      : localPrefs?.gymExerciseNotes;
+  const pinnedGymExerciseIds =
+    row.pinned_gym_exercise_ids !== undefined
+      ? row.pinned_gym_exercise_ids
+      : localPrefs?.pinnedGymExerciseIds;
+
   return sanitizePreferences({
     weeklyGoalMode: row.weekly_goal_mode,
     weeklyGoalSessions: row.weekly_goal_sessions,
@@ -379,12 +485,10 @@ function sanitizePreferencesFromRemote(row: RemotePreferencesRow): UserPreferenc
     templates: row.templates,
     customTimerPresets: row.custom_timer_presets,
     dismissedProficiencyNudges: row.dismissed_proficiency_nudges,
-    ...(row.gym_routines !== undefined ? { gymRoutines: row.gym_routines } : {}),
-    ...(row.custom_gym_exercises !== undefined ? { customGymExercises: row.custom_gym_exercises } : {}),
-    ...(row.gym_exercise_notes !== undefined ? { gymExerciseNotes: row.gym_exercise_notes } : {}),
-    ...(row.pinned_gym_exercise_ids !== undefined
-      ? { pinnedGymExerciseIds: row.pinned_gym_exercise_ids }
-      : {}),
+    ...(gymRoutines !== undefined ? { gymRoutines } : {}),
+    ...(customGymExercises !== undefined ? { customGymExercises } : {}),
+    ...(gymExerciseNotes !== undefined ? { gymExerciseNotes } : {}),
+    ...(pinnedGymExerciseIds !== undefined ? { pinnedGymExerciseIds } : {}),
   });
 }
 
@@ -422,7 +526,8 @@ interface MergeCollectionOptions<TLocal extends { id: string }, TRemote extends 
   localDeleted: Record<string, string>;
   remoteRows: TRemote[];
   toRemote: (item: TLocal, updatedAt: string) => TRemote;
-  fromRemote: (row: TRemote) => TLocal;
+  fromRemote: (row: TRemote, localItem?: TLocal, remoteIsNewer?: boolean) => TLocal;
+  needsBackfillPush?: (localItem: TLocal, remoteRow: TRemote) => boolean;
   isDeltaPull?: boolean;
   lastSyncedMs?: number;
 }
@@ -514,9 +619,28 @@ function mergeEntityCollection<TLocal extends { id: string }, TRemote extends Re
             toSoftDelete.push({ id, deletedAt: localState.ts });
           }
         }
+      } else if (
+        localMs === remoteMs &&
+        !localState.deleted &&
+        !remoteState.deleted &&
+        localState.ts !== SEED_EPOCH
+      ) {
+        // Equal timestamps on live edits: keep local item (avoiding partial-column wipe on delta-pull ties)
+        // and backfill if the remote row now has newly-migrated default/empty columns.
+        items.push(localState.item);
+        updatedAt[id] = localState.ts;
+        if (opts.needsBackfillPush?.(localState.item, remoteState.row)) {
+          toUpsert.push(opts.toRemote(localState.item, localState.ts));
+        }
       } else {
         if (!remoteState.deleted) {
-          items.push(opts.fromRemote(remoteState.row));
+          items.push(
+            opts.fromRemote(
+              remoteState.row,
+              localState.deleted ? undefined : localState.item,
+              remoteMs > localMs
+            )
+          );
           updatedAt[id] = remoteState.ts;
         } else {
           deleted[id] = remoteState.ts;
@@ -598,6 +722,13 @@ export function mergeAppDataWithRemote(
       };
     },
     fromRemote: sanitizeTechniqueFromRemote,
+    needsBackfillPush: (local, row) =>
+      (isStanceAware(local) && row.stance_aware === false) ||
+      (Boolean(local.videoUrl) && row.video_url === '') ||
+      (Boolean(local.positionTag) && row.position_tag === '') ||
+      (Boolean(local.relatedTechniqueIds?.length) &&
+        Array.isArray(row.related_technique_ids) &&
+        row.related_technique_ids.length === 0),
     isDeltaPull,
     lastSyncedMs,
   });
@@ -628,6 +759,11 @@ export function mergeAppDataWithRemote(
       deleted_at: null,
     }),
     fromRemote: sanitizeSessionFromRemote,
+    needsBackfillPush: (local, row) =>
+      (Boolean(local.gymWorkout) && row.gym_workout === null) ||
+      (Boolean(local.nextFocus) && row.next_focus === '') ||
+      (local.sparringRounds !== undefined && row.sparring_rounds === null) ||
+      (local.roundDurationMinutes !== undefined && row.round_duration_minutes === null),
     isDeltaPull,
     lastSyncedMs,
   });
@@ -648,8 +784,37 @@ export function mergeAppDataWithRemote(
     const remotePrefs = remote.preferences ?? null;
     const remotePrefsMs = remotePrefs ? toMs(remotePrefs.updated_at) : 0;
 
-    if (remotePrefs && remotePrefsMs >= localPrefsMs) {
-      mergedPreferences = sanitizePreferencesFromRemote(remotePrefs);
+    if (remotePrefs && remotePrefsMs > localPrefsMs) {
+      mergedPreferences = sanitizePreferencesFromRemote(remotePrefs, cleanLocal);
+      mergedPreferencesUpdatedAt = remotePrefs.updated_at;
+    } else if (remotePrefs && remotePrefsMs === localPrefsMs && localPrefsMs > 0) {
+      mergedPreferences = cleanLocal;
+      mergedPreferencesUpdatedAt = localMeta.preferencesUpdatedAt;
+      const needsGymPrefsBackfill =
+        (Array.isArray(remotePrefs.gym_routines) &&
+          remotePrefs.gym_routines.length === 0 &&
+          (cleanLocal.gymRoutines?.length ?? 0) > 0) ||
+        (Array.isArray(remotePrefs.custom_gym_exercises) &&
+          remotePrefs.custom_gym_exercises.length === 0 &&
+          (cleanLocal.customGymExercises?.length ?? 0) > 0) ||
+        (remotePrefs.gym_exercise_notes !== undefined &&
+          typeof remotePrefs.gym_exercise_notes === 'object' &&
+          remotePrefs.gym_exercise_notes !== null &&
+          !Array.isArray(remotePrefs.gym_exercise_notes) &&
+          Object.keys(remotePrefs.gym_exercise_notes).length === 0 &&
+          Object.keys(cleanLocal.gymExerciseNotes ?? {}).length > 0) ||
+        (Array.isArray(remotePrefs.pinned_gym_exercise_ids) &&
+          remotePrefs.pinned_gym_exercise_ids.length === 0 &&
+          (cleanLocal.pinnedGymExerciseIds?.length ?? 0) > 0);
+      if (needsGymPrefsBackfill) {
+        preferencesToUpsert = toRemotePreferences(
+          cleanLocal,
+          userId,
+          localMeta.preferencesUpdatedAt ?? now
+        );
+      }
+    } else if (remotePrefs && remotePrefsMs === localPrefsMs) {
+      mergedPreferences = sanitizePreferencesFromRemote(remotePrefs, cleanLocal);
       mergedPreferencesUpdatedAt = remotePrefs.updated_at;
     } else if (remotePrefs && localPrefsMs > remotePrefsMs) {
       mergedPreferences = cleanLocal;
@@ -854,7 +1019,8 @@ export async function applySoftDeletes(
 export async function pushSyncPlan(
   client: SupabaseClient,
   userId: string,
-  plan: SyncPushPlan
+  plan: SyncPushPlan,
+  options?: { onSchemaFallback?: (fallback: SyncSchemaFallback) => void }
 ): Promise<void> {
   if (plan.topicsToUpsert.length > 0) {
     const { error } = await client
@@ -895,11 +1061,15 @@ export async function pushSyncPlan(
             if (retryLegacy.error) {
               throw new Error(`Tekniikoiden tallennus epäonnistui: ${retryLegacy.error.message}`);
             }
+            options?.onSchemaFallback?.('technique_stances');
+            options?.onSchemaFallback?.('technique_extended');
           } else {
             throw new Error(
               `Tekniikoiden tallennus epäonnistui: ${retryWithoutStances.error.message}`
             );
           }
+        } else {
+          options?.onSchemaFallback?.('technique_stances');
         }
       } else {
         throw new Error(`Tekniikoiden tallennus epäonnistui: ${error.message}`);
@@ -917,6 +1087,7 @@ export async function pushSyncPlan(
 
     let lastUpsertError: { code?: string; message?: string } | null = null;
     let prevAttemptKeys = '';
+    let succeededWithStrip: Array<keyof RemoteSessionRow> = [];
 
     for (const keysToStrip of stripSteps) {
       const stripSet = new Set<string>(keysToStrip);
@@ -940,6 +1111,7 @@ export async function pushSyncPlan(
         .upsert(rows, { onConflict: 'user_id,id' });
       if (!error) {
         lastUpsertError = null;
+        succeededWithStrip = keysToStrip;
         break;
       }
       lastUpsertError = error;
@@ -950,6 +1122,15 @@ export async function pushSyncPlan(
 
     if (lastUpsertError) {
       throw new Error(`Treenien tallennus epäonnistui: ${lastUpsertError.message}`);
+    }
+    if (succeededWithStrip.includes('gym_workout')) {
+      options?.onSchemaFallback?.('session_gym');
+    }
+    if (
+      succeededWithStrip.includes('next_focus') ||
+      succeededWithStrip.includes('sparring_rounds')
+    ) {
+      options?.onSchemaFallback?.('session_extended');
     }
   }
 
@@ -969,8 +1150,13 @@ export async function pushSyncPlan(
         const retryLegacyPrefs = await client
           .from('user_preferences')
           .upsert(legacyPrefs, { onConflict: 'user_id' });
-        if (retryLegacyPrefs.error && !isMissingTableOrColumnError(retryLegacyPrefs.error)) {
-          throw new Error(`Asetusten tallennus epäonnistui: ${retryLegacyPrefs.error.message}`);
+        if (retryLegacyPrefs.error) {
+          if (!isMissingTableOrColumnError(retryLegacyPrefs.error)) {
+            throw new Error(`Asetusten tallennus epäonnistui: ${retryLegacyPrefs.error.message}`);
+          }
+          options?.onSchemaFallback?.('preferences_table');
+        } else {
+          options?.onSchemaFallback?.('preferences_gym');
         }
       } else {
         throw new Error(`Asetusten tallennus epäonnistui: ${error.message}`);
@@ -992,7 +1178,13 @@ export async function syncWithSupabase(
   localMeta: SyncMeta,
   localPreferences?: UserPreferences,
   options?: { forceFull?: boolean }
-): Promise<{ data: AppData; meta: SyncMeta; preferences?: UserPreferences }> {
+): Promise<{
+  data: AppData;
+  meta: SyncMeta;
+  preferences?: UserPreferences;
+  schemaFallbacks: SyncSchemaFallback[];
+  didVerifySchema: boolean;
+}> {
   const useDelta =
     !options?.forceFull &&
     Boolean(localMeta.lastSyncedAt) &&
@@ -1009,10 +1201,47 @@ export async function syncWithSupabase(
     localPreferences,
     { isDeltaPull: useDelta }
   );
-  await pushSyncPlan(client, userId, merged.pushPlan);
+
+  const fallbacks = new Set<SyncSchemaFallback>();
+  if (remote.techniques.length > 0) {
+    const sampleTech = remote.techniques[0];
+    if (sampleTech.stance_aware === undefined) {
+      fallbacks.add('technique_stances');
+    }
+    if (sampleTech.video_url === undefined) {
+      fallbacks.add('technique_extended');
+    }
+  }
+  if (remote.sessions.length > 0) {
+    const sampleSession = remote.sessions[0];
+    if (sampleSession.gym_workout === undefined) {
+      fallbacks.add('session_gym');
+    }
+    if (sampleSession.next_focus === undefined) {
+      fallbacks.add('session_extended');
+    }
+  }
+  if (remote.preferences && remote.preferences.gym_routines === undefined) {
+    fallbacks.add('preferences_gym');
+  }
+
+  await pushSyncPlan(client, userId, merged.pushPlan, {
+    onSchemaFallback: (fallback) => fallbacks.add(fallback),
+  });
+
+  const didVerifySchema =
+    !useDelta ||
+    remote.techniques.length > 0 ||
+    merged.pushPlan.techniquesToUpsert.length > 0 ||
+    remote.sessions.length > 0 ||
+    merged.pushPlan.sessionsToUpsert.length > 0 ||
+    Boolean(remote.preferences || merged.pushPlan.preferencesToUpsert);
+
   return {
     data: merged.data,
     meta: merged.meta,
     ...(merged.preferences ? { preferences: merged.preferences } : {}),
+    schemaFallbacks: Array.from(fallbacks),
+    didVerifySchema,
   };
 }

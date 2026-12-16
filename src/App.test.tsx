@@ -889,4 +889,68 @@ describe('Reflexion App integration', () => {
     },
     15000
   );
+
+  it(
+    'preserves Huomioi asennot across multiple existing techniques when enabled sequentially',
+    async () => {
+      render(<App />);
+
+      expect(
+        await screen.findByRole('heading', { name: 'Tänään' }, { timeout: 10000 })
+      ).toBeInTheDocument();
+
+      // Navigate to Kirjasto and expand Lopetukset (contains RNC and Armbar, both stance-agnostic by default)
+      fireEvent.click(screen.getAllByRole('button', { name: /Kirjasto/i })[0]);
+      expect(
+        await screen.findByRole('heading', { name: 'Kirjasto' }, { timeout: 5000 })
+      ).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /Lopetukset/i }));
+
+      // Enable stance awareness on RNC
+      fireEvent.click(screen.getByRole('button', { name: 'RNC' }));
+      let detailDialog = await screen.findByRole('dialog');
+      fireEvent.click(within(detailDialog).getByLabelText(/Huomioi asennot/i));
+      const rncStanceTabs = within(detailDialog).getByRole('tablist', {
+        name: 'Muokattava asento',
+      });
+      fireEvent.click(within(rncStanceTabs).getByRole('tab', { name: 'Southpaw' }));
+      fireEvent.click(within(detailDialog).getByRole('button', { name: 'Aloittelija' }));
+      fireEvent.click(within(detailDialog).getByRole('button', { name: 'Tallenna muutokset' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
+
+      // Enable stance awareness on Armbar
+      fireEvent.click(screen.getByRole('button', { name: 'Armbar' }));
+      detailDialog = await screen.findByRole('dialog');
+      fireEvent.click(within(detailDialog).getByLabelText(/Huomioi asennot/i));
+      const armbarStanceTabs = within(detailDialog).getByRole('tablist', {
+        name: 'Muokattava asento',
+      });
+      fireEvent.click(within(armbarStanceTabs).getByRole('tab', { name: 'Southpaw' }));
+      fireEvent.click(within(detailDialog).getByRole('button', { name: 'Eliitti' }));
+      fireEvent.click(within(detailDialog).getByRole('button', { name: 'Tallenna muutokset' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
+
+      // Both RNC and Armbar must retain stance toggle badges and distinct Southpaw proficiencies
+      const rncRow = screen.getByRole('button', { name: 'RNC' }).closest('.tech-row') as HTMLElement;
+      const armbarRow = screen
+        .getByRole('button', { name: 'Armbar' })
+        .closest('.tech-row') as HTMLElement;
+
+      expect(
+        within(rncRow).getByRole('button', { name: /Vaihda tekniikan RNC asento/i })
+      ).toBeInTheDocument();
+      expect(
+        within(armbarRow).getByRole('button', { name: /Vaihda tekniikan Armbar asento/i })
+      ).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Southpaw' }));
+      expect(within(rncRow).getByLabelText('Taitotaso: Aloittelija')).toBeInTheDocument();
+      expect(within(armbarRow).getByLabelText('Taitotaso: Eliitti')).toBeInTheDocument();
+    },
+    15000
+  );
 });

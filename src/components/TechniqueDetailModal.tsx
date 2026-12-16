@@ -102,12 +102,15 @@ export const TechniqueDetailModal: React.FC<TechniqueDetailModalProps> = ({
       return;
     }
     const isFreshOpen = prevTechIdRef.current === null;
+    const isSameTechnique = prevTechIdRef.current === technique.id;
+    if (isSameTechnique && isDirtyRef.current) {
+      return;
+    }
     prevTechIdRef.current = technique.id;
 
     const techStanceAware = isStanceAware(technique);
     hasStanceDraftRef.current = techStanceAware;
 
-    setActiveTab('info');
     setName(technique.name);
     setTopicId(technique.topicId);
     setProficiency(technique.proficiency);
@@ -116,9 +119,6 @@ export const TechniqueDetailModal: React.FC<TechniqueDetailModalProps> = ({
     setNotes(technique.notes);
     setRelatedIds(technique.relatedTechniqueIds ?? []);
     setStanceAware(techStanceAware);
-    if (isFreshOpen) {
-      setModalStance(initialStance);
-    }
     setStances(
       sanitizeTechniqueStances(technique.stances, technique.id, {
         proficiency: technique.proficiency,
@@ -126,10 +126,16 @@ export const TechniqueDetailModal: React.FC<TechniqueDetailModalProps> = ({
         relatedTechniqueIds: technique.relatedTechniqueIds,
       })
     );
-    setRelatedSearch('');
-    setNameError(null);
-    setUrlError(null);
-    setPendingAction(null);
+    if (!isSameTechnique) {
+      setActiveTab('info');
+      if (isFreshOpen) {
+        setModalStance(initialStance);
+      }
+      setRelatedSearch('');
+      setNameError(null);
+      setUrlError(null);
+      setPendingAction(null);
+    }
   }, [technique, initialStance]);
 
   const currentProficiency = stanceAware ? stances[modalStance].proficiency : proficiency;

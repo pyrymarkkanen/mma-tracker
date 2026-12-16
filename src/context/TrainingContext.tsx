@@ -38,6 +38,7 @@ import {
 import {
   buildMetaAfterFullReplace,
   createEmptySyncMeta,
+  formatSyncSchemaWarning,
   loadSyncMeta,
   saveSyncMeta,
   SyncMeta,
@@ -138,6 +139,7 @@ interface TrainingContextValue {
   lastSyncedAt: string | null;
   lastSyncedUserId: string | null;
   syncError: string | null;
+  syncSchemaWarning: string | null;
   hasPendingChanges: boolean;
   syncNow: (opts?: { forceFull?: boolean }) => Promise<boolean>;
 }
@@ -168,6 +170,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return isOffline() ? 'offline' : 'syncing';
   });
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [syncSchemaWarning, setSyncSchemaWarning] = useState<string | null>(null);
   const [mutationTick, setMutationTick] = useState(0);
 
   const dataRef = useRef<AppData>(data);
@@ -264,6 +267,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (!supabase || !activeUser) {
       setSyncStatus('local');
       setSyncError(null);
+      setSyncSchemaWarning(null);
       return true;
     }
 
@@ -310,6 +314,11 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           prefsRef.current = result.preferences;
           setPreferences(result.preferences);
         }
+        if (result.schemaFallbacks.length > 0) {
+          setSyncSchemaWarning(formatSyncSchemaWarning(result.schemaFallbacks));
+        } else if (opts?.forceFull || result.didVerifySchema) {
+          setSyncSchemaWarning(null);
+        }
         setSyncStatus('synced');
         lastSyncCompletedAtRef.current = Date.now();
         succeeded = true;
@@ -340,6 +349,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       resyncQueuedRef.current = false;
       setSyncStatus('local');
       setSyncError(null);
+      setSyncSchemaWarning(null);
       return;
     }
 
@@ -1511,6 +1521,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         lastSyncedAt: syncMeta.lastSyncedAt,
         lastSyncedUserId: syncMeta.lastSyncedUserId,
         syncError,
+        syncSchemaWarning,
         hasPendingChanges: syncMeta.hasPendingChanges,
         syncNow,
       }}
