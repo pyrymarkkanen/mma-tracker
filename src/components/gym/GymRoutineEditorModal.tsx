@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react';
 import { useTraining } from '../../context/TrainingContext';
 import {
@@ -48,6 +48,7 @@ export const GymRoutineEditorModal: React.FC<GymRoutineEditorModalProps> = ({
   const [notes, setNotes] = useState('');
   const [exercises, setExercises] = useState<RoutineExerciseDraft[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const scrollBodyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -81,6 +82,12 @@ export const GymRoutineEditorModal: React.FC<GymRoutineEditorModalProps> = ({
         restSeconds: String(ex.defaultRestSeconds ?? DEFAULT_GYM_REST_SECONDS),
       },
     ]);
+    requestAnimationFrame(() => {
+      const el = scrollBodyRef.current;
+      if (el) {
+        el.scrollTop = el.scrollHeight;
+      }
+    });
   };
 
   const handleMove = (index: number, dir: -1 | 1) => {
@@ -119,8 +126,13 @@ export const GymRoutineEditorModal: React.FC<GymRoutineEditorModalProps> = ({
 
   return (
     <>
-      <Modal open={open} onClose={onClose} labelledBy={titleId} cardClassName="modal-card-wide">
-        <div className="modal-header modal-header-compact">
+      <Modal
+        open={open}
+        onClose={onClose}
+        labelledBy={titleId}
+        cardClassName="modal-card-wide gym-routine-editor-modal"
+      >
+        <div className="modal-header gym-modal-header">
           <h2 id={titleId} className="card-title modal-title-reset">
             {routine ? 'Muokkaa rutiinia' : 'Uusi rutiini'}
           </h2>
@@ -135,171 +147,179 @@ export const GymRoutineEditorModal: React.FC<GymRoutineEditorModalProps> = ({
         </div>
 
         <form onSubmit={handleSave} className="gym-routine-editor-form">
-          <div>
-            <label className="field-label" htmlFor="routine-name">
-              Rutiinin nimi
-            </label>
-            <input
-              id="routine-name"
-              type="text"
-              className="input"
-              placeholder="esim. Voima A"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-            />
-          </div>
+          <div ref={scrollBodyRef} className="gym-routine-editor-scroll">
+            <div className="gym-routine-meta-fields">
+              <div>
+                <label className="field-label" htmlFor="routine-name">
+                  Rutiinin nimi
+                </label>
+                <input
+                  id="routine-name"
+                  type="text"
+                  className="input"
+                  placeholder="esim. Voima A"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                />
+              </div>
 
-          <div>
-            <label className="field-label" htmlFor="routine-notes">
-              Kuvaus (valinnainen)
-            </label>
-            <input
-              id="routine-notes"
-              type="text"
-              className="input"
-              placeholder="esim. Koko kehon perusvoima"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-            />
-          </div>
-
-          <div className="gym-routine-exercises-header">
-            <span>Liikkeet ({exercises.length})</span>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => setPickerOpen(true)}
-            >
-              <Plus size={14} />
-              Lisää liike
-            </button>
-          </div>
-
-          {exercises.length === 0 ? (
-            <div className="empty-state-compact">
-              Lisää vähintään yksi liike rutiiniin.
+              <div>
+                <label className="field-label" htmlFor="routine-notes">
+                  Kuvaus (valinnainen)
+                </label>
+                <input
+                  id="routine-notes"
+                  type="text"
+                  className="input"
+                  placeholder="esim. Koko kehon perusvoima"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
+              </div>
             </div>
-          ) : (
-            <div className="gym-routine-exercises-list">
-              {exercises.map((item, idx) => {
-                const exMeta = exerciseMap.get(item.exerciseId);
-                return (
-                  <div key={`${item.exerciseId}-${idx}`} className="gym-routine-ex-row">
-                    <div className="gym-routine-ex-top">
-                      <span className="gym-routine-ex-name">
-                        {exMeta?.name ?? item.exerciseId}
-                      </span>
-                      <div className="gym-routine-ex-actions">
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm"
-                          onClick={() => handleMove(idx, -1)}
-                          disabled={idx === 0}
-                          aria-label="Siirrä ylös"
-                        >
-                          <ArrowUp size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm"
-                          onClick={() => handleMove(idx, 1)}
-                          disabled={idx === exercises.length - 1}
-                          aria-label="Siirrä alas"
-                        >
-                          <ArrowDown size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-ghost-danger btn-sm"
-                          onClick={() =>
-                            setExercises((prev) => prev.filter((_, i) => i !== idx))
-                          }
-                          aria-label="Poista liike rutiinista"
-                        >
-                          <Trash2 size={13} />
-                        </button>
+
+            <div className="gym-routine-exercises-header">
+              <span>Liikkeet ({exercises.length})</span>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setPickerOpen(true)}
+              >
+                <Plus size={14} />
+                Lisää liike
+              </button>
+            </div>
+
+            {exercises.length === 0 ? (
+              <div className="empty-state-compact">
+                Lisää vähintään yksi liike rutiiniin.
+              </div>
+            ) : (
+              <div className="gym-routine-exercises-list">
+                {exercises.map((item, idx) => {
+                  const exMeta = exerciseMap.get(item.exerciseId);
+                  return (
+                    <div key={`${item.exerciseId}-${idx}`} className="gym-routine-ex-row">
+                      <div className="gym-routine-ex-top">
+                        <span className="gym-routine-ex-name">
+                          {exMeta?.name ?? item.exerciseId}
+                        </span>
+                        <div className="gym-routine-ex-actions">
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => handleMove(idx, -1)}
+                            disabled={idx === 0}
+                            aria-label="Siirrä ylös"
+                          >
+                            <ArrowUp size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => handleMove(idx, 1)}
+                            disabled={idx === exercises.length - 1}
+                            aria-label="Siirrä alas"
+                          >
+                            <ArrowDown size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost-danger btn-sm"
+                            onClick={() =>
+                              setExercises((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            aria-label="Poista liike rutiinista"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="gym-routine-ex-fields">
+                        <label className="gym-routine-mini-field">
+                          <span>Sarjat</span>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            className="input tabular-nums"
+                            value={item.defaultSets}
+                            placeholder="1"
+                            onChange={(e) => {
+                              updateExerciseDraft(idx, {
+                                defaultSets: sanitizeDigits(e.target.value),
+                              });
+                            }}
+                            onBlur={() => {
+                              if (item.defaultSets.trim() === '') return;
+                              updateExerciseDraft(idx, {
+                                defaultSets: String(parseClampedInt(item.defaultSets, 1, 1, 20)),
+                              });
+                            }}
+                          />
+                        </label>
+                        <label className="gym-routine-mini-field">
+                          <span>Toistot</span>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            className="input tabular-nums"
+                            value={item.targetReps}
+                            placeholder="1"
+                            onChange={(e) => {
+                              updateExerciseDraft(idx, {
+                                targetReps: sanitizeDigits(e.target.value),
+                              });
+                            }}
+                            onBlur={() => {
+                              if (item.targetReps.trim() === '') return;
+                              updateExerciseDraft(idx, {
+                                targetReps: String(parseClampedInt(item.targetReps, 1, 1, 100)),
+                              });
+                            }}
+                          />
+                        </label>
+                        <label className="gym-routine-mini-field">
+                          <span>Lepo (s)</span>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            className="input tabular-nums"
+                            value={item.restSeconds}
+                            placeholder="0"
+                            onChange={(e) => {
+                              updateExerciseDraft(idx, {
+                                restSeconds: sanitizeDigits(e.target.value),
+                              });
+                            }}
+                            onBlur={() => {
+                              if (item.restSeconds.trim() === '') return;
+                              updateExerciseDraft(idx, {
+                                restSeconds: String(parseClampedInt(item.restSeconds, 0, 0, 600)),
+                              });
+                            }}
+                          />
+                        </label>
                       </div>
                     </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
 
-                    <div className="gym-routine-ex-fields">
-                      <label className="gym-routine-mini-field">
-                        <span>Sarjat</span>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          className="input tabular-nums"
-                          value={item.defaultSets}
-                          placeholder="1"
-                          onChange={(e) => {
-                            updateExerciseDraft(idx, {
-                              defaultSets: sanitizeDigits(e.target.value),
-                            });
-                          }}
-                          onBlur={() => {
-                            if (item.defaultSets.trim() === '') return;
-                            updateExerciseDraft(idx, {
-                              defaultSets: String(parseClampedInt(item.defaultSets, 1, 1, 20)),
-                            });
-                          }}
-                        />
-                      </label>
-                      <label className="gym-routine-mini-field">
-                        <span>Toistot</span>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          className="input tabular-nums"
-                          value={item.targetReps}
-                          placeholder="1"
-                          onChange={(e) => {
-                            updateExerciseDraft(idx, {
-                              targetReps: sanitizeDigits(e.target.value),
-                            });
-                          }}
-                          onBlur={() => {
-                            if (item.targetReps.trim() === '') return;
-                            updateExerciseDraft(idx, {
-                              targetReps: String(parseClampedInt(item.targetReps, 1, 1, 100)),
-                            });
-                          }}
-                        />
-                      </label>
-                      <label className="gym-routine-mini-field">
-                        <span>Lepo (s)</span>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          className="input tabular-nums"
-                          value={item.restSeconds}
-                          placeholder="0"
-                          onChange={(e) => {
-                            updateExerciseDraft(idx, {
-                              restSeconds: sanitizeDigits(e.target.value),
-                            });
-                          }}
-                          onBlur={() => {
-                            if (item.restSeconds.trim() === '') return;
-                            updateExerciseDraft(idx, {
-                              restSeconds: String(parseClampedInt(item.restSeconds, 0, 0, 600)),
-                            });
-                          }}
-                        />
-                      </label>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          <div className="confirm-dialog-actions">
-            <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>
+          <div className="gym-routine-editor-footer">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm gym-routine-cancel-btn"
+              onClick={onClose}
+            >
               Peruuta
             </button>
             <button
               type="submit"
-              className="btn btn-primary btn-sm"
+              className="btn btn-primary btn-sm gym-routine-save-btn"
               disabled={!name.trim() || exercises.length === 0}
             >
               Tallenna rutiini

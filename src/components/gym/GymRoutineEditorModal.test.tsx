@@ -118,4 +118,29 @@ describe('GymRoutineEditorModal', () => {
       restSeconds: 0,
     });
   });
+
+  it('renders multiple exercises inside the unified fullscreen scroll container with sticky footer', () => {
+    renderRoutineEditor();
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveClass('gym-routine-editor-modal');
+
+    const scrollContainer = dialog.querySelector('.gym-routine-editor-scroll');
+    const footer = dialog.querySelector('.gym-routine-editor-footer');
+    expect(scrollContainer).toBeInTheDocument();
+    expect(footer).toBeInTheDocument();
+
+    const exerciseNames = ['Back Squat', 'Bench Press', 'Barbell Row', 'Pull-Up'];
+    for (const exName of exerciseNames) {
+      fireEvent.click(screen.getByRole('button', { name: /Lisää liike/i }));
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${exName}`, 'i') }));
+    }
+
+    expect(screen.getByText('Liikkeet (4)')).toBeInTheDocument();
+    const list = scrollContainer!.querySelector('.gym-routine-exercises-list');
+    expect(list).toBeInTheDocument();
+    expect(list!.querySelectorAll('.gym-routine-ex-row')).toHaveLength(4);
+    expect(footer).toContainElement(screen.getByRole('button', { name: 'Tallenna rutiini' }));
+    expect(footer).toContainElement(screen.getByRole('button', { name: 'Peruuta' }));
+  });
 });

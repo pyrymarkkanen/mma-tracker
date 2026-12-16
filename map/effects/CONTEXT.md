@@ -15,6 +15,7 @@ Katalogi muutosten suunnitteluun: "jos olet muuttamassa X:ää, avaa nämä kort
 | KPI-luvut, viikkoputki, heatmap, kaaviot tai ruostumiskynnys | [compute-analytics](../processes/compute-analytics.md) + [views](../objects/ui/views.md) |
 | Välilehdet, navigaatio, toastit tai CSS-teema | [navigation-shell](../objects/ui/navigation-shell.md) + [views](../objects/ui/views.md) |
 | Eräajastin, ajastinpohjat tai ääniefektit | [views](../objects/ui/views.md) + [navigation-shell](../objects/ui/navigation-shell.md) + `src/context/TimerContext.tsx` + `src/utils/timerAudio.ts` + `src/utils/preferences.ts` |
+| Salitila, saliliikkeet, rutiinit tai voimatrendit | [views](../objects/ui/views.md) + [navigation-shell](../objects/ui/navigation-shell.md) + [training-session](../objects/domain/training-session.md) + [compute-analytics](../processes/compute-analytics.md) + `src/context/GymWorkoutContext.tsx` + `src/types/gym.ts` + `src/data/gymExercises.ts` + `src/utils/gymAnalytics.ts` |
 | GitHub Pages -julkaisu tai PWA-asetukset | [auth-session](../objects/sync/auth-session.md) (`BASE_URL` / envit) + `vite.config.ts` + `.github/workflows/deploy.yml` |
 
 ## Ulkoiset kuluttajat (backwards walk)

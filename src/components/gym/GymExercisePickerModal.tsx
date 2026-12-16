@@ -77,8 +77,13 @@ export const GymExercisePickerModal: React.FC<GymExercisePickerModalProps> = ({
   };
 
   return (
-    <Modal open={open} onClose={onClose} labelledBy={titleId} cardClassName="modal-card-wide">
-      <div className="modal-header modal-header-compact">
+    <Modal
+      open={open}
+      onClose={onClose}
+      labelledBy={titleId}
+      cardClassName="modal-card-wide gym-picker-modal"
+    >
+      <div className="modal-header gym-modal-header">
         <h2 id={titleId} className="card-title modal-title-reset">
           {title}
         </h2>
