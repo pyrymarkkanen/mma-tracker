@@ -2,6 +2,7 @@ import React, { useEffect, useId, useMemo, useState } from 'react';
 import { Award, CheckCircle2, Trash2, X } from 'lucide-react';
 import { useGymWorkout } from '../../context/GymWorkoutContext';
 import { useTraining } from '../../context/TrainingContext';
+import { buildGymExerciseMap } from '../../data/gymExercises';
 import { GymRoutineExercise, GymWorkoutData, RPE_LABELS } from '../../types/training';
 import { toISODate } from '../../utils/analytics';
 import {
@@ -58,14 +59,22 @@ export const GymFinishModal: React.FC<GymFinishModalProps> = ({ open, onClose })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  const exerciseMap = useMemo(
+    () => buildGymExerciseMap(preferences.customGymExercises),
+    [preferences.customGymExercises]
+  );
+
   const workoutSnapshot: GymWorkoutData | null = useMemo(() => {
     if (!activeWorkout) return null;
     return {
       name: activeWorkout.name.trim() || 'Kuntosalitreeni',
       ...(activeWorkout.routineId ? { routineId: activeWorkout.routineId } : {}),
-      exercises: activeWorkout.exercises,
+      exercises: activeWorkout.exercises.map((ex) => ({
+        ...ex,
+        exerciseName: exerciseMap.get(ex.exerciseId)?.name ?? ex.exerciseName,
+      })),
     };
-  }, [activeWorkout]);
+  }, [activeWorkout, exerciseMap]);
 
   const completedSets = useMemo(
     () => (workoutSnapshot ? countCompletedSets(workoutSnapshot) : 0),

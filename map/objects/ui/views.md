@@ -3,7 +3,7 @@ type: object
 cluster: ui
 universe: live
 status: verified
-verified_at: 2026-12-16
+verified_at: 2026-12-17
 verified_ref: gym-tracking-v1
 description: Pää- ja overlay-näkymät (Tänään/Trendit Yhteenveto|Laji|Voima, Kirjasto Laji|Voima, QuickLog, Salitila, Timer, Historia Kaikki|Laji|Voima, Settings) sekä ExerciseDetailModal ja TechniqueDetailModal
 entity: src/views/DashboardView.tsx
@@ -20,8 +20,8 @@ Näkymät lukevat kaiken datan `useTraining()`-, `useTimer()`- ja `useAuth()`-ho
 ## Shape
 
 - `DashboardView.tsx` (`today` / `Tänään` | `Trendit`): `TrendsPanel.tsx` käyttää `Yhteenveto | Laji | Voima` -valitsinta: `Yhteenveto` näyttää yhdistetyn kokonaiskuorman (`TrendsTelemetryStrip`, `HeroTrendCard`, `ActivityHeatmap`), `Laji` suodattaa lajitreenit (`TrainingDistributionCard`, `TechniqueOverviewCard`) ja `Voima` (`StrengthTrendsSection.tsx`) näyttää yhtenäisen `.telemetry-strip`-tunnuslukunauhan (vertailumuutoksin), kiinnitettyjen pääliikkeiden monokromiset 1RM-kortit ja `HeroTrendCard`-tyylisen salin viikkovolyymin
-- `LibraryView.tsx` (`library`, `.page-narrow`): `Kirjasto` `Laji | Voima` -valitsimella: `Laji` upottaa `TechniquesView`:n (`embedded`) ja `Voima` (`GymLibraryPanel.tsx`) hallinnoi 48+ saliliikettä samanlaisella rakenteella (pyyhkäistävä KPI-suodatinnauha `Kaikki | Kiinnitetyt | Treenatut | Omat`, yksirivinen haku + `Suodata`-sheet, oletuksena suljetut lihasryhmäryhmät hiusviivarivein) sekä avaa `ExerciseDetailModal`-kortin
-- `GymWorkoutOverlay` + `GymMiniBar` + `GymStartSheet` + `WorkoutTypePickerModal` + `GymFinishModal` + `ExerciseDetailModal` (`src/components/gym/*`, `src/context/GymWorkoutContext.tsx`): Spotify-tyylinen monokrominen salitila, lepoajastin (`playRestCompleteCue`), rutiinit treenin aloituksessa/lopetuksessa, liikekohtaiset 1RM/volyymikäyrät, PR-ennätykset, historia ja pysyvät muistiinpanot
+- `LibraryView.tsx` (`library`, `.page-narrow`): `Kirjasto` `Laji | Voima` -valitsimella: `Laji` upottaa `TechniquesView`:n (`embedded`) ja `Voima` (`GymLibraryPanel.tsx`) hallinnoi 48+ saliliikettä samanlaisella rakenteella (pyyhkäistävä KPI-suodatinnauha `Kaikki | Kiinnitetyt | Treenatut | Omat`, yksirivinen haku + `Suodata`-sheet, oletuksena suljetut lihasryhmäryhmät hiusviivarivein) sekä avaa `ExerciseDetailModal`-kortin ja `CustomGymExerciseModal`-ikkunan (omien saliliikkeiden luonti, muokkaus ja poisto)
+- `GymWorkoutOverlay` + `GymMiniBar` + `GymStartSheet` + `WorkoutTypePickerModal` + `GymFinishModal` + `ExerciseDetailModal` + `CustomGymExerciseModal` (`src/components/gym/*`, `src/context/GymWorkoutContext.tsx`): Spotify-tyylinen monokrominen salitila, lepoajastin (`playRestCompleteCue`), rutiinit treenin aloituksessa/lopetuksessa, omien liikkeiden muokkaus ja poisto, liikekohtaiset 1RM/volyymikäyrät, PR-ennätykset, historia ja pysyvät muistiinpanot
 - `HistoryView.tsx` (`history`, `.page-narrow`) + `SessionCard.tsx`: `Kaikki | Laji | Voima` -valitsin, salitreenien sarja- ja volyymiyhteenveto sekä klikattavat liikerivit (`ExerciseDetailModal`) ja salitreenin muokkaus/kopiointi suoraan salitilaan
 - `SettingsView.tsx` (`settings`, `.page-narrow`): `MobileHeaderActions hideSettings`, **Pilvisynkronointi** (sis. viimeisimmän synkronointiaikaleiman ja kirjautumisen), **Harjoitusasetukset**, **Tallennetut tiedot & varmuuskopiointi** ja **Vaaravyöhyke**
 

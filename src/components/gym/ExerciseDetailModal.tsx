@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
-import { Award, Calendar, Star, StickyNote, X } from 'lucide-react';
+import { Award, Calendar, Edit3, Star, StickyNote, Trash2, X } from 'lucide-react';
 import {
   Area,
   AreaChart,
@@ -17,6 +17,7 @@ import { CHART_AXIS_TICK, CHART_COLORS } from '../../utils/chartTheme';
 import { getExerciseHistory, getExerciseRecords } from '../../utils/gymAnalytics';
 import { Modal } from '../Modal';
 import { SegmentedControl } from '../SegmentedControl';
+import { CustomGymExerciseModal, DeleteCustomGymExerciseDialog } from './CustomGymExerciseModal';
 
 interface ExerciseDetailModalProps {
   exerciseId: string | null;
@@ -50,6 +51,8 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
   const [tab, setTab] = useState<DetailTab>('charts');
   const [metric, setMetric] = useState<ChartMetric>('1rm');
   const [noteDraft, setNoteDraft] = useState('');
+  const [editOpen, setEditOpen] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
   const exerciseMap = useMemo(
     () => buildGymExerciseMap(preferences.customGymExercises),
@@ -57,6 +60,15 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
   );
 
   const exercise = exerciseId ? exerciseMap.get(exerciseId) ?? null : null;
+  const deletedExerciseName = useMemo(() => {
+    if (!exerciseId || exercise) return null;
+    for (const session of data.sessions) {
+      const match = session.gymWorkout?.exercises.find((ex) => ex.exerciseId === exerciseId);
+      if (match) return match.exerciseName;
+    }
+    return null;
+  }, [exerciseId, exercise, data.sessions]);
+
   const savedNote = exerciseId ? preferences.gymExerciseNotes?.[exerciseId] ?? '' : '';
   const isPinned = Boolean(
     exerciseId && (preferences.pinnedGymExerciseIds ?? []).includes(exerciseId)
@@ -66,6 +78,8 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
     if (!exerciseId) return;
     setTab('charts');
     setNoteDraft(preferences.gymExerciseNotes?.[exerciseId] ?? '');
+    setEditOpen(false);
+    setDeleteConfirmOpen(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [exerciseId]);
 
@@ -89,8 +103,10 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
     [historyAsc]
   );
 
-  if (!exerciseId || !exercise) return null;
+  if (!exerciseId || (!exercise && !deletedExerciseName)) return null;
 
+  const isCustomExercise = Boolean(exercise?.isCustom);
+  const displayTitle = exercise?.name ?? deletedExerciseName ?? '';
   const dataKey = metric === '1rm' ? 'oneRm' : metric === 'weight' ? 'weight' : 'volume';
   const metricUnit = 'kg';
 
@@ -100,61 +116,104 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
   };
 
   return (
-    <Modal
-      open={Boolean(exerciseId)}
-      onClose={onClose}
-      labelledBy={titleId}
-      cardClassName="modal-card-wide exercise-detail-modal"
-    >
-      <div className="modal-header modal-header-compact">
-        <div>
-          <div className="eyebrow">
-            {MUSCLE_GROUP_LABELS[exercise.muscleGroup]} &middot;{' '}
-            {EQUIPMENT_LABELS[exercise.equipment]}
+    <>
+      <Modal
+        open={Boolean(exerciseId)}
+        onClose={onClose}
+        labelledBy={titleId}
+        cardClassName="modal-card-wide exercise-detail-modal"
+      >
+        <div className="modal-header modal-header-compact">
+          <div>
+            <div className="eyebrow">
+              {exercise ? (
+                <>
+                  {MUSCLE_GROUP_LABELS[exercise.muscleGroup]} &middot;{' '}
+                  {EQUIPMENT_LABELS[exercise.equipment]}
+                  {exercise.isCustom ? ' · Oma' : ''}
+                </>
+              ) : (
+                'Poistettu oma liike'
+              )}
+            </div>
+            <h2 id={titleId} className="card-title modal-title-reset">
+              {displayTitle}
+            </h2>
           </div>
-          <h2 id={titleId} className="card-title modal-title-reset">
-            {exercise.name}
-          </h2>
+
+          <div className="exercise-detail-header-actions">
+            {isCustomExercise && (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setEditOpen(true)}
+                  aria-label="Muokkaa liikettä"
+                  title="Muokkaa omaa liikettä"
+                >
+                  <Edit3 size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost-danger btn-sm"
+                  onClick={() => setDeleteConfirmOpen(true)}
+                  aria-label="Poista liike"
+                  title="Poista oma liike"
+                >
+                  <Trash2 size={15} />
+                </button>
+              </>
+            )}
+
+            {exercise && (
+              <button
+                type="button"
+                className={`btn btn-sm ${isPinned ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => togglePinnedGymExercise(exerciseId)}
+                aria-pressed={isPinned}
+                aria-label={isPinned ? 'Poista kiinnitys' : 'Kiinnitä pääliikkeeksi'}
+                title="Kiinnitä pääliikkeeksi Trendit → Voima -näkymään"
+              >
+                <Star size={14} fill={isPinned ? 'currentColor' : 'none'} />
+                <span className="exercise-detail-pin-label">
+                  {isPinned ? 'Kiinnitetty' : 'Kiinnitä'}
+                </span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              className="btn btn-ghost modal-close-btn"
+              onClick={onClose}
+              aria-label="Sulje"
+            >
+              <X size={18} />
+            </button>
+          </div>
         </div>
 
-        <div className="exercise-detail-header-actions">
-          <button
-            type="button"
-            className={`btn btn-sm ${isPinned ? 'btn-primary' : 'btn-secondary'}`}
-            onClick={() => togglePinnedGymExercise(exerciseId)}
-            aria-pressed={isPinned}
-            title="Kiinnitä pääliikkeeksi Trendit → Voima -näkymään"
-          >
-            <Star size={14} fill={isPinned ? 'currentColor' : 'none'} />
-            <span>{isPinned ? 'Kiinnitetty' : 'Kiinnitä'}</span>
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-ghost modal-close-btn"
-            onClick={onClose}
-            aria-label="Sulje"
-          >
-            <X size={18} />
-          </button>
+        <div className="exercise-detail-tabs">
+          <SegmentedControl<DetailTab>
+            role="tablist"
+            ariaLabel="Liikekortin välilehdet"
+            size="sm"
+            layoutGroupId="exercise-detail-tab"
+            value={tab}
+            onChange={setTab}
+            options={
+              exercise
+                ? [
+                    { value: 'charts', label: 'Käyrät & PR' },
+                    { value: 'history', label: `Historia (${historyDesc.length})` },
+                    { value: 'note', label: 'Muistiinpano' },
+                  ]
+                : [
+                    { value: 'charts', label: 'Käyrät & PR' },
+                    { value: 'history', label: `Historia (${historyDesc.length})` },
+                  ]
+            }
+          />
         </div>
-      </div>
-
-      <div className="exercise-detail-tabs">
-        <SegmentedControl<DetailTab>
-          role="tablist"
-          ariaLabel="Liikekortin välilehdet"
-          size="sm"
-          layoutGroupId="exercise-detail-tab"
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: 'charts', label: 'Käyrät & PR' },
-            { value: 'history', label: `Historia (${historyDesc.length})` },
-            { value: 'note', label: 'Muistiinpano' },
-          ]}
-        />
-      </div>
 
       {tab === 'charts' && (
         <div className="exercise-detail-panel">
@@ -355,7 +414,7 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
         </div>
       )}
 
-      {tab === 'note' && (
+      {exercise && tab === 'note' && (
         <div className="exercise-detail-panel">
           <div>
             <label className="field-label" htmlFor="exercise-persistent-note">
@@ -387,5 +446,22 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
         </div>
       )}
     </Modal>
+
+    {exercise && exercise.isCustom && (
+      <>
+        <CustomGymExerciseModal
+          open={editOpen}
+          exercise={exercise}
+          onClose={() => setEditOpen(false)}
+          onRequestDelete={() => setDeleteConfirmOpen(true)}
+        />
+        <DeleteCustomGymExerciseDialog
+          exercise={deleteConfirmOpen ? exercise : null}
+          onClose={() => setDeleteConfirmOpen(false)}
+          onDeleted={onClose}
+        />
+      </>
+    )}
+    </>
   );
 };

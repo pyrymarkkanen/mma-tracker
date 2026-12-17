@@ -8744,10 +8744,25 @@ body.keyboard-open .sticky-action-bar {
   overflow: hidden;
 }
 
+.exercise-detail-modal .modal-header > div:first-child {
+  min-width: 0;
+}
+
 .exercise-detail-header-actions {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 480px) {
+  .exercise-detail-header-actions {
+    gap: 4px;
+  }
+
+  .exercise-detail-pin-label {
+    display: none;
+  }
 }
 
 .exercise-detail-tabs {
@@ -8936,7 +8951,7 @@ body.keyboard-open .sticky-action-bar {
   flex-direction: column;
   gap: 3px;
   min-width: 0;
-  flex: 1 1 180px;
+  flex: 1 1 0;
 }
 
 .gym-lib-row-right {
@@ -8944,6 +8959,38 @@ body.keyboard-open .sticky-action-bar {
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+}
+
+.gym-lib-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.gym-lib-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.gym-lib-action-btn:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-primary);
+}
+
+.gym-lib-action-btn.is-danger:hover {
+  background: rgba(244, 63, 94, 0.12);
+  color: var(--danger);
 }
 
 .gym-lib-pin-btn {

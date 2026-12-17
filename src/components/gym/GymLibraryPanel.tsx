@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ChevronDown, Plus, Search, SlidersHorizontal, Star, X } from 'lucide-react';
+import { ChevronDown, Edit3, Plus, Search, SlidersHorizontal, Star, Trash2, X } from 'lucide-react';
 import { useTraining } from '../../context/TrainingContext';
-import { DEFAULT_GYM_REST_SECONDS, getAllGymExercises } from '../../data/gymExercises';
+import { getAllGymExercises } from '../../data/gymExercises';
 import {
   EQUIPMENT_LABELS,
   EquipmentType,
@@ -15,6 +15,7 @@ import { formatDecimalFi } from '../../utils/analytics';
 import { getExerciseHistory, getExerciseRecords } from '../../utils/gymAnalytics';
 import { triggerHaptic } from '../../utils/haptics';
 import { Modal } from '../Modal';
+import { CustomGymExerciseModal, DeleteCustomGymExerciseDialog } from './CustomGymExerciseModal';
 
 interface GymLibraryPanelProps {
   onOpenExerciseDetail: (exerciseId: string) => void;
@@ -76,7 +77,7 @@ function loadSavedGymLibraryState(): SavedGymLibraryState {
 }
 
 export const GymLibraryPanel: React.FC<GymLibraryPanelProps> = ({ onOpenExerciseDetail }) => {
-  const { data, preferences, addCustomGymExercise, togglePinnedGymExercise } = useTraining();
+  const { data, preferences, togglePinnedGymExercise } = useTraining();
 
   const initialFilters = useMemo(() => loadSavedGymLibraryState(), []);
   const [search, setSearch] = useState(initialFilters.search);
@@ -94,10 +95,8 @@ export const GymLibraryPanel: React.FC<GymLibraryPanelProps> = ({ onOpenExercise
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
 
   const [customModalOpen, setCustomModalOpen] = useState(false);
-  const [customName, setCustomName] = useState('');
-  const [customMuscle, setCustomMuscle] = useState<MuscleGroup>('full_body');
-  const [customEquipment, setCustomEquipment] = useState<EquipmentType>('barbell');
-  const [customRest, setCustomRest] = useState(String(DEFAULT_GYM_REST_SECONDS));
+  const [editingExercise, setEditingExercise] = useState<GymExercise | null>(null);
+  const [exerciseToDelete, setExerciseToDelete] = useState<GymExercise | null>(null);
 
   useEffect(() => {
     try {
@@ -264,27 +263,6 @@ export const GymLibraryPanel: React.FC<GymLibraryPanelProps> = ({ onOpenExercise
     }
   };
 
-  const handleCreateCustomExercise = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!customName.trim()) return;
-    const parsedRest = Math.min(600, Math.max(0, Number.parseInt(customRest.trim(), 10) || 0));
-    addCustomGymExercise({
-      name: customName.trim(),
-      muscleGroup: customMuscle,
-      equipment: customEquipment,
-      defaultRestSeconds: parsedRest,
-    });
-    setExpandedGroups((prev) => {
-      if (prev.has(customMuscle)) return prev;
-      const next = new Set(prev);
-      next.add(customMuscle);
-      return next;
-    });
-    setCustomName('');
-    setCustomRest(String(DEFAULT_GYM_REST_SECONDS));
-    setCustomModalOpen(false);
-  };
-
   const kpiItems: {
     key: GymStatusFilter;
     label: string;
@@ -310,7 +288,10 @@ export const GymLibraryPanel: React.FC<GymLibraryPanelProps> = ({ onOpenExercise
         <button
           type="button"
           className="btn btn-secondary btn-sm"
-          onClick={() => setCustomModalOpen(true)}
+          onClick={() => {
+            setEditingExercise(null);
+            setCustomModalOpen(true);
+          }}
         >
           <Plus size={15} />
           <span>Oma liike</span>
@@ -485,6 +466,36 @@ export const GymLibraryPanel: React.FC<GymLibraryPanelProps> = ({ onOpenExercise
                                   : 'Ei kirjattu'}
                               </span>
 
+                              {ex.isCustom && (
+                                <div className="gym-lib-row-actions">
+                                  <button
+                                    type="button"
+                                    className="gym-lib-action-btn"
+                                    aria-label={`Muokkaa liikettä ${ex.name}`}
+                                    title="Muokkaa liikettä"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setEditingExercise(ex);
+                                      setCustomModalOpen(true);
+                                    }}
+                                  >
+                                    <Edit3 size={14} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="gym-lib-action-btn is-danger"
+                                    aria-label={`Poista liike ${ex.name}`}
+                                    title="Poista liike"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setExerciseToDelete(ex);
+                                    }}
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                </div>
+                              )}
+
                               <button
                                 type="button"
                                 className={`gym-lib-pin-btn ${isPinned ? 'is-pinned' : ''}`}
@@ -630,114 +641,28 @@ export const GymLibraryPanel: React.FC<GymLibraryPanelProps> = ({ onOpenExercise
         </div>
       </Modal>
 
-      {/* Uusi oma liike Modal */}
-      <Modal
+      <CustomGymExerciseModal
         open={customModalOpen}
-        onClose={() => setCustomModalOpen(false)}
-        labelledBy="custom-library-exercise-title"
-      >
-        <div className="modal-header modal-header-compact">
-          <h2 id="custom-library-exercise-title" className="card-title modal-title-reset">
-            Uusi oma liike
-          </h2>
-          <button
-            type="button"
-            className="btn btn-ghost modal-close-btn"
-            onClick={() => setCustomModalOpen(false)}
-            aria-label="Sulje"
-          >
-            <X size={18} />
-          </button>
-        </div>
+        exercise={editingExercise}
+        onClose={() => {
+          setCustomModalOpen(false);
+          setEditingExercise(null);
+        }}
+        onSaved={({ muscleGroup }) => {
+          setExpandedGroups((prev) => {
+            if (prev.has(muscleGroup)) return prev;
+            const next = new Set(prev);
+            next.add(muscleGroup);
+            return next;
+          });
+        }}
+        onRequestDelete={(ex) => setExerciseToDelete(ex)}
+      />
 
-        <form onSubmit={handleCreateCustomExercise} className="form-stack form-stack-compact">
-          <div>
-            <label className="field-label" htmlFor="lib-custom-ex-name">
-              Liikkeen nimi
-            </label>
-            <input
-              id="lib-custom-ex-name"
-              type="text"
-              className="input"
-              value={customName}
-              onChange={(e) => setCustomName(e.target.value)}
-              placeholder="esim. Hiekkasäkin nosto"
-              required
-            />
-          </div>
-
-          <div className="gym-custom-ex-row">
-            <div>
-              <label className="field-label" htmlFor="lib-custom-ex-muscle">
-                Lihasryhmä
-              </label>
-              <select
-                id="lib-custom-ex-muscle"
-                className="select"
-                value={customMuscle}
-                onChange={(e) => setCustomMuscle(e.target.value as MuscleGroup)}
-              >
-                {MUSCLE_GROUP_ORDER.map((mg) => (
-                  <option key={mg} value={mg}>
-                    {MUSCLE_GROUP_LABELS[mg]}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="field-label" htmlFor="lib-custom-ex-equipment">
-                Väline
-              </label>
-              <select
-                id="lib-custom-ex-equipment"
-                className="select"
-                value={customEquipment}
-                onChange={(e) => setCustomEquipment(e.target.value as EquipmentType)}
-              >
-                {(Object.keys(EQUIPMENT_LABELS) as EquipmentType[]).map((eq) => (
-                  <option key={eq} value={eq}>
-                    {EQUIPMENT_LABELS[eq]}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="field-label" htmlFor="lib-custom-ex-rest">
-              Oletuslepo (sekuntia)
-            </label>
-            <input
-              id="lib-custom-ex-rest"
-              type="text"
-              inputMode="numeric"
-              className="input tabular-nums"
-              placeholder="0"
-              value={customRest}
-              onChange={(e) => setCustomRest(e.target.value.replace(/\D/g, ''))}
-              onBlur={() => {
-                if (customRest.trim() === '') return;
-                const parsed = Number.parseInt(customRest.trim(), 10);
-                setCustomRest(String(Math.min(600, Math.max(0, Number.isFinite(parsed) ? parsed : 0))));
-              }}
-            />
-          </div>
-
-          <div className="confirm-dialog-actions">
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => setCustomModalOpen(false)}
-            >
-              Peruuta
-            </button>
-            <button type="submit" className="btn btn-primary btn-sm">
-              Tallenna liike
-            </button>
-          </div>
-        </form>
-      </Modal>
+      <DeleteCustomGymExerciseDialog
+        exercise={exerciseToDelete}
+        onClose={() => setExerciseToDelete(null)}
+      />
     </div>
   );
 };
