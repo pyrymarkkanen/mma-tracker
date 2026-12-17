@@ -67,19 +67,19 @@ function loadSavedTrendsRange(): TimeRange {
   }
 }
 
-const WEEKDAYS_FI_UPPER = [
-  'SUNNUNTAI',
-  'MAANANTAI',
-  'TIISTAI',
-  'KESKIVIIKKO',
-  'TORSTAI',
-  'PERJANTAI',
-  'LAUANTAI',
+const WEEKDAYS_FI_TITLE = [
+  'Sunnuntai',
+  'Maanantai',
+  'Tiistai',
+  'Keskiviikko',
+  'Torstai',
+  'Perjantai',
+  'Lauantai',
 ] as const;
 
-function formatTodayEyebrow(isoDate: string): string {
+function formatTodayTitle(isoDate: string): string {
   const date = parseISODate(isoDate);
-  const weekday = WEEKDAYS_FI_UPPER[date.getDay()];
+  const weekday = WEEKDAYS_FI_TITLE[date.getDay()];
   return `${weekday} ${date.getDate()}.${date.getMonth() + 1}.`;
 }
 
@@ -252,21 +252,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   };
 
   const hasAnySessions = data.sessions.length > 0;
-  const todayEyebrow = useMemo(() => formatTodayEyebrow(todayKey), [todayKey]);
+  const todayTitle = useMemo(() => formatTodayTitle(todayKey), [todayKey]);
   const isTrendsView = hasAnySessions && subView === 'trends';
 
   return (
-    <div className="stack-md">
-      <div className="page-header page-header-tight">
-        <div>
-          <div className="home-date-eyebrow">
-            {isTrendsView ? TRENDS_EYEBROW_LABELS[trendsRange] : todayEyebrow}
+    <div className="stack-sm home-view-root">
+      <div className="page-header page-header-tight home-page-header">
+        <div className="home-page-header-top">
+          <div className="home-page-title-block">
+            {isTrendsView && (
+              <div className="home-date-eyebrow">
+                {TRENDS_EYEBROW_LABELS[trendsRange]}
+              </div>
+            )}
+            <h1 className="page-title">{isTrendsView ? 'Trendit' : todayTitle}</h1>
           </div>
-          <h1 className="page-title">{isTrendsView ? 'Trendit' : 'Tänään'}</h1>
+          <MobileHeaderActions />
         </div>
 
-        <div className="page-header-actions">
-          {hasAnySessions && onChangeSubView && (
+        {hasAnySessions && onChangeSubView && (
+          <div className="home-subview-switch">
             <SegmentedControl
               role="tablist"
               ariaLabel="Etusivun näkymä"
@@ -279,9 +284,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 { value: 'trends', label: 'Trendit' },
               ]}
             />
-          )}
-          <MobileHeaderActions />
-        </div>
+          </div>
+        )}
       </div>
 
       {!hasAnySessions ? (
@@ -362,10 +366,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             weekProgress={weekProgress}
             weekDays={weekDays}
             acwr={acwr}
-            focusTechniques={focusTechniques}
             onSavePreferences={updatePreferences}
             onNotify={(msg) => showToast(msg)}
-            onQuickLog={onQuickLog}
           />
 
           <WeekRhythmStrip

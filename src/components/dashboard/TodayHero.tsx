@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Check, SlidersHorizontal, X } from 'lucide-react';
-import { QuickLogPreselect, Technique, UserPreferences, WeeklyGoalMode } from '../../types/training';
+import { UserPreferences, WeeklyGoalMode } from '../../types/training';
 import {
   AcwrResult,
   formatDurationHours,
@@ -16,15 +16,12 @@ interface TodayHeroProps {
   weekProgress: WeekProgress;
   weekDays: WeekDayActivity[];
   acwr: AcwrResult;
-  focusTechniques: Technique[];
   onSavePreferences: (patch: Partial<UserPreferences>) => void;
   onNotify: (msg: string) => void;
-  onQuickLog: (preselect?: QuickLogPreselect) => void;
 }
 
 const GOAL_SESSION_PRESETS = [3, 4, 5, 6];
 const GOAL_MINUTE_PRESETS = [180, 240, 300, 360];
-const SCALE_TICK_COUNT = 24;
 
 function getRemainingWeekLabel(weekDays: WeekDayActivity[], goalReached: boolean): string {
   if (goalReached) return 'Viikkotavoite täynnä';
@@ -40,10 +37,8 @@ export const TodayHero: React.FC<TodayHeroProps> = React.memo(
     weekProgress,
     weekDays,
     acwr,
-    focusTechniques,
     onSavePreferences,
     onNotify,
-    onQuickLog,
   }) => {
     const [editingGoal, setEditingGoal] = useState(false);
     const [goalModeDraft, setGoalModeDraft] = useState<WeeklyGoalMode>(preferences.weeklyGoalMode);
@@ -100,7 +95,7 @@ export const TodayHero: React.FC<TodayHeroProps> = React.memo(
     const sessionsSummary =
       weekProgress.sessions === 1 ? '1 treeni' : `${weekProgress.sessions} treeniä`;
     const remainingLabel = getRemainingWeekLabel(weekDays, goalReached);
-    const nextFocusTech = focusTechniques[0] ?? null;
+    const useSegmentedBar = preferences.weeklyGoalMode === 'sessions' && goalTarget <= 10;
 
     return (
       <section
@@ -164,56 +159,44 @@ export const TodayHero: React.FC<TodayHeroProps> = React.memo(
                     : `${goalCurrent} / ${goalTarget} min (${rawGoalPercent} %)`
                 }
               >
-                <div className="today-goal-scale-track">
-                  <motion.div
-                    className="today-goal-scale-fill"
-                    initial={false}
-                    animate={{ width: `${Math.round(goalProgress * 100)}%` }}
-                    transition={{ type: 'spring', stiffness: 260, damping: 28 }}
-                  />
-                </div>
-                <div className="today-goal-scale-ticks" aria-hidden="true">
-                  {Array.from({ length: SCALE_TICK_COUNT }, (_, idx) => {
-                    const threshold = (idx + 1) / SCALE_TICK_COUNT;
-                    const active = goalProgress >= threshold - 0.01 && goalProgress > 0;
-                    const major = idx % 6 === 5;
-                    return (
-                      <span
-                        key={idx}
-                        className={`today-goal-tick ${major ? 'is-major' : ''} ${
-                          active ? 'is-active' : ''
-                        }`}
-                      />
-                    );
-                  })}
-                </div>
+                {useSegmentedBar ? (
+                  <div
+                    className="today-goal-segments"
+                    style={{ '--goal-segments': goalTarget } as React.CSSProperties}
+                    aria-hidden="true"
+                  >
+                    {Array.from({ length: goalTarget }, (_, idx) => {
+                      const isFilled = idx < goalCurrent;
+                      return (
+                        <span
+                          key={idx}
+                          className={`today-goal-segment ${isFilled ? 'is-filled' : ''}`}
+                        />
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="today-goal-scale-track">
+                    <motion.div
+                      className="today-goal-scale-fill"
+                      initial={false}
+                      animate={{ width: `${Math.round(goalProgress * 100)}%` }}
+                      transition={{ type: 'spring', stiffness: 260, damping: 28 }}
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="today-goal-meta">
                 <span className="today-goal-stats">
-                  {sessionsSummary} &middot; {formatDurationHours(weekProgress.minutes)} &middot;
-                  Kuorma {weekProgress.load.toLocaleString('fi-FI')}
+                  {preferences.weeklyGoalMode === 'sessions'
+                    ? formatDurationHours(weekProgress.minutes)
+                    : sessionsSummary}{' '}
+                  &middot; Kuorma {weekProgress.load.toLocaleString('fi-FI')}
                 </span>
 
                 <span className="today-goal-context">
                   <span className={goalReached ? 'is-reached' : ''}>{remainingLabel}</span>
-                  {nextFocusTech && (
-                    <>
-                      <span aria-hidden="true">&middot;</span>
-                      <button
-                        type="button"
-                        className="today-goal-focus-link"
-                        onClick={() =>
-                          onQuickLog({
-                            topicId: nextFocusTech.topicId,
-                            techniqueId: nextFocusTech.id,
-                          })
-                        }
-                      >
-                        Focus: {nextFocusTech.name}
-                      </button>
-                    </>
-                  )}
                 </span>
               </div>
             </>

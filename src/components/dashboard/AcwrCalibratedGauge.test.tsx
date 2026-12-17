@@ -26,6 +26,7 @@ describe('AcwrCalibratedGauge', () => {
     expect(screen.getByText('Optimaalinen')).toBeInTheDocument();
     expect(screen.getByText('1,08')).toBeInTheDocument();
     expect(container.querySelector('.acwr-needle-stem')).toBeInTheDocument();
+    expect(container.querySelector('.acwr-needle-glow')).toBeInTheDocument();
   });
 
   it('renders insufficient state without needle when ratio is null', () => {
@@ -44,5 +45,6 @@ describe('AcwrCalibratedGauge', () => {
     expect(meter).toHaveAttribute('aria-valuenow', '0');
     expect(screen.getByText('Kerää 2 vko dataa')).toBeInTheDocument();
     expect(container.querySelector('.acwr-needle-stem')).not.toBeInTheDocument();
+    expect(container.querySelector('.acwr-needle-glow')).not.toBeInTheDocument();
   });
 });

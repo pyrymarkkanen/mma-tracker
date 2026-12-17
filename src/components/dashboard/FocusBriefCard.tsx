@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Edit3, Plus, PlusCircle, Search, Target, X } from 'lucide-react';
+import { Check, Edit3, Plus, Search, Target, X } from 'lucide-react';
 import { QuickLogPreselect, Technique, Topic } from '../../types/training';
 import { ActiveFocusNote, parseISODate } from '../../utils/analytics';
 import { MAX_FOCUS_TECHNIQUES } from '../../utils/preferences';
@@ -130,25 +130,6 @@ export const FocusBriefCard: React.FC<FocusBriefCardProps> = React.memo(
             <Target size={18} color="var(--gold)" />
             Seuraava treeni
           </h2>
-          <button
-            type="button"
-            className={`btn btn-sm ${focusTechniques.length > 0 ? 'btn-primary' : 'btn-secondary'}`}
-            onClick={() => {
-              if (focusTechniques.length > 0) {
-                const focusTopicIds = Array.from(new Set(focusTechniques.map((t) => t.topicId)));
-                const focusTechIds = focusTechniques.map((t) => t.id);
-                onQuickLog({
-                  topicIds: focusTopicIds,
-                  techniqueIds: focusTechIds,
-                });
-              } else {
-                onQuickLog();
-              }
-            }}
-          >
-            <PlusCircle size={15} />
-            {focusTechniques.length > 0 ? 'Kirjaa focustreeni' : 'Kirjaa treeni'}
-          </button>
         </div>
 
         {editingNote ? (

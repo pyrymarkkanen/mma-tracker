@@ -33,6 +33,9 @@ function createMemoryStorage(): Storage {
   };
 }
 
+const TODAY_DATE_HEADING_RE =
+  /^(Sunnuntai|Maanantai|Tiistai|Keskiviikko|Torstai|Perjantai|Lauantai) \d{1,2}\.\d{1,2}\.$/;
+
 function openMmaQuickLog() {
   fireEvent.click(screen.getAllByRole('button', { name: /Kirjaa/i })[0]);
   fireEvent.click(screen.getByRole('button', { name: /Vapaaottelu/i }));
@@ -62,7 +65,7 @@ describe('Reflexion App integration', () => {
 
       // Wait for lazy DashboardView (Recharts transforms on first import in Vitest)
       expect(
-        await screen.findByRole('heading', { name: 'Tänään' }, { timeout: 10000 })
+        await screen.findByRole('heading', { name: TODAY_DATE_HEADING_RE }, { timeout: 10000 })
       ).toBeInTheDocument();
 
       // Navigate to Kirjaa -> Vapaaottelu
@@ -141,7 +144,7 @@ describe('Reflexion App integration', () => {
       render(<App />);
 
       expect(
-        await screen.findByRole('heading', { name: 'Tänään' }, { timeout: 10000 })
+        await screen.findByRole('heading', { name: TODAY_DATE_HEADING_RE }, { timeout: 10000 })
       ).toBeInTheDocument();
 
       // Log a session with nextFocus
@@ -235,7 +238,7 @@ describe('Reflexion App integration', () => {
       render(<App />);
 
       expect(
-        await screen.findByRole('heading', { name: 'Tänään' }, { timeout: 10000 })
+        await screen.findByRole('heading', { name: TODAY_DATE_HEADING_RE }, { timeout: 10000 })
       ).toBeInTheDocument();
 
       // Navigate to Kirjasto (defaults to Laji) and expand Nyrkkeily category (collapsed by default)
@@ -271,7 +274,7 @@ describe('Reflexion App integration', () => {
       render(<App />);
 
       expect(
-        await screen.findByRole('heading', { name: 'Tänään' }, { timeout: 10000 })
+        await screen.findByRole('heading', { name: TODAY_DATE_HEADING_RE }, { timeout: 10000 })
       ).toBeInTheDocument();
 
       // Switch to History first, then open QuickLog via #log hash
@@ -305,17 +308,28 @@ describe('Reflexion App integration', () => {
       render(<App />);
 
       expect(
-        await screen.findByRole('heading', { name: 'Tänään' }, { timeout: 10000 })
+        await screen.findByRole('heading', { name: TODAY_DATE_HEADING_RE }, { timeout: 10000 })
       ).toBeInTheDocument();
 
       // Load demo data from 0-session onboarding
       fireEvent.click(screen.getByRole('button', { name: /Lataa esimerkkidata/i }));
 
-      expect(await screen.findByRole('meter', { name: 'Viikkotavoite' })).toBeInTheDocument();
+      const goalMeter = await screen.findByRole('meter', { name: 'Viikkotavoite' });
+      expect(goalMeter).toBeInTheDocument();
+      expect(goalMeter.querySelectorAll('.today-goal-tick')).toHaveLength(0);
+      expect(goalMeter.querySelectorAll('.today-goal-segment').length).toBeGreaterThan(0);
+
       expect(
         screen.getByRole('meter', { name: 'Kuormitustasapaino ACWR' })
       ).toBeInTheDocument();
-      expect(screen.getByRole('region', { name: 'Viikon rytmi' })).toBeInTheDocument();
+      const rhythmRegion = screen.getByRole('region', { name: 'Viikon rytmi' });
+      expect(rhythmRegion).toBeInTheDocument();
+      expect(screen.queryByText(/paina päivää kirjataksesi treenin/i)).not.toBeInTheDocument();
+
+      // No duplicate "Tänään" main heading and no duplicate header log CTA inside Seuraava treeni
+      expect(screen.queryByRole('heading', { name: 'Tänään' })).not.toBeInTheDocument();
+      const focusRegion = screen.getByRole('region', { name: 'Seuraava treeni' });
+      expect(within(focusRegion).queryByRole('button', { name: /Kirjaa/i })).not.toBeInTheDocument();
 
       // Switch to Trendit tab and verify lazy TrendsPanel + #trends hash + dynamic header
       const trendsTab = screen.getByRole('tab', { name: 'Trendit' });
@@ -395,7 +409,7 @@ describe('Reflexion App integration', () => {
       render(<App />);
 
       expect(
-        await screen.findByRole('heading', { name: 'Tänään' }, { timeout: 10000 })
+        await screen.findByRole('heading', { name: TODAY_DATE_HEADING_RE }, { timeout: 10000 })
       ).toBeInTheDocument();
 
       // Log a quick session
@@ -444,7 +458,7 @@ describe('Reflexion App integration', () => {
       render(<App />);
 
       expect(
-        await screen.findByRole('heading', { name: 'Tänään' }, { timeout: 10000 })
+        await screen.findByRole('heading', { name: TODAY_DATE_HEADING_RE }, { timeout: 10000 })
       ).toBeInTheDocument();
 
       // Load demo data so Tekniikat and Historia are populated
@@ -572,7 +586,7 @@ describe('Reflexion App integration', () => {
       render(<App />);
 
       expect(
-        await screen.findByRole('heading', { name: 'Tänään' }, { timeout: 10000 })
+        await screen.findByRole('heading', { name: TODAY_DATE_HEADING_RE }, { timeout: 10000 })
       ).toBeInTheDocument();
 
       // Navigate to Kirjasto
@@ -712,7 +726,7 @@ describe('Reflexion App integration', () => {
       render(<App />);
 
       expect(
-        await screen.findByRole('heading', { name: 'Tänään' }, { timeout: 10000 })
+        await screen.findByRole('heading', { name: TODAY_DATE_HEADING_RE }, { timeout: 10000 })
       ).toBeInTheDocument();
 
       // Open + -> Kuntosali -> Start first routine (Voima A — Perusvoima)
@@ -820,7 +834,7 @@ describe('Reflexion App integration', () => {
     async () => {
       render(<App />);
       expect(
-        await screen.findByRole('heading', { name: 'Tänään' }, { timeout: 10000 })
+        await screen.findByRole('heading', { name: TODAY_DATE_HEADING_RE }, { timeout: 10000 })
       ).toBeInTheDocument();
 
       // Start MMA round timer
@@ -847,7 +861,7 @@ describe('Reflexion App integration', () => {
     async () => {
       render(<App />);
       expect(
-        await screen.findByRole('heading', { name: 'Tänään' }, { timeout: 10000 })
+        await screen.findByRole('heading', { name: TODAY_DATE_HEADING_RE }, { timeout: 10000 })
       ).toBeInTheDocument();
 
       fireEvent.click(screen.getAllByRole('button', { name: /Kirjaa/i })[0]);
@@ -896,7 +910,7 @@ describe('Reflexion App integration', () => {
       render(<App />);
 
       expect(
-        await screen.findByRole('heading', { name: 'Tänään' }, { timeout: 10000 })
+        await screen.findByRole('heading', { name: TODAY_DATE_HEADING_RE }, { timeout: 10000 })
       ).toBeInTheDocument();
 
       // Navigate to Kirjasto and expand Lopetukset (contains RNC and Armbar, both stance-agnostic by default)

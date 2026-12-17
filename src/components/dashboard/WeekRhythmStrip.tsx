@@ -1,5 +1,5 @@
 import React from 'react';
-import { Flame } from 'lucide-react';
+import { Flame, Plus } from 'lucide-react';
 import { QuickLogPreselect } from '../../types/training';
 import { parseISODate, WeekDayActivity } from '../../utils/analytics';
 
@@ -12,15 +12,12 @@ interface WeekRhythmStripProps {
 
 export const WeekRhythmStrip: React.FC<WeekRhythmStripProps> = React.memo(
   ({ weekDays, currentWeekStreak, sessionsThisWeek, onQuickLog }) => {
-    const maxLoad = Math.max(1, ...weekDays.map((d) => d.load));
+    const maxMinutes = Math.max(1, ...weekDays.map((d) => d.minutes));
 
     return (
       <section className="card week-rhythm-card" aria-label="Viikon rytmi">
         <div className="week-rhythm-header">
-          <div>
-            <h2 className="card-title">Viikon rytmi</h2>
-            <p className="card-subtitle">Ma–Su • paina päivää kirjataksesi treenin</p>
-          </div>
+          <h2 className="card-title">Viikon rytmi</h2>
 
           {currentWeekStreak > 0 ? (
             <span
@@ -29,20 +26,23 @@ export const WeekRhythmStrip: React.FC<WeekRhythmStripProps> = React.memo(
               }`}
               title={
                 sessionsThisWeek > 0
-                  ? 'Viikkoputki varmistettu tälle viikolle'
-                  : 'Treenaa tällä viikolla säilyttääksesi viikkoputken'
+                  ? `${currentWeekStreak} viikon putki varmistettu tälle viikolle`
+                  : `${currentWeekStreak} viikon putki — treenaa tällä viikolla säilyttääksesi putken`
+              }
+              aria-label={
+                sessionsThisWeek > 0
+                  ? `${currentWeekStreak} viikon treeniputki`
+                  : `${currentWeekStreak} viikon putki, treenaa tällä viikolla`
               }
             >
               <Flame size={13} aria-hidden="true" />
-              {sessionsThisWeek > 0
-                ? `${currentWeekStreak} vko putki ✓`
-                : `${currentWeekStreak} vko · treenaa tällä viikolla`}
+              {currentWeekStreak} vko
             </span>
           ) : (
             <span className="badge badge-slate tabular-nums">
               {sessionsThisWeek === 0
-                ? 'Aloita viikkoputki'
-                : `${sessionsThisWeek} ${sessionsThisWeek === 1 ? 'treeni' : 'treeniä'} tällä viikolla`}
+                ? 'Aloita putki'
+                : `${sessionsThisWeek} ${sessionsThisWeek === 1 ? 'treeni' : 'treeniä'}`}
             </span>
           )}
         </div>
@@ -50,7 +50,9 @@ export const WeekRhythmStrip: React.FC<WeekRhythmStripProps> = React.memo(
         <div className="week-rhythm-grid">
           {weekDays.map((day) => {
             const hasTraining = day.sessionCount > 0;
-            const fillPct = hasTraining ? Math.max(28, Math.round((day.load / maxLoad) * 100)) : 0;
+            const fillPct = hasTraining
+              ? Math.max(22, Math.round((day.minutes / maxMinutes) * 100))
+              : 0;
             const dateDisplay = parseISODate(day.date).toLocaleDateString('fi-FI', {
               day: 'numeric',
               month: 'numeric',
@@ -83,7 +85,20 @@ export const WeekRhythmStrip: React.FC<WeekRhythmStripProps> = React.memo(
                 </div>
                 <span className="week-rhythm-weekday">{day.shortLabel}</span>
                 <span className="week-rhythm-minutes tabular-nums">
-                  {hasTraining ? `${day.minutes}m` : '·'}
+                  {hasTraining ? (
+                    `${day.minutes}m`
+                  ) : day.isToday ? (
+                    <Plus
+                      size={12}
+                      strokeWidth={2.2}
+                      className="week-rhythm-today-plus"
+                      aria-hidden="true"
+                    />
+                  ) : !day.isFuture ? (
+                    '–'
+                  ) : (
+                    <span className="week-rhythm-empty" aria-hidden="true" />
+                  )}
                 </span>
               </button>
             );
