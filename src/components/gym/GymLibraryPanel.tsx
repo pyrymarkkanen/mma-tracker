@@ -15,6 +15,7 @@ import { formatDecimalFi } from '../../utils/analytics';
 import { getExerciseHistory, getExerciseRecords } from '../../utils/gymAnalytics';
 import { triggerHaptic } from '../../utils/haptics';
 import { Modal } from '../Modal';
+import { SegmentedControl } from '../SegmentedControl';
 import { CustomGymExerciseModal, DeleteCustomGymExerciseDialog } from './CustomGymExerciseModal';
 
 interface GymLibraryPanelProps {
@@ -564,57 +565,73 @@ export const GymLibraryPanel: React.FC<GymLibraryPanelProps> = ({ onOpenExercise
 
         <div className="quicklog-sheet-body form-stack form-stack-compact">
           <div>
-            <label className="field-label" htmlFor="gym-drawer-muscle">
-              Lihasryhmä
-            </label>
-            <select
-              id="gym-drawer-muscle"
-              className="select"
-              value={muscleFilter}
-              onChange={(e) => setMuscleFilter(e.target.value as MuscleGroup | 'all')}
-            >
-              <option value="all">Kaikki lihasryhmät</option>
+            <span className="field-label">Lihasryhmä</span>
+            <div className="pill-group filter-chip-group" role="group" aria-label="Lihasryhmä">
+              <button
+                type="button"
+                aria-pressed={muscleFilter === 'all'}
+                className={`pill-btn pill-btn-compact ${muscleFilter === 'all' ? 'active' : ''}`}
+                onClick={() => setMuscleFilter('all')}
+              >
+                Kaikki
+              </button>
               {MUSCLE_GROUP_ORDER.map((mg) => (
-                <option key={mg} value={mg}>
-                  {MUSCLE_GROUP_LABELS[mg]} ({muscleGroupCounts.get(mg) ?? 0})
-                </option>
+                <button
+                  key={mg}
+                  type="button"
+                  aria-pressed={muscleFilter === mg}
+                  className={`pill-btn pill-btn-compact ${muscleFilter === mg ? 'active' : ''}`}
+                  onClick={() => setMuscleFilter(mg)}
+                >
+                  <span>{MUSCLE_GROUP_LABELS[mg]}</span>
+                  <span className="filter-chip-count tabular-nums">
+                    {muscleGroupCounts.get(mg) ?? 0}
+                  </span>
+                </button>
               ))}
-            </select>
+            </div>
           </div>
 
           <div>
-            <label className="field-label" htmlFor="gym-drawer-equipment">
-              Väline
-            </label>
-            <select
-              id="gym-drawer-equipment"
-              className="select"
-              value={equipmentFilter}
-              onChange={(e) => setEquipmentFilter(e.target.value as EquipmentType | 'all')}
-            >
-              <option value="all">Kaikki välineet</option>
+            <span className="field-label">Väline</span>
+            <div className="pill-group filter-chip-group" role="group" aria-label="Väline">
+              <button
+                type="button"
+                aria-pressed={equipmentFilter === 'all'}
+                className={`pill-btn pill-btn-compact ${equipmentFilter === 'all' ? 'active' : ''}`}
+                onClick={() => setEquipmentFilter('all')}
+              >
+                Kaikki
+              </button>
               {(Object.keys(EQUIPMENT_LABELS) as EquipmentType[]).map((eq) => (
-                <option key={eq} value={eq}>
+                <button
+                  key={eq}
+                  type="button"
+                  aria-pressed={equipmentFilter === eq}
+                  className={`pill-btn pill-btn-compact ${equipmentFilter === eq ? 'active' : ''}`}
+                  onClick={() => setEquipmentFilter(eq)}
+                >
                   {EQUIPMENT_LABELS[eq]}
-                </option>
+                </button>
               ))}
-            </select>
+            </div>
           </div>
 
           <div>
-            <label className="field-label" htmlFor="gym-drawer-sort">
-              Järjestys
-            </label>
-            <select
-              id="gym-drawer-sort"
-              className="select"
+            <span className="field-label">Järjestys</span>
+            <SegmentedControl
+              role="group"
+              size="sm"
+              fullWidth
+              ariaLabel="Järjestys"
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as GymSortKey)}
-            >
-              <option value="name">Nimi A–Ö</option>
-              <option value="most">Eniten treenattu</option>
-              <option value="best1rm">Suurin 1RM</option>
-            </select>
+              onChange={setSortBy}
+              options={[
+                { value: 'name', label: 'Nimi A–Ö' },
+                { value: 'most', label: 'Eniten' },
+                { value: 'best1rm', label: 'Suurin 1RM' },
+              ]}
+            />
           </div>
         </div>
 

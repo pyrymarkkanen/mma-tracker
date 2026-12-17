@@ -11,7 +11,9 @@ import {
   Upload,
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { CustomSelect } from '../components/CustomSelect';
 import { MobileHeaderActions } from '../components/MobileHeaderActions';
+import { SegmentedControl } from '../components/SegmentedControl';
 import { useAuth } from '../context/AuthContext';
 import { useTraining } from '../context/TrainingContext';
 import { AppData, WeeklyGoalMode } from '../types/training';
@@ -317,24 +319,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
         <div className="settings-group">
           <div className="settings-row">
             <div className="settings-row-info">
-              <label className="settings-row-title" htmlFor="settings-goal-mode">
+              <label className="settings-row-title" htmlFor="settings-goal-value">
                 Viikkotavoite
               </label>
               <div className="settings-row-desc">Tavoite Tänään-näkymän renkaassa</div>
             </div>
             <div className="settings-row-control">
-              <select
-                id="settings-goal-mode"
-                className="select goal-mode-select"
+              <SegmentedControl<WeeklyGoalMode>
+                role="group"
+                size="sm"
+                ariaLabel="Viikkotavoitteen yksikkö"
                 value={preferences.weeklyGoalMode}
-                onChange={(e) =>
-                  updatePreferences({ weeklyGoalMode: e.target.value as WeeklyGoalMode })
-                }
-              >
-                <option value="sessions">Treenit / vko</option>
-                <option value="minutes">Minuutit / vko</option>
-              </select>
+                onChange={(mode) => updatePreferences({ weeklyGoalMode: mode })}
+                options={[
+                  { value: 'sessions', label: 'Treenit' },
+                  { value: 'minutes', label: 'Minuutit' },
+                ]}
+              />
               <input
+                id="settings-goal-value"
                 type="number"
                 inputMode="numeric"
                 aria-label="Viikkotavoitteen arvo"
@@ -367,18 +370,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
               <div className="settings-row-desc">Uuden treenikirjauksen esitäytetty kesto</div>
             </div>
             <div className="settings-row-control">
-              <select
+              <CustomSelect
                 id="settings-default-duration"
-                className="select settings-select-compact"
-                value={defaultDuration}
-                onChange={(e) => updatePreferences({ defaultDurationMinutes: Number(e.target.value) })}
-              >
-                {[30, 45, 60, 75, 90, 120].map((m) => (
-                  <option key={m} value={m}>
-                    {m} min
-                  </option>
-                ))}
-              </select>
+                variant="compact"
+                sheetTitle="Oletuskesto"
+                value={String(defaultDuration)}
+                onChange={(val) => updatePreferences({ defaultDurationMinutes: Number(val) })}
+                options={[30, 45, 60, 75, 90, 120].map((m) => ({
+                  value: String(m),
+                  label: `${m} min`,
+                }))}
+              />
             </div>
           </div>
 
@@ -390,19 +392,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
               <div className="settings-row-desc">Oletusrasitus uudelle treenikirjaukselle</div>
             </div>
             <div className="settings-row-control">
-              <select
+              <CustomSelect
                 id="settings-default-rpe"
-                aria-label="Uuden treenin oletus-RPE"
-                className="select settings-select-compact"
-                value={defaultRpe}
-                onChange={(e) => updatePreferences({ defaultRpe: Number(e.target.value) })}
-              >
-                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((val) => (
-                  <option key={val} value={val}>
-                    RPE {val}/10
-                  </option>
-                ))}
-              </select>
+                variant="compact"
+                ariaLabel="Uuden treenin oletus-RPE"
+                sheetTitle="Oletus-RPE"
+                value={String(defaultRpe)}
+                onChange={(val) => updatePreferences({ defaultRpe: Number(val) })}
+                options={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((val) => ({
+                  value: String(val),
+                  label: `RPE ${val}/10`,
+                }))}
+              />
             </div>
           </div>
         </div>

@@ -22,6 +22,7 @@ import {
 } from '../utils/stance';
 import { sanitizeSafeUrl } from '../utils/storage';
 import { ConfirmDialog } from './ConfirmDialog';
+import { CustomSelect } from './CustomSelect';
 import { Modal } from './Modal';
 import { SegmentedControl } from './SegmentedControl';
 
@@ -487,18 +488,17 @@ export const TechniqueDetailModal: React.FC<TechniqueDetailModalProps> = ({
                       <label className="field-label" htmlFor="detail-tech-topic">
                         Aihealue
                       </label>
-                      <select
+                      <CustomSelect
                         id="detail-tech-topic"
-                        className="select"
+                        sheetTitle="Aihealue"
                         value={topicId}
-                        onChange={(e) => setTopicId(e.target.value)}
-                      >
-                        {data.topics.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.name}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={setTopicId}
+                        options={data.topics.map((t) => ({
+                          value: t.id,
+                          label: t.name,
+                          colorDot: t.color,
+                        }))}
+                      />
                     </div>
                   </div>
 

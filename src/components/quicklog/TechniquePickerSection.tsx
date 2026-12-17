@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronDown, ChevronUp, Plus, Search, X } from 'lucide-react';
 import { Technique, Topic, TrainingSession } from '../../types/training';
+import { CustomSelect } from '../CustomSelect';
 import { normalizeSearchText } from './formUtils';
 
 interface TechniquePickerSectionProps {
@@ -173,18 +174,18 @@ export const TechniquePickerSection: React.FC<TechniquePickerSectionProps> = ({
               }
             }}
           />
-          <select
-            className="select filter-select"
-            aria-label="Uuden tekniikan aihealue"
+          <CustomSelect
+            className="filter-select"
+            ariaLabel="Uuden tekniikan aihealue"
+            sheetTitle="Aihealue"
             value={newTechTopicId}
-            onChange={(e) => setNewTechTopicId(e.target.value)}
-          >
-            {topics.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
+            onChange={setNewTechTopicId}
+            options={topics.map((t) => ({
+              value: t.id,
+              label: t.name,
+              colorDot: t.color,
+            }))}
+          />
           <button
             type="button"
             className="btn btn-primary btn-sm"

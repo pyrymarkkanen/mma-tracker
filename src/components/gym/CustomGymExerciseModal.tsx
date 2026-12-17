@@ -11,6 +11,7 @@ import {
   MuscleGroup,
 } from '../../types/training';
 import { ConfirmDialog } from '../ConfirmDialog';
+import { CustomSelect } from '../CustomSelect';
 import { Modal } from '../Modal';
 
 interface CustomGymExerciseModalProps {
@@ -122,36 +123,32 @@ export const CustomGymExerciseModal: React.FC<CustomGymExerciseModalProps> = ({
             <label className="field-label" htmlFor={muscleId}>
               Lihasryhmä
             </label>
-            <select
+            <CustomSelect<MuscleGroup>
               id={muscleId}
-              className="select"
+              sheetTitle="Lihasryhmä"
               value={muscleGroup}
-              onChange={(e) => setMuscleGroup(e.target.value as MuscleGroup)}
-            >
-              {MUSCLE_GROUP_ORDER.map((mg) => (
-                <option key={mg} value={mg}>
-                  {MUSCLE_GROUP_LABELS[mg]}
-                </option>
-              ))}
-            </select>
+              onChange={setMuscleGroup}
+              options={MUSCLE_GROUP_ORDER.map((mg) => ({
+                value: mg,
+                label: MUSCLE_GROUP_LABELS[mg],
+              }))}
+            />
           </div>
 
           <div>
             <label className="field-label" htmlFor={equipmentId}>
               Väline
             </label>
-            <select
+            <CustomSelect<EquipmentType>
               id={equipmentId}
-              className="select"
+              sheetTitle="Väline"
               value={equipment}
-              onChange={(e) => setEquipment(e.target.value as EquipmentType)}
-            >
-              {(Object.keys(EQUIPMENT_LABELS) as EquipmentType[]).map((eq) => (
-                <option key={eq} value={eq}>
-                  {EQUIPMENT_LABELS[eq]}
-                </option>
-              ))}
-            </select>
+              onChange={setEquipment}
+              options={(Object.keys(EQUIPMENT_LABELS) as EquipmentType[]).map((eq) => ({
+                value: eq,
+                label: EQUIPMENT_LABELS[eq],
+              }))}
+            />
           </div>
         </div>
 

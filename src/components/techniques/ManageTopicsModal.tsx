@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { Check, Edit3, Plus, Trash2, X } from 'lucide-react';
 import { TOPIC_COLOR_PRESETS, Topic, TopicCategory } from '../../types/training';
 import { Modal } from '../Modal';
+import { SegmentedControl } from '../SegmentedControl';
 
 interface ManageTopicsModalProps {
   open: boolean;
@@ -99,40 +100,45 @@ export const ManageTopicsModal: React.FC<ManageTopicsModalProps> = ({
           <label className="field-label" htmlFor="modal-new-topic-name">
             Uusi aihealue tai laji
           </label>
-          <div className="inline-row">
-            <input
-              ref={newNameInputRef}
-              id="modal-new-topic-name"
-              type="text"
-              className="input flex-1-wide min-w-0"
-              placeholder="Esim. Juoksu, Sali, Lukkopaini"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              required
-            />
-            <select
-              className="select filter-select"
-              aria-label="Uuden aihealueen kategoria"
+          <div className="topic-form-stack">
+            <div className="inline-row">
+              <input
+                ref={newNameInputRef}
+                id="modal-new-topic-name"
+                type="text"
+                className="input flex-1-wide min-w-0"
+                placeholder="Esim. Juoksu, Sali, Lukkopaini"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                required
+              />
+              <button
+                type="submit"
+                className="btn btn-primary btn-sm"
+                disabled={!newName.trim()}
+              >
+                <Plus size={14} />
+                Lisää
+              </button>
+            </div>
+            <SegmentedControl<TopicCategory>
+              role="group"
+              size="sm"
+              fullWidth
+              ariaLabel="Uuden aihealueen kategoria"
               value={newCategory}
-              onChange={(e) => setNewCategory(e.target.value as TopicCategory)}
-            >
-              <option value="mma">MMA / Kamppailu</option>
-              <option value="other">Muu urheilu</option>
-            </select>
-            <button
-              type="submit"
-              className="btn btn-primary btn-sm"
-              disabled={!newName.trim()}
-            >
-              <Plus size={14} />
-              Lisää
-            </button>
+              onChange={setNewCategory}
+              options={[
+                { value: 'mma', label: 'MMA / Kamppailu' },
+                { value: 'other', label: 'Muu urheilu' },
+              ]}
+            />
           </div>
         </form>
 
         {editingTopic && (
           <form onSubmit={handleSaveEdit} className="inline-create-panel">
-            <div className="inline-row">
+            <div className="topic-form-stack">
               <input
                 type="text"
                 className="input flex-1-wide min-w-0"
@@ -141,15 +147,18 @@ export const ManageTopicsModal: React.FC<ManageTopicsModalProps> = ({
                 onChange={(e) => setEditName(e.target.value)}
                 required
               />
-              <select
-                className="select filter-select"
-                aria-label="Aihealueen kategoria"
+              <SegmentedControl<TopicCategory>
+                role="group"
+                size="sm"
+                fullWidth
+                ariaLabel="Aihealueen kategoria"
                 value={editCategory}
-                onChange={(e) => setEditCategory(e.target.value as TopicCategory)}
-              >
-                <option value="mma">MMA / Kamppailu</option>
-                <option value="other">Muu urheilu</option>
-              </select>
+                onChange={setEditCategory}
+                options={[
+                  { value: 'mma', label: 'MMA / Kamppailu' },
+                  { value: 'other', label: 'Muu urheilu' },
+                ]}
+              />
             </div>
             <div className="form-actions-end">
               <button

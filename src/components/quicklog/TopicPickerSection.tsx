@@ -6,6 +6,7 @@ import {
   Topic,
   TopicCategory,
 } from '../../types/training';
+import { SegmentedControl } from '../SegmentedControl';
 
 interface TopicPickerSectionProps {
   topics: Topic[];
@@ -61,7 +62,7 @@ export const TopicPickerSection: React.FC<TopicPickerSectionProps> = ({
 
       {showNewTopic && (
         <div className="inline-create-panel">
-          <div className="inline-row">
+          <div className="topic-form-stack">
             <input
               type="text"
               className="input flex-1-wide min-w-0"
@@ -77,15 +78,18 @@ export const TopicPickerSection: React.FC<TopicPickerSectionProps> = ({
                 }
               }}
             />
-            <select
-              className="select filter-select"
-              aria-label="Uuden aihealueen kategoria"
+            <SegmentedControl<TopicCategory>
+              role="group"
+              size="sm"
+              fullWidth
+              ariaLabel="Uuden aihealueen kategoria"
               value={newTopicCategory}
-              onChange={(e) => setNewTopicCategory(e.target.value as TopicCategory)}
-            >
-              <option value="mma">MMA / Kamppailu</option>
-              <option value="other">Muu urheilu</option>
-            </select>
+              onChange={setNewTopicCategory}
+              options={[
+                { value: 'mma', label: 'MMA / Kamppailu' },
+                { value: 'other', label: 'Muu urheilu' },
+              ]}
+            />
           </div>
           <div className="inline-row row-between">
             <div className="inline-row">

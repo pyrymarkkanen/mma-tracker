@@ -8,6 +8,7 @@ import {
   formatDurationHours,
   WeekProgress,
 } from '../../utils/analytics';
+import { SegmentedControl } from '../SegmentedControl';
 import { TelemetryRing, TelemetryTone } from '../TelemetryRing';
 
 interface TodayHeroRingsProps {
@@ -213,12 +214,12 @@ export const TodayHeroRings: React.FC<TodayHeroRingsProps> = React.memo(
                 )}
               </div>
               <div className="inline-row">
-                <select
-                  className="select goal-mode-select"
-                  aria-label="Tavoitteen yksikkö"
+                <SegmentedControl<WeeklyGoalMode>
+                  role="group"
+                  size="sm"
+                  ariaLabel="Tavoitteen yksikkö"
                   value={goalModeDraft}
-                  onChange={(e) => {
-                    const nextMode = e.target.value as WeeklyGoalMode;
+                  onChange={(nextMode) => {
                     setGoalModeDraft(nextMode);
                     setGoalValueDraft(
                       String(
@@ -228,10 +229,11 @@ export const TodayHeroRings: React.FC<TodayHeroRingsProps> = React.memo(
                       )
                     );
                   }}
-                >
-                  <option value="sessions">Treenit</option>
-                  <option value="minutes">Minuutit</option>
-                </select>
+                  options={[
+                    { value: 'sessions', label: 'Treenit' },
+                    { value: 'minutes', label: 'Minuutit' },
+                  ]}
+                />
                 <input
                   type="number"
                   inputMode="numeric"

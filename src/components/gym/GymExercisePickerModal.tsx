@@ -10,6 +10,7 @@ import {
   MUSCLE_GROUP_ORDER,
   MuscleGroup,
 } from '../../types/training';
+import { CustomSelect } from '../CustomSelect';
 import { Modal } from '../Modal';
 
 interface GymExercisePickerModalProps {
@@ -120,36 +121,32 @@ export const GymExercisePickerModal: React.FC<GymExercisePickerModalProps> = ({
               <label className="field-label" htmlFor="custom-ex-muscle">
                 Lihasryhmä
               </label>
-              <select
+              <CustomSelect<MuscleGroup>
                 id="custom-ex-muscle"
-                className="select"
+                sheetTitle="Lihasryhmä"
                 value={customMuscle}
-                onChange={(e) => setCustomMuscle(e.target.value as MuscleGroup)}
-              >
-                {MUSCLE_GROUP_ORDER.map((mg) => (
-                  <option key={mg} value={mg}>
-                    {MUSCLE_GROUP_LABELS[mg]}
-                  </option>
-                ))}
-              </select>
+                onChange={setCustomMuscle}
+                options={MUSCLE_GROUP_ORDER.map((mg) => ({
+                  value: mg,
+                  label: MUSCLE_GROUP_LABELS[mg],
+                }))}
+              />
             </div>
 
             <div>
               <label className="field-label" htmlFor="custom-ex-equipment">
                 Väline
               </label>
-              <select
+              <CustomSelect<EquipmentType>
                 id="custom-ex-equipment"
-                className="select"
+                sheetTitle="Väline"
                 value={customEquipment}
-                onChange={(e) => setCustomEquipment(e.target.value as EquipmentType)}
-              >
-                {(Object.keys(EQUIPMENT_LABELS) as EquipmentType[]).map((eq) => (
-                  <option key={eq} value={eq}>
-                    {EQUIPMENT_LABELS[eq]}
-                  </option>
-                ))}
-              </select>
+                onChange={setCustomEquipment}
+                options={(Object.keys(EQUIPMENT_LABELS) as EquipmentType[]).map((eq) => ({
+                  value: eq,
+                  label: EQUIPMENT_LABELS[eq],
+                }))}
+              />
             </div>
           </div>
 

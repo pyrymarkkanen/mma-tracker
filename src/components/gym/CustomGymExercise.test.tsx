@@ -134,12 +134,10 @@ describe('Custom gym exercise editing and deletion', () => {
     fireEvent.change(within(createDialog).getByLabelText('Liikkeen nimi'), {
       target: { value: 'Hiekkasäkin nosto' },
     });
-    fireEvent.change(within(createDialog).getByLabelText('Lihasryhmä'), {
-      target: { value: 'full_body' },
-    });
-    fireEvent.change(within(createDialog).getByLabelText('Väline'), {
-      target: { value: 'other' },
-    });
+    fireEvent.click(within(createDialog).getByLabelText('Lihasryhmä'));
+    fireEvent.click(screen.getByRole('option', { name: 'Koko keho & räjähtävyys' }));
+    fireEvent.click(within(createDialog).getByLabelText('Väline'));
+    fireEvent.click(screen.getByRole('option', { name: 'Muu' }));
     fireEvent.change(within(createDialog).getByLabelText('Oletuslepo (sekuntia)'), {
       target: { value: '120' },
     });
@@ -181,12 +179,10 @@ describe('Custom gym exercise editing and deletion', () => {
     fireEvent.change(within(editDialog).getByLabelText('Liikkeen nimi'), {
       target: { value: 'Hiekkasäkin rinnalleveto' },
     });
-    fireEvent.change(within(editDialog).getByLabelText('Lihasryhmä'), {
-      target: { value: 'legs' },
-    });
-    fireEvent.change(within(editDialog).getByLabelText('Väline'), {
-      target: { value: 'kettlebell' },
-    });
+    fireEvent.click(within(editDialog).getByLabelText('Lihasryhmä'));
+    fireEvent.click(screen.getByRole('option', { name: 'Jalat' }));
+    fireEvent.click(within(editDialog).getByLabelText('Väline'));
+    fireEvent.click(screen.getByRole('option', { name: 'Kahvakuula' }));
     fireEvent.change(within(editDialog).getByLabelText('Oletuslepo (sekuntia)'), {
       target: { value: '90' },
     });

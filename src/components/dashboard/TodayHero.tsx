@@ -9,6 +9,7 @@ import {
   WeekProgress,
 } from '../../utils/analytics';
 import { triggerHaptic } from '../../utils/haptics';
+import { SegmentedControl } from '../SegmentedControl';
 import { AcwrCalibratedGauge } from './AcwrCalibratedGauge';
 
 interface TodayHeroProps {
@@ -218,12 +219,12 @@ export const TodayHero: React.FC<TodayHeroProps> = React.memo(
                 )}
               </div>
               <div className="inline-row">
-                <select
-                  className="select goal-mode-select"
-                  aria-label="Tavoitteen yksikkö"
+                <SegmentedControl<WeeklyGoalMode>
+                  role="group"
+                  size="sm"
+                  ariaLabel="Tavoitteen yksikkö"
                   value={goalModeDraft}
-                  onChange={(e) => {
-                    const nextMode = e.target.value as WeeklyGoalMode;
+                  onChange={(nextMode) => {
                     setGoalModeDraft(nextMode);
                     setGoalValueDraft(
                       String(
@@ -233,10 +234,11 @@ export const TodayHero: React.FC<TodayHeroProps> = React.memo(
                       )
                     );
                   }}
-                >
-                  <option value="sessions">Treenit</option>
-                  <option value="minutes">Minuutit</option>
-                </select>
+                  options={[
+                    { value: 'sessions', label: 'Treenit' },
+                    { value: 'minutes', label: 'Minuutit' },
+                  ]}
+                />
                 <input
                   type="number"
                   inputMode="numeric"

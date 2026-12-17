@@ -644,22 +644,22 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
             </div>
 
             <div>
-              <label className="field-label" htmlFor="timer-prep">
-                Valmistautuminen
-              </label>
-              <select
-                id="timer-prep"
-                className="select"
-                disabled={running}
-                value={prepSeconds}
-                onChange={(e) => setPrepSeconds(Number(e.target.value))}
-              >
-                <option value={0}>Ei valmistautumista (0 s)</option>
-                <option value={5}>5 sekuntia</option>
-                <option value={10}>10 sekuntia</option>
-                <option value={15}>15 sekuntia</option>
-                <option value={30}>30 sekuntia</option>
-              </select>
+              <span className="field-label">Valmistautuminen</span>
+              <div className="pill-group" role="group" aria-label="Valmistautuminen">
+                {[0, 5, 10, 15, 30].map((sec) => (
+                  <button
+                    key={sec}
+                    type="button"
+                    disabled={running}
+                    aria-pressed={prepSeconds === sec}
+                    aria-label={sec === 0 ? 'Ei valmistautumista (0 s)' : `${sec} sekuntia`}
+                    className={`pill-btn pill-btn-compact tabular-nums ${prepSeconds === sec ? 'active' : ''}`}
+                    onClick={() => setPrepSeconds(sec)}
+                  >
+                    {sec} s
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="timer-param-col">

@@ -5,7 +5,7 @@ universe: live
 status: verified
 verified_at: 2026-12-16
 verified_ref: gym-tracking-v1
-description: Sovelluskuori (App, Layout, Modal, AuthModal, SegmentedControl, MobileHeaderActions), Kirjasto-välilehti, Spotify-mallinen GymWorkoutOverlay + GymMiniBar, WorkoutTypePickerModal, ExerciseDetailModal ja Tactical Obsidian -väritokenit
+description: Sovelluskuori (App, Layout, Modal, CustomSelect, AuthModal, SegmentedControl, MobileHeaderActions), Kirjasto-välilehti, Spotify-mallinen GymWorkoutOverlay + GymMiniBar, WorkoutTypePickerModal, ExerciseDetailModal ja Tactical Obsidian -väritokenit
 entity: src/App.tsx
 ---
 
@@ -24,6 +24,7 @@ Sovellus käyttää kevyttä URL-hash-synkronoitua välilehtireititystä (`activ
 - Provider-järjestys: `AuthProvider` → `TrainingProvider` → `TimerProvider` → `GymWorkoutProvider` → `AppContent`
 - `AppContent`-tila: `activeTab`, `homeSubView`, `quickLogOpen`, `editingSession`, `preselect`, `authModalOpen`, `workoutTypePickerOpen`, `gymStartSheetOpen`, `selectedExerciseId` (+ `quickLogBeforeCloseRef`)
 - `Modal.tsx`: keskitetty modaalipino (`z-index: 85`, focus trap, ylin-modaali-`Escape`, viitelaskettu `body`-scroll-lukko)
+- `CustomSelect.tsx`: yhtenäinen responsiivinen valintakomponentti (`z-index: 90`, työpöydällä portaalipopover nuoli-/Escape-navigaatiolla, mobiilissa `< 640px` `Modal`-pinon bottom sheet), joka korvaa natiivit `<select>`-elementit lomakkeissa yhdessä suodatin-chippien ja `SegmentedControl`-valitsimien kanssa
 - Kelluva palkkipino (`.floating-bars-stack`, `z-index: 82`): pinouttaa päällekkäin `GymMiniBar`:n (pienennetty aktiivinen salitreeni) ja `TimerMiniBar`:n (eräajastin) ja asettaa `.app-shell`-elementtiin `.has-timer-bar` / `.has-dual-bars` -luokat
 - Globaali salikerros (`GymWorkoutOverlay`, `z-index: 83`): täyden ruudun aktiivinen salitila alavalikon ja palkkipinon päällä mutta modaalien (`ExerciseDetailModal`, `ConfirmDialog`) alla
 - `GymWorkoutOverlay`, `QuickLogView` ja `Layout`: mobiilin kosketuselastisuus (`useElasticOverscroll` / `src/hooks/useElasticOverscroll.ts`) pitää `overscroll-behavior: none` -suojauksen selainpäivitystä vastaan mutta tarjoaa jousipaluun molemmissa pystypäädyissä (`.main-content`, `.quicklog-sheet-body`, `.gym-overlay-scroll`)
@@ -34,7 +35,7 @@ Citations: `src/App.tsx:1-329`, `src/components/Layout.tsx:1-359`, `src/hooks/us
 
 ## Connected to
 
-- **owns:** [views](views.md) (renderöi aktiivisen näkymän), `ReflexionLogo`, `MobileHeaderActions`, `SegmentedControl`, `Modal`, `AuthModal`, `ConfirmDialog`, `TimerMiniBar`, `src/utils/haptics.ts`, `src/hooks/useElasticOverscroll.ts`
+- **owns:** [views](views.md) (renderöi aktiivisen näkymän), `ReflexionLogo`, `MobileHeaderActions`, `SegmentedControl`, `Modal`, `CustomSelect`, `AuthModal`, `ConfirmDialog`, `TimerMiniBar`, `src/utils/haptics.ts`, `src/hooks/useElasticOverscroll.ts`
 - **owned-by:** `src/main.tsx` (`#root`)
 - **joins:** [auth-session](../sync/auth-session.md), [sync-meta](../sync/sync-meta.md) (näyttää synkronointitilan badgen sivupalkissa ja mobiiliheaderissa)
 - **looks-like-but-is-not:** URL-reititin — välilehden vaihto ei muuta selaimen URL-polkua.

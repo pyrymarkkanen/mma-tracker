@@ -36,6 +36,7 @@ import {
 } from '../../types/training';
 import { calculateWorkoutVolume, countCompletedSets, getPreviousExerciseSets } from '../../utils/gymAnalytics';
 import { ConfirmDialog } from '../ConfirmDialog';
+import { CustomSelect } from '../CustomSelect';
 import { GymExercisePickerModal } from './GymExercisePickerModal';
 import { GymFinishModal } from './GymFinishModal';
 
@@ -362,23 +363,25 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
                           <label className="sr-only" htmlFor={`rest-${ex.id}`}>
                             Lepoaika liikkeelle {ex.exerciseName}
                           </label>
-                          <select
+                          <CustomSelect
                             id={`rest-${ex.id}`}
-                            className="gym-rest-select"
-                            value={ex.restSeconds}
-                            onChange={(e) => setExerciseRestSeconds(ex.id, Number(e.target.value))}
+                            variant="inline-pill"
+                            sheetTitle="Lepoaika"
                             title="Lepoaika sarjojen välillä"
-                          >
-                            {!REST_PRESETS.includes(ex.restSeconds) && (
-                              <option value={ex.restSeconds}>Lepo {ex.restSeconds}s</option>
-                            )}
-                            <option value={0}>Ei lepoa</option>
-                            <option value={60}>60s</option>
-                            <option value={90}>90s</option>
-                            <option value={120}>2:00</option>
-                            <option value={150}>2:30</option>
-                            <option value={180}>3:00</option>
-                          </select>
+                            value={String(ex.restSeconds)}
+                            onChange={(val) => setExerciseRestSeconds(ex.id, Number(val))}
+                            options={[
+                              ...(!REST_PRESETS.includes(ex.restSeconds)
+                                ? [{ value: String(ex.restSeconds), label: `Lepo ${ex.restSeconds}s` }]
+                                : []),
+                              { value: '0', label: 'Ei lepoa' },
+                              { value: '60', label: '60s' },
+                              { value: '90', label: '90s' },
+                              { value: '120', label: '2:00' },
+                              { value: '150', label: '2:30' },
+                              { value: '180', label: '3:00' },
+                            ]}
+                          />
 
                           <button
                             type="button"

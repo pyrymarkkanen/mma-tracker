@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { CustomSelect } from '../components/CustomSelect';
 import { MobileHeaderActions } from '../components/MobileHeaderActions';
 import { Modal } from '../components/Modal';
 import { SegmentedControl } from '../components/SegmentedControl';
@@ -680,58 +681,82 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
 
         <div className="quicklog-sheet-body form-stack form-stack-compact">
           <div>
-            <label className="field-label" htmlFor="tech-drawer-topic">
-              Aihealue
-            </label>
-            <select
-              id="tech-drawer-topic"
-              className="select"
-              value={topicFilter}
-              onChange={(e) => setTopicFilter(e.target.value)}
-            >
-              <option value="all">Kaikki aihealueet</option>
+            <span className="field-label">Aihealue</span>
+            <div className="pill-group filter-chip-group" role="group" aria-label="Aihealue">
+              <button
+                type="button"
+                aria-pressed={topicFilter === 'all'}
+                className={`pill-btn pill-btn-compact ${topicFilter === 'all' ? 'active' : ''}`}
+                onClick={() => setTopicFilter('all')}
+              >
+                Kaikki
+              </button>
               {data.topics.map((topic) => (
-                <option key={topic.id} value={topic.id}>
-                  {topic.name} ({topicTechCounts.get(topic.id) ?? 0})
-                </option>
+                <button
+                  key={topic.id}
+                  type="button"
+                  aria-pressed={topicFilter === topic.id}
+                  className={`pill-btn pill-btn-compact pill-btn-topic ${topicFilter === topic.id ? 'active' : ''}`}
+                  style={{ '--pill-color': topic.color } as React.CSSProperties}
+                  onClick={() => setTopicFilter(topic.id)}
+                >
+                  <span className="dot" style={{ backgroundColor: topic.color }} aria-hidden="true" />
+                  <span>{topic.name}</span>
+                  <span className="filter-chip-count tabular-nums">
+                    {topicTechCounts.get(topic.id) ?? 0}
+                  </span>
+                </button>
               ))}
-            </select>
+            </div>
           </div>
 
           <div>
-            <label className="field-label" htmlFor="tech-drawer-prof">
-              Taitotaso
-            </label>
-            <select
-              id="tech-drawer-prof"
-              className="select"
-              value={proficiencyFilter}
-              onChange={(e) => setProficiencyFilter(e.target.value as ProficiencyLevel | 'all')}
-            >
-              <option value="all">Kaikki taitotasot</option>
+            <span className="field-label">Taitotaso</span>
+            <div className="pill-group filter-chip-group" role="group" aria-label="Taitotaso">
+              <button
+                type="button"
+                aria-pressed={proficiencyFilter === 'all'}
+                className={`pill-btn pill-btn-compact ${proficiencyFilter === 'all' ? 'active' : ''}`}
+                onClick={() => setProficiencyFilter('all')}
+              >
+                Kaikki
+              </button>
               {PROFICIENCY_LEVELS.map((lvl) => (
-                <option key={lvl} value={lvl}>
+                <button
+                  key={lvl}
+                  type="button"
+                  aria-pressed={proficiencyFilter === lvl}
+                  className={`pill-btn pill-btn-compact ${proficiencyFilter === lvl ? 'active' : ''}`}
+                  onClick={() => setProficiencyFilter(lvl)}
+                >
                   {PROFICIENCY_LABELS[lvl]}
-                </option>
+                </button>
               ))}
-            </select>
+            </div>
           </div>
 
           <div>
-            <label className="field-label" htmlFor="tech-drawer-sort">
-              Järjestys
-            </label>
-            <select
-              id="tech-drawer-sort"
-              className="select"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortKey)}
-            >
-              <option value="rusty">Kauimmin tauolla</option>
-              <option value="most">Eniten treenattu</option>
-              <option value="proficiency">Taitotaso</option>
-              <option value="name">Nimi A–Ö</option>
-            </select>
+            <span className="field-label">Järjestys</span>
+            <div className="pill-group filter-chip-group" role="group" aria-label="Järjestys">
+              {(
+                [
+                  { value: 'rusty', label: 'Kauimmin tauolla' },
+                  { value: 'most', label: 'Eniten treenattu' },
+                  { value: 'proficiency', label: 'Taitotaso' },
+                  { value: 'name', label: 'Nimi A–Ö' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  aria-pressed={sortBy === opt.value}
+                  className={`pill-btn pill-btn-compact ${sortBy === opt.value ? 'active' : ''}`}
+                  onClick={() => setSortBy(opt.value)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="tech-drawer-manage-row">
@@ -814,19 +839,24 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
             <label className="field-label" htmlFor="reassign-topic-select">
               Mitä tehdään tämän aihealueen tekniikoille?
             </label>
-            <select
+            <CustomSelect
               id="reassign-topic-select"
-              className="select"
+              sheetTitle="Tekniikoiden käsittely"
               value={reassignTopicId}
-              onChange={(e) => setReassignTopicId(e.target.value)}
-            >
-              {topicDeleteImpact.alternatives.map((alt) => (
-                <option key={alt.id} value={alt.id}>
-                  Siirrä tekniikat aiheeseen: {alt.name}
-                </option>
-              ))}
-              <option value="">Poista myös kaikki {topicDeleteImpact.techCount} tekniikkaa</option>
-            </select>
+              onChange={setReassignTopicId}
+              options={[
+                ...topicDeleteImpact.alternatives.map((alt) => ({
+                  value: alt.id,
+                  label: `Siirrä tekniikat aiheeseen: ${alt.name}`,
+                  colorDot: alt.color,
+                })),
+                {
+                  value: '',
+                  label: `Poista myös kaikki ${topicDeleteImpact.techCount} tekniikkaa`,
+                  tone: 'danger' as const,
+                },
+              ]}
+            />
           </div>
         )}
       </ConfirmDialog>

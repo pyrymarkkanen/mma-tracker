@@ -11,6 +11,7 @@ import {
 } from '../../types/training';
 import { buildInitialStances, STANCES } from '../../utils/stance';
 import { triggerHaptic } from '../../utils/haptics';
+import { CustomSelect } from '../CustomSelect';
 import { Modal } from '../Modal';
 import { SegmentedControl } from '../SegmentedControl';
 
@@ -198,18 +199,17 @@ export const AddTechniqueModal: React.FC<AddTechniqueModalProps> = ({
             <label className="field-label" htmlFor="modal-new-tech-topic">
               Aihealue
             </label>
-            <select
+            <CustomSelect
               id="modal-new-tech-topic"
-              className="select"
+              sheetTitle="Aihealue"
               value={topicId}
-              onChange={(e) => setTopicId(e.target.value)}
-            >
-              {topics.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
+              onChange={setTopicId}
+              options={topics.map((t) => ({
+                value: t.id,
+                label: t.name,
+                colorDot: t.color,
+              }))}
+            />
           </div>
         </div>
 
