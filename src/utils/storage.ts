@@ -115,12 +115,20 @@ export function sanitizeGymWorkout(raw: unknown): GymWorkoutData | undefined {
         const type: GymSetType = VALID_GYM_SET_TYPES.has(rawSet.type as GymSetType)
           ? (rawSet.type as GymSetType)
           : 'normal';
+        const rpe =
+          typeof rawSet.rpe === 'number' &&
+          Number.isFinite(rawSet.rpe) &&
+          rawSet.rpe >= 1 &&
+          rawSet.rpe <= 10
+            ? Math.round(rawSet.rpe * 10) / 10
+            : undefined;
         sets.push({
           id,
           weightKg,
           reps,
           type,
           completed: Boolean(rawSet.completed),
+          ...(rpe !== undefined ? { rpe } : {}),
         });
       }
     }

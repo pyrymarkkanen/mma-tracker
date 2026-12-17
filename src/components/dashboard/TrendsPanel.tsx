@@ -91,6 +91,29 @@ export const TrendsPanel: React.FC<TrendsPanelProps> = ({
     loadSavedTopicMetric()
   );
   const [category, setCategory] = useState<TrendsCategory>(() => loadSavedTrendsCategory());
+  const [hasExplicitStrengthRange, setHasExplicitStrengthRange] = useState(false);
+
+  const handleChangeRange = (nextRange: TimeRange) => {
+    if (category === 'strength') {
+      setHasExplicitStrengthRange(true);
+    }
+    onChangeRange(nextRange);
+  };
+
+  const handleChangeCategory = (nextCategory: TrendsCategory) => {
+    setCategory(nextCategory);
+    if (nextCategory !== 'strength') {
+      setHasExplicitStrengthRange(false);
+    } else if (range === '7d') {
+      onChangeRange('30d');
+    }
+  };
+
+  useEffect(() => {
+    if (category === 'strength' && range === '7d' && !hasExplicitStrengthRange) {
+      onChangeRange('30d');
+    }
+  }, [category, range, hasExplicitStrengthRange, onChangeRange]);
 
   useEffect(() => {
     try {
@@ -199,7 +222,7 @@ export const TrendsPanel: React.FC<TrendsPanelProps> = ({
           ariaLabel="Trendien näkymä"
           layoutGroupId="trends-category-tab"
           value={category}
-          onChange={setCategory}
+          onChange={handleChangeCategory}
           options={[
             { value: 'overview', label: 'Yhteenveto' },
             { value: 'mma', label: 'Laji' },
@@ -212,7 +235,7 @@ export const TrendsPanel: React.FC<TrendsPanelProps> = ({
           ariaLabel="Aikaväli"
           layoutGroupId="trends-range-tab"
           value={range}
-          onChange={onChangeRange}
+          onChange={handleChangeRange}
           options={RANGE_OPTIONS.map((opt) => ({ value: opt.id, label: opt.label }))}
         />
       </div>

@@ -33,7 +33,26 @@ export interface GymSet {
   reps: number | null;
   type: GymSetType;
   completed: boolean;
+  rpe?: number | null;
 }
+
+export type MovementPattern = 'lower' | 'push' | 'pull' | 'core' | 'other';
+
+export const MOVEMENT_PATTERN_ORDER: MovementPattern[] = [
+  'lower',
+  'push',
+  'pull',
+  'core',
+  'other',
+];
+
+export const MOVEMENT_PATTERN_LABELS: Record<MovementPattern, string> = {
+  lower: 'Alakroppa',
+  push: 'Työntävät',
+  pull: 'Vetävät',
+  core: 'Keskivartalo',
+  other: 'Muu',
+};
 
 export interface GymWorkoutExercise {
   id: string;

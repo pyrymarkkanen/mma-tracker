@@ -9,12 +9,15 @@ export type {
   GymSetType,
   GymWorkoutData,
   GymWorkoutExercise,
+  MovementPattern,
   MuscleGroup,
 } from './gym';
 export {
   EQUIPMENT_LABELS,
   GYM_SET_TYPE_LABELS,
   GYM_SET_TYPE_SHORT,
+  MOVEMENT_PATTERN_LABELS,
+  MOVEMENT_PATTERN_ORDER,
   MUSCLE_GROUP_LABELS,
   MUSCLE_GROUP_ORDER,
 } from './gym';

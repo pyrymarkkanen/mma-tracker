@@ -1,20 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { createDemoAppData } from '../data/defaultSeed';
-import { getAllGymExercises } from '../data/gymExercises';
+import { buildGymExerciseMap, getAllGymExercises } from '../data/gymExercises';
 import { GymWorkoutData, TrainingSession } from '../types/training';
 import {
   calculateSetVolume,
+  calculateStrengthComparison,
   calculateWorkoutVolume,
+  classifyMovementPattern,
   countCompletedSets,
   detectWorkoutPRs,
   estimateOneRepMax,
   getExerciseHistory,
+  getExerciseOverloadRow,
   getExerciseRecords,
+  getMovementPatternBalance,
   getPinnedOrTopGymExercises,
   getPreviousExerciseSets,
+  getWeeklyGymLoadTrend,
   getWeeklyGymVolumeTrend,
   isGymSession,
+  isHardWorkingSet,
   isMmaSession,
+  summarizeStrengthPeriod,
 } from './gymAnalytics';
 
 function makeGymSession(
@@ -282,5 +289,303 @@ describe('gymAnalytics', () => {
         history[0].bestEstimated1RM
       );
     }
+  });
+
+  it('classifies movement patterns deterministically including deadlifts as lower', () => {
+    const map = buildGymExerciseMap();
+    expect(classifyMovementPattern('ex-back-squat', 'Back Squat', map)).toBe('lower');
+    expect(classifyMovementPattern('ex-deadlift', 'Deadlift', map)).toBe('lower');
+    expect(classifyMovementPattern('ex-trap-bar-deadlift', 'Trap Bar Deadlift', map)).toBe('lower');
+    expect(classifyMovementPattern('ex-rdl', 'Romanian Deadlift', map)).toBe('lower');
+    expect(classifyMovementPattern('ex-bench-press', 'Bench Press', map)).toBe('push');
+    expect(classifyMovementPattern('ex-ohp', 'Barbell Overhead Press', map)).toBe('push');
+    expect(classifyMovementPattern('ex-dips', 'Dips', map)).toBe('push');
+    expect(classifyMovementPattern('ex-barbell-row', 'Barbell Row', map)).toBe('pull');
+    expect(classifyMovementPattern('ex-pull-up', 'Pull-Up', map)).toBe('pull');
+    expect(classifyMovementPattern('ex-face-pull', 'Face Pull', map)).toBe('pull');
+    expect(classifyMovementPattern('ex-pallof-press', 'Pallof Press', map)).toBe('core');
+    expect(classifyMovementPattern('custom-1', 'Käsipainokyykky', map)).toBe('lower');
+    expect(classifyMovementPattern('custom-2', 'Vinopenkki', map)).toBe('push');
+    expect(classifyMovementPattern('custom-3', 'Leuanveto myötäotteella', map)).toBe('pull');
+    expect(classifyMovementPattern('custom-4', 'Tuntematon liike', map)).toBe('other');
+  });
+
+  it('counts hard working sets (RPE >= 7, failure, missing RPE fallback) and excludes warmups', () => {
+    expect(
+      isHardWorkingSet({ id: '1', weightKg: 60, reps: 5, type: 'warmup', completed: true }, 9)
+    ).toBe(false);
+    expect(
+      isHardWorkingSet({ id: '2', weightKg: 100, reps: 5, type: 'normal', completed: false }, 9)
+    ).toBe(false);
+    expect(
+      isHardWorkingSet({ id: '3', weightKg: 100, reps: 5, type: 'normal', completed: true, rpe: 6.5 }, 8)
+    ).toBe(false);
+    expect(
+      isHardWorkingSet({ id: '4', weightKg: 100, reps: 5, type: 'normal', completed: true, rpe: 7 }, 6)
+    ).toBe(true);
+    expect(
+      isHardWorkingSet({ id: '5', weightKg: 100, reps: 5, type: 'failure', completed: true, rpe: 5 }, 5)
+    ).toBe(true);
+    // Missing RPE falls back to counting all completed working sets
+    expect(
+      isHardWorkingSet({ id: '6', weightKg: 100, reps: 5, type: 'normal', completed: true }, 0)
+    ).toBe(true);
+  });
+
+  it('computes honest comparison, fatigue warning, and PR count across rolling periods', () => {
+    const now = new Date(2026, 11, 17);
+    const sPrev1 = {
+      ...makeGymSession('p1', '2026-11-01', {
+        name: 'A',
+        exercises: [
+          {
+            id: 'e1',
+            exerciseId: 'ex-bench-press',
+            exerciseName: 'Bench Press',
+            restSeconds: 150,
+            sets: [{ id: '1', weightKg: 80, reps: 5, type: 'normal', completed: true }],
+          },
+        ],
+      }),
+      rpe: 7,
+    };
+    const sPrev2 = {
+      ...makeGymSession('p2', '2026-11-10', {
+        name: 'B',
+        exercises: [
+          {
+            id: 'e2',
+            exerciseId: 'ex-bench-press',
+            exerciseName: 'Bench Press',
+            restSeconds: 150,
+            sets: [{ id: '2', weightKg: 80, reps: 5, type: 'normal', completed: true }],
+          },
+        ],
+      }),
+      rpe: 7,
+    };
+    // Current 30d: 1 session -> < 2 sessions suppresses comparison deltas
+    const sCurr1 = {
+      ...makeGymSession('c1', '2026-12-10', {
+        name: 'A',
+        exercises: [
+          {
+            id: 'e3',
+            exerciseId: 'ex-bench-press',
+            exerciseName: 'Bench Press',
+            restSeconds: 150,
+            sets: [{ id: '3', weightKg: 85, reps: 5, type: 'normal', completed: true }],
+          },
+        ],
+      }),
+      rpe: 8,
+    };
+
+    const allSparse = [sPrev1, sPrev2, sCurr1];
+    const currSparse = summarizeStrengthPeriod(allSparse, [sCurr1], '30d', now);
+    const prevSummary = summarizeStrengthPeriod(allSparse, [sPrev1, sPrev2], '30d', now);
+    expect(currSparse.prCount).toBe(1);
+
+    const compSparse = calculateStrengthComparison(currSparse, prevSummary, '30d');
+    expect(compSparse.hasEnoughData).toBe(false);
+    expect(compSparse.sessionsPct).toBeNull();
+
+    // Add second current session with elevated RPE (+1.0) and flat/lower volume -> fatigue signal
+    const sCurr2 = {
+      ...makeGymSession('c2', '2026-12-15', {
+        name: 'B',
+        exercises: [
+          {
+            id: 'e4',
+            exerciseId: 'ex-bench-press',
+            exerciseName: 'Bench Press',
+            restSeconds: 150,
+            sets: [{ id: '4', weightKg: 70, reps: 5, type: 'normal', completed: true }],
+          },
+        ],
+      }),
+      rpe: 8,
+    };
+    const allWith2 = [sPrev1, sPrev2, sCurr1, sCurr2];
+    const curr2 = summarizeStrengthPeriod(allWith2, [sCurr1, sCurr2], '30d', now);
+    const compFatigue = calculateStrengthComparison(curr2, prevSummary, '30d');
+    expect(compFatigue.hasEnoughData).toBe(true);
+    expect(compFatigue.avgRpeDiff).toBe(1);
+    expect(compFatigue.fatigueInterpretation.isFatigueWarning).toBe(true);
+    expect(compFatigue.fatigueInterpretation.tone).toBe('danger');
+  });
+
+  it('builds Progressive Overload rows with Uusi, +kg, +reps, -RPE, PR, Nousussa, and Tasanne', () => {
+    const now = new Date(2026, 11, 17);
+    const map = buildGymExerciseMap();
+    const squat = map.get('ex-back-squat')!;
+    const bench = map.get('ex-bench-press')!;
+    const row = map.get('ex-barbell-row')!;
+
+    const s1: TrainingSession = {
+      ...makeGymSession('s1', '2026-12-01', {
+        name: 'A',
+        exercises: [
+          {
+            id: 'e1',
+            exerciseId: 'ex-back-squat',
+            exerciseName: 'Back Squat',
+            restSeconds: 180,
+            sets: [{ id: '1', weightKg: 100, reps: 5, type: 'normal', completed: true, rpe: 8 }],
+          },
+          {
+            id: 'e2',
+            exerciseId: 'ex-bench-press',
+            exerciseName: 'Bench Press',
+            restSeconds: 150,
+            sets: [{ id: '2', weightKg: 80, reps: 5, type: 'normal', completed: true, rpe: 8 }],
+          },
+          {
+            id: 'e3',
+            exerciseId: 'ex-barbell-row',
+            exerciseName: 'Barbell Row',
+            restSeconds: 120,
+            sets: [{ id: '3', weightKg: 70, reps: 8, type: 'normal', completed: true }],
+          },
+        ],
+      }),
+      rpe: 0,
+    };
+
+    // First log -> Uusi
+    const rowFirst = getExerciseOverloadRow([s1], row, now);
+    expect(rowFirst.delta?.label).toBe('Uusi');
+    expect(rowFirst.topSet?.rpe).toBeNull();
+
+    const s2: TrainingSession = {
+      ...makeGymSession('s2', '2026-12-08', {
+        name: 'A',
+        exercises: [
+          {
+            id: 'e4',
+            exerciseId: 'ex-back-squat',
+            exerciseName: 'Back Squat',
+            restSeconds: 180,
+            sets: [{ id: '4', weightKg: 102.5, reps: 5, type: 'normal', completed: true, rpe: 8 }],
+          },
+          {
+            id: 'e5',
+            exerciseId: 'ex-bench-press',
+            exerciseName: 'Bench Press',
+            restSeconds: 150,
+            sets: [{ id: '5', weightKg: 80, reps: 5, type: 'normal', completed: true, rpe: 8 }],
+          },
+        ],
+      }),
+      rpe: 8,
+    };
+
+    const s3: TrainingSession = {
+      ...makeGymSession('s3', '2026-12-14', {
+        name: 'A',
+        exercises: [
+          {
+            id: 'e6',
+            exerciseId: 'ex-back-squat',
+            exerciseName: 'Back Squat',
+            restSeconds: 180,
+            sets: [{ id: '6', weightKg: 102.5, reps: 5, type: 'normal', completed: true, rpe: 7.5 }],
+          },
+          {
+            id: 'e7',
+            exerciseId: 'ex-bench-press',
+            exerciseName: 'Bench Press',
+            restSeconds: 150,
+            sets: [{ id: '7', weightKg: 80, reps: 5, type: 'normal', completed: true, rpe: 8 }],
+          },
+        ],
+      }),
+      rpe: 8,
+    };
+
+    const squatRow = getExerciseOverloadRow([s1, s2, s3], squat, now);
+    expect(squatRow.relativeDateLabel).toBe('3 pv sitten');
+    expect(squatRow.delta?.label).toBe('−0,5 RPE');
+    expect(squatRow.status.kind).toBe('rising');
+    expect(squatRow.status.label).toBe('Nousussa');
+
+    const benchRow = getExerciseOverloadRow([s1, s2, s3], bench, now);
+    expect(benchRow.delta?.label).toBe('±0');
+    expect(benchRow.status.kind).toBe('plateau');
+    expect(benchRow.status.label).toBe('Tasanne · 3 krt');
+
+    const squatPrRow = getExerciseOverloadRow([s1, s2], squat, now);
+    expect(squatPrRow.delta?.label).toBe('+2,5 kg');
+    expect(squatPrRow.status.kind).toBe('pr');
+  });
+
+  it('computes 8-week stacked load trend excluding current week from avg, plus movement balance', () => {
+    const now = new Date(2026, 11, 17); // Thu Dec 17, 2026
+    const map = buildGymExerciseMap();
+    const sessions = [
+      makeGymSession('w1', '2026-12-08', {
+        name: 'A',
+        exercises: [
+          {
+            id: 'e1',
+            exerciseId: 'ex-back-squat',
+            exerciseName: 'Back Squat',
+            restSeconds: 180,
+            sets: [
+              { id: '1', weightKg: 100, reps: 5, type: 'normal', completed: true },
+              { id: '2', weightKg: 100, reps: 5, type: 'normal', completed: true },
+            ],
+          },
+          {
+            id: 'e2',
+            exerciseId: 'ex-bench-press',
+            exerciseName: 'Bench Press',
+            restSeconds: 150,
+            sets: [{ id: '3', weightKg: 80, reps: 5, type: 'normal', completed: true }],
+          },
+          {
+            id: 'e3',
+            exerciseId: 'ex-barbell-row',
+            exerciseName: 'Barbell Row',
+            restSeconds: 120,
+            sets: [{ id: '4', weightKg: 70, reps: 8, type: 'normal', completed: true }],
+          },
+        ],
+      }),
+      // Current week partial session should NOT inflate/deflate 7-completed-week average
+      makeGymSession('curr', '2026-12-16', {
+        name: 'B',
+        exercises: [
+          {
+            id: 'e4',
+            exerciseId: 'ex-deadlift',
+            exerciseName: 'Deadlift',
+            restSeconds: 180,
+            sets: [{ id: '5', weightKg: 140, reps: 5, type: 'normal', completed: true }],
+          },
+        ],
+      }),
+    ];
+
+    const load = getWeeklyGymLoadTrend(sessions, map, 8, now);
+    expect(load.points).toHaveLength(8);
+    expect(load.points[load.points.length - 1].isCurrentWeek).toBe(true);
+    expect(load.points[load.points.length - 1].lower).toBe(1);
+    expect(load.points[load.points.length - 2].totalHardSets).toBe(4);
+    expect(load.points[load.points.length - 2].lower).toBe(2);
+    expect(load.points[load.points.length - 2].push).toBe(1);
+    expect(load.points[load.points.length - 2].pull).toBe(1);
+    // 4 hard sets across 7 completed weeks = 0.6
+    expect(load.avgHardSets).toBe(0.6);
+
+    const balance = getMovementPatternBalance(sessions, map);
+    expect(balance.totalHardSets).toBe(5);
+    expect(balance.pushSets).toBe(1);
+    expect(balance.pullSets).toBe(1);
+    expect(balance.pushPullRatio).toBe(1);
+    expect(balance.status).toBe('balanced');
+    const lowerItem = balance.items.find((i) => i.pattern === 'lower');
+    expect(lowerItem?.hardSets).toBe(3);
+    expect(lowerItem?.percentage).toBe(60);
   });
 });

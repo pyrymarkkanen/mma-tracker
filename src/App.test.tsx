@@ -382,16 +382,27 @@ describe('Reflexion App integration', () => {
       fireEvent.click(screen.getByRole('tab', { name: 'Eniten harjoitellut' }));
       expect(screen.getByText(/Valitun jakson eniten toistetut tekniikat/)).toBeInTheDocument();
 
-      // Switch to Voima trends tab and verify strength KPIs, pinned cards & ExerciseDetailModal
+      // Switch to Voima trends tab and verify 30d default, strength KPIs, Progressive Overload list & ExerciseDetailModal
+      fireEvent.click(screen.getByRole('button', { name: '7 pv' }));
+      expect(screen.getByText('ANALYTIIKKA · 7 PV')).toBeInTheDocument();
+
       fireEvent.click(screen.getByRole('tab', { name: 'Voima' }));
+      expect(screen.getByText('ANALYTIIKKA · 30 PV')).toBeInTheDocument();
+
       const strengthStats = screen.getByRole('region', { name: 'Voimaharjoittelun tunnusluvut' });
       expect(strengthStats).toHaveClass('telemetry-strip');
       expect(within(strengthStats).getByText('Salitreenit')).toBeInTheDocument();
-      expect(within(strengthStats).getByText('Tehdyt sarjat')).toBeInTheDocument();
-      expect(within(strengthStats).getByText('Volyymi')).toBeInTheDocument();
+      expect(within(strengthStats).getByText('Kovat sarjat')).toBeInTheDocument();
       expect(within(strengthStats).getByText('Keskim. RPE')).toBeInTheDocument();
+      expect(within(strengthStats).getByText('PR:t jaksolla')).toBeInTheDocument();
       expect(screen.getByRole('heading', { name: 'Voimakehitys' })).toBeInTheDocument();
-      expect(screen.getByRole('heading', { name: 'Salin viikkovolyymi (kg)' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Viikkokuormitus' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Liikesuuntien tasapaino' })).toBeInTheDocument();
+
+      // Explicit 7 pv selection inside Voima remains usable
+      fireEvent.click(screen.getByRole('button', { name: '7 pv' }));
+      expect(screen.getByText('ANALYTIIKKA · 7 PV')).toBeInTheDocument();
+
       fireEvent.click(screen.getByRole('button', { name: /Back Squat/i }));
       expect(await screen.findByRole('heading', { name: 'Back Squat' })).toBeInTheDocument();
       expect(screen.getByRole('region', { name: 'Liikkeen ennätykset' })).toBeInTheDocument();

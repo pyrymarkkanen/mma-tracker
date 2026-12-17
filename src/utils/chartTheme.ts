@@ -19,6 +19,14 @@ export const CHART_COLORS = {
   tooltipLabel: 'rgba(244, 244, 242, 0.58)',
 } as const;
 
+export const STRENGTH_PATTERN_COLORS = {
+  lower: '#D4D4CE',
+  push: '#7C98B6',
+  pull: '#4E9A7E',
+  core: '#B89352',
+  other: '#52525B',
+} as const;
+
 export const CHART_TOOLTIP_CONTENT_STYLE: React.CSSProperties = {
   backgroundColor: CHART_COLORS.tooltipBg,
   border: '1px solid rgba(255, 255, 255, 0.10)',
