@@ -323,7 +323,7 @@ export const GymLibraryPanel: React.FC<GymLibraryPanelProps> = ({ onOpenExercise
                   <motion.span
                     layoutId="gym-kpi-active-bg"
                     className="tech-kpi-pill-indicator"
-                    transition={{ type: 'spring', stiffness: 440, damping: 34, mass: 0.75 }}
+                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                     aria-hidden="true"
                   />
                 )}
@@ -347,7 +347,7 @@ export const GymLibraryPanel: React.FC<GymLibraryPanelProps> = ({ onOpenExercise
             type="text"
             className="input input-has-search-icon"
             aria-label="Hae saliliikettä"
-            placeholder="Hae liikettä..."
+            placeholder="Hae liikettä"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />

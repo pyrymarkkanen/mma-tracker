@@ -168,7 +168,7 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
       minimize();
       return;
     }
-    animate(dragY, 0, { type: 'spring', stiffness: 420, damping: 36 });
+    animate(dragY, 0, { duration: 0.24, ease: [0.22, 1, 0.36, 1] });
   };
 
   const handleCycleSetType = (workoutExId: string, set: GymSet) => {
@@ -207,7 +207,7 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
           },
           visible: {
             y: 0,
-            transition: { type: 'spring', stiffness: 360, damping: 36, mass: 0.85 },
+            transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] },
           },
         }}
       >
@@ -510,7 +510,7 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
                               <div className="gym-set-actions-cell">
                                 <motion.button
                                   type="button"
-                                  whileTap={{ scale: 0.9 }}
+                                  whileTap={{ scale: 0.96 }}
                                   className={`gym-set-check-btn ${set.completed ? 'checked' : ''}`}
                                   onClick={() => toggleSetComplete(ex.id, set.id)}
                                   aria-pressed={set.completed}
@@ -523,7 +523,7 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
                                       scale: set.completed ? 1 : 0.85,
                                       opacity: set.completed ? 1 : 0.65,
                                     }}
-                                    transition={{ type: 'spring', stiffness: 460, damping: 24 }}
+                                    transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
                                   >
                                     <Check size={15} strokeWidth={2.6} />
                                   </motion.span>

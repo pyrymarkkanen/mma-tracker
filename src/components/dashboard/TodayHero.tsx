@@ -104,8 +104,6 @@ export const TodayHero: React.FC<TodayHeroProps> = React.memo(
         data-acwr-status={acwr.status}
         aria-label="Viikon tilanne ja kuormitus"
       >
-        <div className="today-hero-ambient" aria-hidden="true" />
-
         {/* Tier 1: Weekly Goal */}
         <div className="today-hero-tier">
           <div className="today-goal-header">
@@ -117,7 +115,7 @@ export const TodayHero: React.FC<TodayHeroProps> = React.memo(
                     {goalCurrent}/{goalTarget}
                   </span>
                   <span className="today-goal-unit">
-                    {preferences.weeklyGoalMode === 'sessions' ? 'TREENIÄ' : 'MIN'}
+                    {preferences.weeklyGoalMode === 'sessions' ? 'treeniä' : 'min'}
                   </span>
                 </div>
               )}
@@ -182,7 +180,7 @@ export const TodayHero: React.FC<TodayHeroProps> = React.memo(
                       className="today-goal-scale-fill"
                       initial={false}
                       animate={{ width: `${Math.round(goalProgress * 100)}%` }}
-                      transition={{ type: 'spring', stiffness: 260, damping: 28 }}
+                      transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
                     />
                   </div>
                 )}

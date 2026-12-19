@@ -530,11 +530,11 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         ? 'Valmistaudu'
         : phase === 'work'
           ? workSeconds > 10 && remainingSeconds <= 10 && remainingSeconds > 0
-            ? `Erä ${currentRound} / ${rounds} • 10 s!`
+            ? `Erä ${currentRound} / ${rounds} • 10 s`
             : `Erä ${currentRound} / ${rounds}`
           : phase === 'rest'
             ? `Tauko (seuraavaksi erä ${currentRound + 1})`
-            : 'Harjoitus valmis!';
+            : 'Harjoitus valmis';
 
   const phaseClass =
     phase === 'work'

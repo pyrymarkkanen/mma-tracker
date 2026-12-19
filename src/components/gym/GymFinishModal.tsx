@@ -161,7 +161,7 @@ export const GymFinishModal: React.FC<GymFinishModalProps> = ({ open, onClose })
       <Modal open={open} onClose={onClose} labelledBy={titleId} cardClassName="modal-card-wide">
       <div className="modal-header modal-header-compact">
         <div>
-          <div className="eyebrow">{isEdit ? 'MUOKKAA SALITREENIÄ' : 'TREENI VALMIS'}</div>
+          <div className="eyebrow">{isEdit ? 'Muokkaa salitreeniä' : 'Treeni valmis'}</div>
           <h2 id={titleId} className="card-title modal-title-reset">
             {workoutSnapshot.name}
           </h2>

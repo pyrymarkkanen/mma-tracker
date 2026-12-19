@@ -26,14 +26,12 @@ interface IndicatorRect {
   height: number;
 }
 
-const INDICATOR_SPRING = {
-  type: 'spring' as const,
-  stiffness: 460,
-  damping: 36,
-  mass: 0.75,
+const INDICATOR_TRANSITION = {
+  duration: 0.2,
+  ease: [0.22, 1, 0.36, 1] as const,
 };
 
-/** Segmented control with a container-local sliding spring indicator and keyboard navigation. */
+/** Segmented control with a container-local sliding indicator and keyboard navigation. */
 export function SegmentedControl<T extends string>({
   options,
   value,
@@ -125,7 +123,7 @@ export function SegmentedControl<T extends string>({
             width: indicatorRect.width,
             height: indicatorRect.height,
           }}
-          transition={INDICATOR_SPRING}
+          transition={INDICATOR_TRANSITION}
           aria-hidden="true"
         />
       )}

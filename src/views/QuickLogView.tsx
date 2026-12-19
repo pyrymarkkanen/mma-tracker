@@ -784,7 +784,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
         {!editingSession && activeFocus && (
           <div className="active-focus-reminder" role="region" aria-label="Tämän treenin focus">
             <div className="active-focus-reminder-text">
-              <Target size={15} color="var(--accent)" className="active-focus-reminder-icon" />
+              <Target size={15} strokeWidth={1.6} className="active-focus-reminder-icon timer-focus-icon" />
               <div>
                 <div className="active-focus-reminder-label">
                   Tämän treenin focus

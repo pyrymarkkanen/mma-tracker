@@ -250,7 +250,7 @@ describe('StrengthTrendsSection', () => {
     const modal = screen.getByRole('dialog');
     expect(within(modal).getByRole('heading', { name: 'Valitse pääliikkeet' })).toBeInTheDocument();
     fireEvent.click(within(modal).getByRole('button', { name: /^Deadlift\s+Selkä/i }));
-    expect(within(modal).getByText(/KIINNITÄ ENINTÄÄN 5 LIIKETTÄ \(1\/5\)/)).toBeInTheDocument();
+    expect(within(modal).getByText(/Kiinnitä enintään 5 liikettä \(1\/5\)/)).toBeInTheDocument();
     fireEvent.click(within(modal).getByRole('button', { name: 'Sulje' }));
     expect(
       within(screen.getByRole('region', { name: 'Progressive Overload -lista' })).getByText('Deadlift')

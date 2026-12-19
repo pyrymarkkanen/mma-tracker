@@ -1,13 +1,13 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   CloudOff,
+  Database,
   Download,
   FileSpreadsheet,
   LogIn,
   LogOut,
   RefreshCw,
   RotateCcw,
-  Sparkles,
   Upload,
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -322,7 +322,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
               <label className="settings-row-title" htmlFor="settings-goal-value">
                 Viikkotavoite
               </label>
-              <div className="settings-row-desc">Tavoite Tänään-näkymän renkaassa</div>
+              <div className="settings-row-desc">Viikkotavoite Tänään-näkymässä</div>
             </div>
             <div className="settings-row-control">
               <SegmentedControl<WeeklyGoalMode>
@@ -505,7 +505,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
                 className={`btn btn-sm ${data.sessions.length > 0 ? 'btn-danger' : 'btn-secondary'}`}
                 onClick={() => setConfirmDemoOpen(true)}
               >
-                <Sparkles size={15} />
+                <Database size={15} strokeWidth={1.6} />
                 Lataa esimerkkidata
               </button>
             </div>

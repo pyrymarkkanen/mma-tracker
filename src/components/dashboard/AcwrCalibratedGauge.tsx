@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React from 'react';
 import { motion } from 'framer-motion';
 import { AcwrResult, AcwrStatus, formatDecimalFi } from '../../utils/analytics';
 
@@ -8,37 +8,32 @@ interface AcwrCalibratedGaugeProps {
 
 export const ACWR_META: Record<
   AcwrStatus,
-  { label: string; toneClass: string; hint: string; glowColor: string }
+  { label: string; toneClass: string; hint: string }
 > = {
   insufficient: {
     label: 'Kerää 2 vko dataa',
     toneClass: 'acwr-tone-muted',
-    hint: 'Tarvitaan väh. 4 treeniä ja 2 viikon historia.',
-    glowColor: '#f4f4f2',
+    hint: 'Tarvitaan väh. 4 treeniä ja 2 viikon historia',
   },
   low: {
     label: 'Palauttava',
     toneClass: 'acwr-tone-muted',
-    hint: 'Kevyt jakso (< 0,8) suhteessa 4 viikon keskiarvoon.',
-    glowColor: '#f4f4f2',
+    hint: 'Kevyt jakso (< 0,8) suhteessa 4 viikon keskiarvoon',
   },
   optimal: {
     label: 'Optimaalinen',
     toneClass: 'acwr-tone-optimal',
-    hint: 'Ihanteellinen kehitysalue (0,8–1,3).',
-    glowColor: '#6ee7b7',
+    hint: 'Ihanteellinen kehitysalue (0,8–1,3)',
   },
   elevated: {
     label: 'Kohonnut kuorma',
     toneClass: 'acwr-tone-elevated',
-    hint: 'Kuorma nousussa (1,3–1,5) — huolehdi palautumisesta.',
-    glowColor: '#ebc06a',
+    hint: 'Kuorma nousussa (1,3–1,5) — huolehdi palautumisesta',
   },
   high: {
     label: 'Ylikuormitusriski',
     toneClass: 'acwr-tone-high',
-    hint: 'Terävä kuormituspiikki (> 1,5) — harkitse kevennystä.',
-    glowColor: '#e58a95',
+    hint: 'Terävä kuormituspiikki (> 1,5) — harkitse kevennystä',
   },
 };
 
@@ -53,9 +48,6 @@ function ratioToX(ratio: number): number {
 }
 
 export const AcwrCalibratedGauge: React.FC<AcwrCalibratedGaugeProps> = React.memo(({ acwr }) => {
-  const uid = useId().replace(/:/g, '');
-  const glowGradientId = `acwr-needle-glow-${uid}`;
-  const glowOuterId = `acwr-needle-glow-outer-${uid}`;
   const meta = ACWR_META[acwr.status];
   const ratioFormatted = acwr.ratio !== null ? formatDecimalFi(acwr.ratio, 2) : '—';
   const needleX = acwr.ratio !== null ? ratioToX(acwr.ratio) : null;
@@ -90,19 +82,6 @@ export const AcwrCalibratedGauge: React.FC<AcwrCalibratedGaugeProps> = React.mem
           preserveAspectRatio="none"
           aria-hidden="true"
         >
-          <defs>
-            <linearGradient id={glowGradientId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={meta.glowColor} stopOpacity={0.34} />
-              <stop offset="50%" stopColor={meta.glowColor} stopOpacity={0.14} />
-              <stop offset="100%" stopColor={meta.glowColor} stopOpacity={0} />
-            </linearGradient>
-            <linearGradient id={glowOuterId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={meta.glowColor} stopOpacity={0.14} />
-              <stop offset="55%" stopColor={meta.glowColor} stopOpacity={0.05} />
-              <stop offset="100%" stopColor={meta.glowColor} stopOpacity={0} />
-            </linearGradient>
-          </defs>
-
           {/* Faded underload (<0.8), optimal (0.8-1.3), elevated (1.3-1.5), high (>1.5) */}
           <rect
             x={PAD_X}
@@ -208,30 +187,13 @@ export const AcwrCalibratedGauge: React.FC<AcwrCalibratedGaugeProps> = React.mem
             2,0
           </text>
 
-          {/* Animated indicator needle + vertical gradient glow */}
+          {/* Animated indicator needle */}
           {needleX !== null && (
             <motion.g
               initial={false}
               animate={{ x: needleX }}
-              transition={{ type: 'spring', stiffness: 280, damping: 28 }}
+              transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
             >
-              <rect
-                x={-11}
-                y={7}
-                width={22}
-                height={35}
-                rx={11}
-                fill={`url(#${glowOuterId})`}
-                className="acwr-needle-glow"
-              />
-              <rect
-                x={-4}
-                y={7}
-                width={8}
-                height={33}
-                rx={4}
-                fill={`url(#${glowGradientId})`}
-              />
               <polygon
                 points="-4,2 4,2 0,8"
                 className={`acwr-needle-head ${meta.toneClass}`}

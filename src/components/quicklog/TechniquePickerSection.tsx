@@ -202,7 +202,7 @@ export const TechniquePickerSection: React.FC<TechniquePickerSectionProps> = ({
           type="text"
           className="input input-has-search-icon"
           aria-label="Hae tekniikkaa"
-          placeholder="Hae tekniikkaa..."
+          placeholder="Hae tekniikkaa"
           value={techSearch}
           onChange={(e) => setTechSearch(e.target.value)}
           onKeyDown={(e) => {

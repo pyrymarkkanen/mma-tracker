@@ -520,7 +520,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
                   <motion.span
                     layoutId="tech-kpi-active-bg"
                     className="tech-kpi-pill-indicator"
-                    transition={{ type: 'spring', stiffness: 440, damping: 34, mass: 0.75 }}
+                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                     aria-hidden="true"
                   />
                 )}
@@ -544,7 +544,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
             type="text"
             className="input input-has-search-icon"
             aria-label="Hae tekniikkaa"
-            placeholder="Hae tekniikkaa..."
+            placeholder="Hae tekniikkaa"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />

@@ -72,7 +72,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
         }
         if (res.needsEmailConfirmation) {
           setInfoMessage(
-            'Tili luotu! Tarkista sähköpostisi ja vahvista osoitteesi linkistä, minkä jälkeen voit kirjautua sisään.'
+            'Tili luotu. Tarkista sähköpostisi ja vahvista osoitteesi linkistä, minkä jälkeen voit kirjautua sisään.'
           );
         } else {
           showToast('Tili luotu ja kirjattu sisään — treenit synkronoidaan.');

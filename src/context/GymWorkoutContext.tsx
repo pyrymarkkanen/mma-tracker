@@ -228,7 +228,7 @@ export const GymWorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         playRestCompleteCue();
         triggerHaptic('success');
         if (displayModeRef.current === 'minimized') {
-          showToast('Lepo päättyi — seuraava sarja!', 'info');
+          showToast('Lepo päättyi — seuraava sarja', 'info');
         }
       }
     };

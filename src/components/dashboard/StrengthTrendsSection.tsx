@@ -64,10 +64,10 @@ const RANGE_COMPARE_TEXT: Record<TimeRange, string> = {
 };
 
 const RANGE_SHORT_LABEL: Record<TimeRange, string> = {
-  '7d': '7 PV',
-  '30d': '30 PV',
-  '90d': '90 PV',
-  all: 'KOKO HISTORIA',
+  '7d': '7 pv',
+  '30d': '30 pv',
+  '90d': '90 pv',
+  all: 'Koko historia',
 };
 
 function formatCompactNum(value: number): string {
@@ -564,8 +564,8 @@ export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = ({
           <div>
             <div className="eyebrow">
               {pinnedIds.length > 0
-                ? 'PROGRESSIVE OVERLOAD · KIINNITETYT'
-                : 'PROGRESSIVE OVERLOAD · PÄÄLIIKKEET'}
+                ? 'Voimakehitys · Kiinnitetyt'
+                : 'Voimakehitys · Pääliikkeet'}
             </div>
             <h2 className="card-title">Voimakehitys</h2>
           </div>
@@ -647,7 +647,7 @@ export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = ({
         <section className="card strength-load-card" aria-label="Viikkokuormitus">
           <div className="strength-section-header">
             <div>
-              <div className="eyebrow">VIIMEISET 8 VKO &middot; KIINTEÄ IKKUNA</div>
+              <div className="eyebrow">Viimeiset 8 vko · Kiinteä ikkuna</div>
               <h2 className="card-title">Viikkokuormitus</h2>
             </div>
 
@@ -708,7 +708,7 @@ export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = ({
                           position: 'insideTopRight',
                           fill: 'rgba(244, 244, 242, 0.62)',
                           fontSize: 10,
-                          fontFamily: "'Inter Tight', 'Inter', sans-serif",
+                          fontFamily: "'IBM Plex Mono', ui-monospace, monospace",
                         }}
                       />
                     )}
@@ -724,7 +724,7 @@ export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = ({
                           position: 'insideTopRight',
                           fill: 'rgba(244, 244, 242, 0.62)',
                           fontSize: 10,
-                          fontFamily: "'Inter Tight', 'Inter', sans-serif",
+                          fontFamily: "'IBM Plex Mono', ui-monospace, monospace",
                         }}
                       />
                     )}
@@ -791,7 +791,7 @@ export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = ({
         <section className="card strength-balance-card" aria-label="Liikesuuntien tasapaino">
           <div className="strength-section-header">
             <div>
-              <div className="eyebrow">TASAPAINO &middot; {RANGE_SHORT_LABEL[range]}</div>
+              <div className="eyebrow">Tasapaino · {RANGE_SHORT_LABEL[range]}</div>
               <h2 className="card-title">Liikesuuntien tasapaino</h2>
             </div>
           </div>
@@ -872,7 +872,7 @@ export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = ({
         <div className="modal-header modal-header-compact">
           <div>
             <div className="eyebrow">
-              KIINNITÄ ENINTÄÄN {MAX_PINNED_GYM_EXERCISES} LIIKETTÄ ({pinnedIds.length}/
+              Kiinnitä enintään {MAX_PINNED_GYM_EXERCISES} liikettä ({pinnedIds.length}/
               {MAX_PINNED_GYM_EXERCISES})
             </div>
             <h2 id="strength-pin-picker-title" className="card-title modal-title-reset">

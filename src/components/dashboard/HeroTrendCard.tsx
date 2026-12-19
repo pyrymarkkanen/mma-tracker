@@ -5,6 +5,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
   ComposedChart,
   Line,
   ReferenceArea,
@@ -213,12 +214,6 @@ export const HeroTrendCard: React.FC<HeroTrendCardProps> = React.memo(
             >
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={weeklyTrend} margin={{ top: 12, right: 10, left: 0, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="heroLoadBarGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor={CHART_COLORS.accent} stopOpacity={0.95} />
-                      <stop offset="100%" stopColor={CHART_COLORS.accent} stopOpacity={0.28} />
-                    </linearGradient>
-                  </defs>
                   <CartesianGrid
                     strokeDasharray="3 3"
                     stroke={CHART_COLORS.gridStroke}
@@ -235,19 +230,25 @@ export const HeroTrendCard: React.FC<HeroTrendCardProps> = React.memo(
                       y={acwr.chronicWeeklyLoad}
                       stroke={CHART_COLORS.slate}
                       strokeDasharray="4 4"
-                      strokeWidth={1.5}
+                      strokeWidth={1.25}
                     />
                   )}
                   <Tooltip
-                    cursor={{ fill: 'rgba(255, 255, 255, 0.04)' }}
+                    cursor={{ fill: 'rgba(239, 238, 233, 0.04)' }}
                     content={<HeroTrendTooltip mode="load" />}
                   />
-                  <Bar
-                    dataKey="load"
-                    fill="url(#heroLoadBarGrad)"
-                    radius={[6, 6, 0, 0]}
-                    maxBarSize={38}
-                  />
+                  <Bar dataKey="load" radius={[4, 4, 0, 0]} maxBarSize={38}>
+                    {weeklyTrend.map((entry, idx) => (
+                      <Cell
+                        key={`${entry.weekLabel}-${idx}`}
+                        fill={
+                          idx === weeklyTrend.length - 1
+                            ? CHART_COLORS.accent
+                            : CHART_COLORS.barNeutral
+                        }
+                      />
+                    ))}
+                  </Bar>
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -266,12 +267,6 @@ export const HeroTrendCard: React.FC<HeroTrendCardProps> = React.memo(
               >
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={acwrTrend} margin={{ top: 12, right: 12, left: 0, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id="heroAcwrAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor={CHART_COLORS.accent} stopOpacity={0.34} />
-                        <stop offset="95%" stopColor={CHART_COLORS.accent} stopOpacity={0.02} />
-                      </linearGradient>
-                    </defs>
                     <CartesianGrid
                       strokeDasharray="3 3"
                       stroke={CHART_COLORS.gridStroke}
@@ -298,21 +293,22 @@ export const HeroTrendCard: React.FC<HeroTrendCardProps> = React.memo(
                       y={1.5}
                       stroke={CHART_COLORS.warning}
                       strokeDasharray="4 4"
-                      strokeWidth={1.5}
+                      strokeWidth={1.25}
                     />
                     <Tooltip
-                      cursor={{ stroke: 'rgba(255, 255, 255, 0.16)', strokeWidth: 1 }}
+                      cursor={{ stroke: 'rgba(239, 238, 233, 0.16)', strokeWidth: 1 }}
                       content={<HeroTrendTooltip mode="acwr" />}
                     />
                     <Area
                       type="monotone"
                       dataKey="ratio"
                       stroke={CHART_COLORS.accent}
-                      strokeWidth={2.5}
-                      fill="url(#heroAcwrAreaGrad)"
+                      strokeWidth={2}
+                      fill={CHART_COLORS.accent}
+                      fillOpacity={0.1}
                       connectNulls
                       dot={false}
-                      activeDot={{ r: 5, fill: CHART_COLORS.accent, strokeWidth: 0 }}
+                      activeDot={{ r: 4, fill: CHART_COLORS.accent, strokeWidth: 0 }}
                     />
                   </AreaChart>
                 </ResponsiveContainer>
@@ -344,12 +340,6 @@ export const HeroTrendCard: React.FC<HeroTrendCardProps> = React.memo(
           >
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={weeklyTrend} margin={{ top: 12, right: 4, left: 0, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="heroMinutesBarGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={CHART_COLORS.accent} stopOpacity={0.85} />
-                    <stop offset="100%" stopColor={CHART_COLORS.accent} stopOpacity={0.22} />
-                  </linearGradient>
-                </defs>
                 <CartesianGrid
                   strokeDasharray="3 3"
                   stroke={CHART_COLORS.gridStroke}
@@ -371,25 +361,25 @@ export const HeroTrendCard: React.FC<HeroTrendCardProps> = React.memo(
                   tick={CHART_AXIS_TICK}
                 />
                 <Tooltip
-                  cursor={{ fill: 'rgba(255, 255, 255, 0.04)' }}
+                  cursor={{ fill: 'rgba(239, 238, 233, 0.04)' }}
                   content={<HeroTrendTooltip mode="volume_rpe" />}
                 />
                 <Bar
                   yAxisId="minutes"
                   dataKey="minutes"
-                  fill="url(#heroMinutesBarGrad)"
-                  radius={[6, 6, 0, 0]}
+                  fill={CHART_COLORS.barNeutral}
+                  radius={[4, 4, 0, 0]}
                   maxBarSize={34}
                 />
                 <Line
                   yAxisId="rpe"
                   type="monotone"
                   dataKey="avgRpe"
-                  stroke={CHART_COLORS.gold}
-                  strokeWidth={2.5}
+                  stroke={CHART_COLORS.accent}
+                  strokeWidth={2}
                   connectNulls
-                  dot={{ r: 3.5, fill: CHART_COLORS.gold, strokeWidth: 0 }}
-                  activeDot={{ r: 5, fill: CHART_COLORS.gold, strokeWidth: 0 }}
+                  dot={{ r: 3, fill: CHART_COLORS.accent, strokeWidth: 0 }}
+                  activeDot={{ r: 4.5, fill: CHART_COLORS.accent, strokeWidth: 0 }}
                 />
               </ComposedChart>
             </ResponsiveContainer>

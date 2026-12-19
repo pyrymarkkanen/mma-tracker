@@ -62,7 +62,7 @@ export const WorkoutTypePickerModal: React.FC<WorkoutTypePickerModalProps> = ({
       <div className="workout-picker-container">
         <div className="modal-header modal-header-compact">
           <div>
-            <div className="eyebrow">KIRJAA HARJOITUS</div>
+            <div className="eyebrow">Kirjaa harjoitus</div>
             <h2 id={titleId} className="card-title modal-title-reset">
               Valitse treenityyppi
             </h2>

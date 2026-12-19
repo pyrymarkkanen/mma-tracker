@@ -127,7 +127,7 @@ export const FocusBriefCard: React.FC<FocusBriefCardProps> = React.memo(
       <section className="card focus-brief-card" aria-label="Seuraava treeni">
         <div className="card-header card-header-compact">
           <h2 className="card-title">
-            <Target size={18} color="var(--gold)" />
+            <Target size={16} strokeWidth={1.6} className="focus-card-icon" />
             Seuraava treeni
           </h2>
         </div>
@@ -278,7 +278,7 @@ export const FocusBriefCard: React.FC<FocusBriefCardProps> = React.memo(
                   type="text"
                   className="input input-has-search-icon"
                   aria-label="Hae focustekniikkaa"
-                  placeholder="Hae tekniikkaa..."
+                  placeholder="Hae tekniikkaa"
                   value={pickerSearch}
                   onChange={(e) => setPickerSearch(e.target.value)}
                   onKeyDown={(e) => {

@@ -248,7 +248,7 @@ export const TechniqueOverviewCard: React.FC<TechniqueOverviewCardProps> = React
             </div>
           ) : (
             <p className="muted-note modal-subtitle-reset">
-              Kaikkia tekniikoita on jo harjoiteltu vähintään kerran!
+              Kaikkia tekniikoita on jo harjoiteltu vähintään kerran
             </p>
           )}
         </div>

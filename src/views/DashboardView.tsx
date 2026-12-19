@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
-import { PlusCircle, Sparkles } from 'lucide-react';
+import { Database, Plus } from 'lucide-react';
 import { FocusBriefCard } from '../components/dashboard/FocusBriefCard';
 import { SmartInsightsSection } from '../components/dashboard/SmartInsightsSection';
 import { TodayHero } from '../components/dashboard/TodayHero';
@@ -42,10 +42,10 @@ interface DashboardViewProps {
 const DASHBOARD_STATE_KEY = 'reflexion_dashboard_filters_v1';
 
 const TRENDS_EYEBROW_LABELS: Record<TimeRange, string> = {
-  '7d': 'ANALYTIIKKA · 7 PV',
-  '30d': 'ANALYTIIKKA · 30 PV',
-  '90d': 'ANALYTIIKKA · 90 PV',
-  all: 'ANALYTIIKKA · KOKO HISTORIA',
+  '7d': 'Analytiikka · 7 pv',
+  '30d': 'Analytiikka · 30 pv',
+  '90d': 'Analytiikka · 90 pv',
+  all: 'Analytiikka · Koko historia',
 };
 
 function loadSavedTrendsRange(): TimeRange {
@@ -77,10 +77,10 @@ const WEEKDAYS_FI_TITLE = [
   'Lauantai',
 ] as const;
 
-function formatTodayTitle(isoDate: string): string {
+function formatTodayParts(isoDate: string): { weekday: string; datePart: string } {
   const date = parseISODate(isoDate);
   const weekday = WEEKDAYS_FI_TITLE[date.getDay()];
-  return `${weekday} ${date.getDate()}.${date.getMonth() + 1}.`;
+  return { weekday, datePart: `${date.getDate()}.${date.getMonth() + 1}.` };
 }
 
 const TrendsSkeleton: React.FC = () => (
@@ -252,7 +252,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   };
 
   const hasAnySessions = data.sessions.length > 0;
-  const todayTitle = useMemo(() => formatTodayTitle(todayKey), [todayKey]);
+  const todayParts = useMemo(() => formatTodayParts(todayKey), [todayKey]);
   const isTrendsView = hasAnySessions && subView === 'trends';
 
   return (
@@ -265,7 +265,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 {TRENDS_EYEBROW_LABELS[trendsRange]}
               </div>
             )}
-            <h1 className="page-title">{isTrendsView ? 'Trendit' : todayTitle}</h1>
+            <h1 className="page-title">
+              {isTrendsView ? (
+                'Trendit'
+              ) : (
+                <>
+                  <span>{todayParts.weekday}</span>{' '}
+                  <span className="page-title-muted">{todayParts.datePart}</span>
+                </>
+              )}
+            </h1>
           </div>
           <MobileHeaderActions />
         </div>
@@ -290,21 +299,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {!hasAnySessions ? (
         <>
-          <div className="card onboarding-card card-ambient-sapphire">
+          <div className="card onboarding-card">
             <div>
-              <h2 className="onboarding-title">Tervetuloa Reflexioniin</h2>
+              <h2 className="onboarding-title">Aloita harjoituspäiväkirja</h2>
               <p className="onboarding-subtitle">
-                Kirjaa ensimmäinen treenisi tai lataa esimerkkidata nähdäksesi viikon
-                kuormitusrenkaat ja trendit.
+                Kirjaa ensimmäinen treeni tai lataa esimerkkidata nähdäksesi viikon
+                kuormitusasteikon ja trendit.
               </p>
             </div>
             <div className="inline-row">
               <button type="button" className="btn btn-primary" onClick={() => onQuickLog()}>
-                <PlusCircle size={17} />
+                <Plus size={16} strokeWidth={1.75} />
                 Kirjaa ensimmäinen treeni
               </button>
               <button type="button" className="btn btn-secondary" onClick={loadDemoData}>
-                <Sparkles size={17} />
+                <Database size={16} strokeWidth={1.6} />
                 Lataa esimerkkidata
               </button>
             </div>
@@ -330,7 +339,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <h2 className="card-title mb-sm">Mitä näet ensimmäisen treenin jälkeen?</h2>
               <p className="card-subtitle onboarding-card-text">
                 Kun kirjaat harjoituksia, Tänään-näkymä näyttää viikkotavoitteen ja ACWR-kuormituksen
-                renkaina, viikon harjoitusrytmin sekä seuraavan treenin focuksen.
+                asteikkona, viikon harjoitusrytmin sekä seuraavan treenin focuksen.
               </p>
             </div>
 
@@ -370,25 +379,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             onNotify={(msg) => showToast(msg)}
           />
 
-          <WeekRhythmStrip
-            weekDays={weekDays}
-            currentWeekStreak={currentWeekStreak}
-            sessionsThisWeek={weekProgress.sessions}
-            onQuickLog={onQuickLog}
-          />
+          <div className="today-secondary-grid">
+            <WeekRhythmStrip
+              weekDays={weekDays}
+              currentWeekStreak={currentWeekStreak}
+              sessionsThisWeek={weekProgress.sessions}
+              onQuickLog={onQuickLog}
+            />
 
-          <FocusBriefCard
-            focusTechniques={focusTechniques}
-            allTechniques={data.techniques}
-            topics={data.topics}
-            topicMap={topicMap}
-            activeFocus={activeFocus}
-            focusTechDaysMap={focusTechDaysMap}
-            onToggleFocusTechnique={toggleFocusTechnique}
-            onSaveFocusNote={handleSaveFocusNote}
-            onDismissFocusNote={handleDismissFocusNote}
-            onQuickLog={onQuickLog}
-          />
+            <FocusBriefCard
+              focusTechniques={focusTechniques}
+              allTechniques={data.techniques}
+              topics={data.topics}
+              topicMap={topicMap}
+              activeFocus={activeFocus}
+              focusTechDaysMap={focusTechDaysMap}
+              onToggleFocusTechnique={toggleFocusTechnique}
+              onSaveFocusNote={handleSaveFocusNote}
+              onDismissFocusNote={handleDismissFocusNote}
+              onQuickLog={onQuickLog}
+            />
+          </div>
 
           <SmartInsightsSection
             nudges={proficiencyNudges}

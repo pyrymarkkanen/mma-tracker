@@ -119,9 +119,9 @@ export const Modal: React.FC<ModalProps> = ({
       <motion.div
         ref={dialogRef}
         tabIndex={-1}
-        initial={isSheet ? { y: 28, opacity: 0.96 } : { scale: 0.97, opacity: 0 }}
+        initial={isSheet ? { y: 16, opacity: 0 } : { scale: 0.98, opacity: 0 }}
         animate={isSheet ? { y: 0, opacity: 1 } : { scale: 1, opacity: 1 }}
-        transition={{ type: 'spring', stiffness: 420, damping: 36, mass: 0.8 }}
+        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
         className={cardClassName ? `modal-card ${cardClassName}` : 'modal-card'}
         role="dialog"
         aria-modal="true"

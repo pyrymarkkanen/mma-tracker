@@ -164,12 +164,12 @@ export const SESSION_TYPE_LABELS: Record<SessionType, string> = {
 };
 
 export const SESSION_TYPE_COLORS: Record<SessionType, string> = {
-  technique: '#38BDF8',
-  drill: '#2DD4BF',
-  sparring: '#F59E0B',
-  conditioning: '#10B981',
-  gym: '#D4D4D8',
-  other: '#64748B',
+  technique: '#6A94B8',
+  drill: '#5A9E98',
+  sparring: '#D99A2E',
+  conditioning: '#4CC38A',
+  gym: '#D6D4CC',
+  other: '#7E7D78',
 };
 
 export const PROFICIENCY_LABELS: Record<ProficiencyLevel, string> = {
@@ -187,16 +187,16 @@ export const PROFICIENCY_ORDER: Record<ProficiencyLevel, number> = {
 };
 
 export const RPE_LABELS: Record<number, { label: string; color: string; textColor: string }> = {
-  1: { label: 'Palauttava', color: '#38bdf8', textColor: '#0b0c0f' },
-  2: { label: 'Todella kevyt', color: '#38bdf8', textColor: '#0b0c0f' },
-  3: { label: 'Kevyt', color: '#34d399', textColor: '#0b0c0f' },
-  4: { label: 'Kohtalainen', color: '#34d399', textColor: '#0b0c0f' },
-  5: { label: 'Sopiva', color: '#a3e635', textColor: '#0b0c0f' },
-  6: { label: 'Haastava', color: '#facc15', textColor: '#0b0c0f' },
-  7: { label: 'Kova', color: '#fb923c', textColor: '#0b0c0f' },
-  8: { label: 'Erittäin kova', color: '#f97316', textColor: '#0b0c0f' },
-  9: { label: 'Lähes maksimaalinen', color: '#f43f5e', textColor: '#0b0c0f' },
-  10: { label: 'Maksimaalinen', color: '#e11d48', textColor: '#ffffff' },
+  1: { label: 'Palauttava', color: '#6A94B8', textColor: '#111113' },
+  2: { label: 'Todella kevyt', color: '#6A94B8', textColor: '#111113' },
+  3: { label: 'Kevyt', color: '#5AA382', textColor: '#111113' },
+  4: { label: 'Kohtalainen', color: '#5AA382', textColor: '#111113' },
+  5: { label: 'Sopiva', color: '#8BAA6B', textColor: '#111113' },
+  6: { label: 'Haastava', color: '#C7A94B', textColor: '#111113' },
+  7: { label: 'Kova', color: '#D99A2E', textColor: '#111113' },
+  8: { label: 'Erittäin kova', color: '#CF7E40', textColor: '#111113' },
+  9: { label: 'Lähes maksimaalinen', color: '#D66468', textColor: '#111113' },
+  10: { label: 'Maksimaalinen', color: '#C7494E', textColor: '#EFEEE9' },
 };
 
 export const TOPIC_COLOR_PRESETS = [

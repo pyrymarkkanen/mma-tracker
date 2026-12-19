@@ -1,38 +1,39 @@
 import type React from 'react';
 
 export const CHART_COLORS = {
-  accent: '#EBEBE6',
-  gold: '#D99B26',
-  success: '#34A87B',
-  warning: '#D99B26',
-  danger: '#C94A5A',
-  emeraldBand: 'rgba(52, 168, 123, 0.12)',
-  emeraldBandStroke: 'rgba(52, 168, 123, 0.30)',
-  info: '#71717A',
-  slate: '#A1A1AA',
-  axisText: 'rgba(244, 244, 242, 0.50)',
-  labelText: '#F4F4F2',
-  gridStroke: 'rgba(255, 255, 255, 0.06)',
-  polarGridStroke: 'rgba(255, 255, 255, 0.10)',
-  tooltipBg: '#121214',
-  tooltipText: '#F4F4F2',
-  tooltipLabel: 'rgba(244, 244, 242, 0.58)',
+  accent: '#D99A2E',
+  barNeutral: '#3A3A40',
+  barActive: '#EFEEE9',
+  gold: '#D99A2E',
+  success: '#4CC38A',
+  warning: '#D99A2E',
+  danger: '#E5484D',
+  emeraldBand: 'rgba(76, 195, 138, 0.10)',
+  emeraldBandStroke: 'rgba(76, 195, 138, 0.28)',
+  info: '#86857F',
+  slate: '#A1A09A',
+  axisText: '#86857F',
+  labelText: '#EFEEE9',
+  gridStroke: 'rgba(239, 238, 233, 0.06)',
+  polarGridStroke: 'rgba(239, 238, 233, 0.09)',
+  tooltipBg: '#1A1A1D',
+  tooltipText: '#EFEEE9',
+  tooltipLabel: '#A1A09A',
 } as const;
 
 export const STRENGTH_PATTERN_COLORS = {
-  lower: '#D4D4CE',
-  push: '#7C98B6',
-  pull: '#4E9A7E',
-  core: '#B89352',
-  other: '#52525B',
+  lower: '#D6D4CC',
+  push: '#7D95B2',
+  pull: '#5AA382',
+  core: '#D99A2E',
+  other: '#6B6A66',
 } as const;
 
 export const CHART_TOOLTIP_CONTENT_STYLE: React.CSSProperties = {
   backgroundColor: CHART_COLORS.tooltipBg,
-  border: '1px solid rgba(255, 255, 255, 0.10)',
-  borderTop: '1px solid rgba(255, 255, 255, 0.14)',
-  boxShadow: '0 12px 32px rgba(0, 0, 0, 0.72)',
-  borderRadius: 12,
+  border: '1px solid rgba(239, 238, 233, 0.12)',
+  boxShadow: '0 8px 24px rgba(0, 0, 0, 0.4)',
+  borderRadius: 10,
   color: CHART_COLORS.tooltipText,
   fontSize: 12,
 };
@@ -43,13 +44,13 @@ export const CHART_TOOLTIP_ITEM_STYLE: React.CSSProperties = {
 
 export const CHART_TOOLTIP_LABEL_STYLE: React.CSSProperties = {
   color: CHART_COLORS.tooltipLabel,
-  fontWeight: 600,
+  fontWeight: 500,
 };
 
 export const CHART_AXIS_TICK = {
   fill: CHART_COLORS.axisText,
   fontSize: 11,
-  fontFamily: "'Inter Tight', 'Inter', sans-serif",
+  fontFamily: "'IBM Plex Mono', ui-monospace, monospace",
 };
 
 export const CHART_CATEGORY_TICK = {

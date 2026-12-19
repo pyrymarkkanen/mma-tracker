@@ -143,9 +143,9 @@ export const Layout: React.FC<LayoutProps> = ({
         <aside className="sidebar">
           <div className="sidebar-top">
             <div className="brand-lockup">
-              <ReflexionLogo size={28} />
+              <ReflexionLogo size={24} />
               <div className="brand-title brand-wordmark">
-                REFLE<span className="brand-wordmark-accent">XION</span>
+                Reflexion
               </div>
             </div>
 
@@ -156,11 +156,12 @@ export const Layout: React.FC<LayoutProps> = ({
               aria-haspopup="dialog"
               className={`btn btn-primary sidebar-cta-btn ${quickLogOpen ? 'active' : ''}`}
             >
-              <Plus size={18} strokeWidth={2.4} />
+              <Plus size={16} strokeWidth={1.75} />
               <span>Kirjaa treeni</span>
             </button>
 
             <nav className="sidebar-nav" aria-label="Päänavigaatio">
+              <p className="sidebar-nav-section-label">Valikko</p>
               {PRIMARY_NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -171,7 +172,7 @@ export const Layout: React.FC<LayoutProps> = ({
                     aria-current={activeTab === item.id ? 'page' : undefined}
                     className={`sidebar-nav-btn ${activeTab === item.id ? 'active' : ''}`}
                   >
-                    <Icon size={18} />
+                    <Icon size={16} strokeWidth={1.6} />
                     <span>{item.label}</span>
                   </button>
                 );
@@ -186,7 +187,7 @@ export const Layout: React.FC<LayoutProps> = ({
               aria-current={activeTab === 'settings' ? 'page' : undefined}
               className={`sidebar-nav-btn sidebar-settings-btn ${activeTab === 'settings' ? 'active' : ''}`}
             >
-              <Settings size={18} />
+              <Settings size={16} strokeWidth={1.6} />
               <span>Asetukset</span>
             </button>
 
@@ -275,11 +276,11 @@ export const Layout: React.FC<LayoutProps> = ({
           >
             <motion.span
               className="bottom-nav-fab"
-              whileTap={{ scale: 0.92 }}
-              transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+              whileTap={{ scale: 0.96 }}
+              transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
               aria-hidden="true"
             >
-              <Plus size={22} strokeWidth={2.4} />
+              <Plus size={20} strokeWidth={1.75} />
             </motion.span>
           </button>
 
@@ -321,9 +322,15 @@ export const Layout: React.FC<LayoutProps> = ({
             onBlur={() => setToastPaused(false)}
           >
             <div className="toast-content">
-              {toast.variant === 'success' && <CheckCircle2 size={16} color="var(--success)" />}
-              {toast.variant === 'error' && <AlertCircle size={16} color="var(--danger)" />}
-              {toast.variant === 'info' && <Info size={16} color="var(--text-primary)" />}
+              {toast.variant === 'success' && (
+                <CheckCircle2 size={16} strokeWidth={1.6} className="toast-icon-success" />
+              )}
+              {toast.variant === 'error' && (
+                <AlertCircle size={16} strokeWidth={1.6} className="toast-icon-error" />
+              )}
+              {toast.variant === 'info' && (
+                <Info size={16} strokeWidth={1.6} className="toast-icon-info" />
+              )}
               <span>{toast.text}</span>
             </div>
             <div className="toast-actions">

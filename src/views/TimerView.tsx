@@ -329,8 +329,6 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
           isWarning ? 'timer-phase-warning' : ''
         } ${focusMode ? 'timer-focus-mode' : ''}`}
       >
-        <div className="timer-atmosphere-vignette" aria-hidden="true" />
-
         {focusMode && (
           <div className="timer-focus-top-controls">
             <button
@@ -358,7 +356,6 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
         <ChronographRing
           progress={ringProgress}
           tone={chronoTone}
-          pulse={isWarning}
           className="timer-hero-ring"
           ariaLabel="Eräajastimen edistyminen"
           valueNow={Math.round(phase === 'idle' ? 100 : progressPercent)}
@@ -448,52 +445,58 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
         </div>
 
         {!focusMode && (
-          <div className="timer-utility-bar" role="group" aria-label="Ajastimen asetukset">
-            <button
-              type="button"
-              className={`timer-utility-btn ${showCustomize ? 'active' : ''}`}
-              aria-expanded={showCustomize}
-              aria-label="Mukauta aikoja"
-              title="Mukauta aikoja"
-              onClick={() => setShowCustomize(true)}
-            >
-              <SlidersHorizontal size={14} aria-hidden="true" />
-              <span>Mukauta</span>
-            </button>
-            <button
-              type="button"
-              className={`timer-utility-btn ${!soundEnabled ? 'is-muted' : ''}`}
-              onClick={toggleSound}
-              aria-pressed={soundEnabled}
-              aria-label={soundEnabled ? 'Mykistä äänet' : 'Ota äänet käyttöön'}
-              title={soundEnabled ? 'Äänet päällä' : 'Äänet pois'}
-            >
-              {soundEnabled ? (
-                <Volume2 size={14} aria-hidden="true" />
-              ) : (
-                <VolumeX size={14} aria-hidden="true" />
-              )}
-              <span>{soundEnabled ? 'Äänet' : 'Mykistetty'}</span>
-            </button>
-            <button
-              type="button"
-              className="timer-utility-btn"
-              aria-pressed={focusMode}
-              aria-label="Avaa koko näytön salitila"
-              title="Salitila"
-              onClick={() => setFocusMode(true)}
-            >
-              <Maximize2 size={14} aria-hidden="true" />
-              <span>Salitila</span>
-            </button>
-          </div>
+          <>
+            <div className="timer-utility-bar" role="group" aria-label="Ajastimen asetukset">
+              <button
+                type="button"
+                className={`timer-utility-btn ${showCustomize ? 'active' : ''}`}
+                aria-expanded={showCustomize}
+                aria-label="Mukauta aikoja"
+                title="Mukauta aikoja"
+                onClick={() => setShowCustomize(true)}
+              >
+                <SlidersHorizontal size={14} aria-hidden="true" />
+                <span>Mukauta</span>
+              </button>
+              <button
+                type="button"
+                className={`timer-utility-btn ${!soundEnabled ? 'is-muted' : ''}`}
+                onClick={toggleSound}
+                aria-pressed={soundEnabled}
+                aria-label={soundEnabled ? 'Mykistä äänet' : 'Ota äänet käyttöön'}
+                title={soundEnabled ? 'Äänet päällä' : 'Äänet pois'}
+              >
+                {soundEnabled ? (
+                  <Volume2 size={14} aria-hidden="true" />
+                ) : (
+                  <VolumeX size={14} aria-hidden="true" />
+                )}
+                <span>{soundEnabled ? 'Äänet' : 'Mykistetty'}</span>
+              </button>
+              <button
+                type="button"
+                className="timer-utility-btn"
+                aria-pressed={focusMode}
+                aria-label="Avaa koko näytön salitila"
+                title="Salitila"
+                onClick={() => setFocusMode(true)}
+              >
+                <Maximize2 size={14} aria-hidden="true" />
+                <span>Salitila</span>
+              </button>
+            </div>
+            <div className="timer-shortcut-hint">
+              <kbd className="keycap">Space</kbd>
+              <span>Käynnistä / tauko</span>
+            </div>
+          </>
         )}
 
         {(activeFocus !== null || focusTechniques.length > 0) && (
           <div className="timer-focus-strip" aria-label="Treenin focus">
             {activeFocus && (
               <div className="timer-focus-note">
-                <Target size={14} color="var(--gold)" />
+                <Target size={14} strokeWidth={1.6} className="timer-focus-icon" />
                 <span>
                   <strong>Focus:</strong> {activeFocus.text}
                 </span>
@@ -502,7 +505,7 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
             {focusTechniques.length > 0 && (
               <>
                 <span className="timer-focus-strip-label">
-                  <Target size={13} color="var(--gold)" />
+                  <Target size={13} strokeWidth={1.6} className="timer-focus-icon" />
                   Focustekniikat:
                 </span>
                 <div className="pill-group pill-group-center">

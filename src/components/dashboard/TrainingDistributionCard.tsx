@@ -198,8 +198,8 @@ export const TrainingDistributionCard: React.FC<TrainingDistributionCardProps> =
                           dataKey={topicMetricKey}
                           stroke={CHART_COLORS.accent}
                           fill={CHART_COLORS.accent}
-                          fillOpacity={0.32}
-                          strokeWidth={2}
+                          fillOpacity={0.18}
+                          strokeWidth={1.75}
                         />
                         <Tooltip content={<DistributionRadarTooltip topicMetric={topicMetric} />} />
                       </RadarChart>

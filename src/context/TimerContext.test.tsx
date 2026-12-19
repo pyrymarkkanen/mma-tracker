@@ -123,7 +123,7 @@ describe('TimerContext 10s warning clapper', () => {
       vi.advanceTimersByTime(1000);
     });
     expect(harness.timer.remainingSeconds).toBe(10);
-    expect(harness.timer.phaseLabel).toContain('• 10 s!');
+    expect(harness.timer.phaseLabel).toContain('• 10 s');
     expect(timerAudio.playWarningClap).toHaveBeenCalledTimes(1);
 
     // Advance into rest phase (remaining 10s of round 1)

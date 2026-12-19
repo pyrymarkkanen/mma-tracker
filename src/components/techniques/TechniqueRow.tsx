@@ -140,7 +140,7 @@ export const TechniqueRow: React.FC<TechniqueRowProps> = React.memo(
           dragConstraints={{ left: -88, right: 88 }}
           dragElastic={0.14}
           dragSnapToOrigin
-          transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
           onDragStart={handleDragStart}
           onDragEnd={handleDragEnd}
           onClick={(e) => {

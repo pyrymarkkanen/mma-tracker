@@ -67,7 +67,7 @@ export function CustomSelect<T extends string = string>({
   options,
   ariaLabel,
   sheetTitle,
-  placeholder = 'Valitse...',
+  placeholder = 'Valitse',
   disabled = false,
   variant = 'default',
   className = '',

@@ -323,10 +323,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   );
 
   const eyebrowLabel = hasActiveFilters
-    ? `LOKI · ${filteredSessions.length} / ${data.sessions.length} TREENIÄ`
+    ? `Loki · ${filteredSessions.length} / ${data.sessions.length} treeniä`
     : data.sessions.length === 1
-      ? 'LOKI · 1 TREENI'
-      : `LOKI · ${data.sessions.length} TREENIÄ`;
+      ? 'Loki · 1 treeni'
+      : `Loki · ${data.sessions.length} treeniä`;
 
   const selectedTopicName = topicFilter !== 'all' ? topicMap.get(topicFilter)?.name : null;
 
@@ -415,7 +415,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               type="text"
               className="input input-has-search-icon"
               aria-label="Hae treeneistä"
-              placeholder="Hae treeneistä..."
+              placeholder="Hae treeneistä"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
