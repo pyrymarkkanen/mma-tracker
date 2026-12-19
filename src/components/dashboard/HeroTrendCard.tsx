@@ -1,28 +1,17 @@
 import React, { useState } from 'react';
 import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  ComposedChart,
-  Line,
-  ReferenceArea,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
-import {
   AcwrResult,
   AcwrStatus,
   AcwrTrendPoint,
   formatDecimalFi,
   WeeklyTrendPoint,
 } from '../../utils/analytics';
-import { CHART_AXIS_TICK, CHART_COLORS } from '../../utils/chartTheme';
+import { CHART_COLORS } from '../../utils/chartTheme';
+import {
+  SvgAreaChart,
+  SvgBarChart,
+  SvgComposedBarLineChart,
+} from '../charts/SvgCharts';
 import { SegmentedControl } from '../SegmentedControl';
 
 type HeroTrendTab = 'load' | 'acwr' | 'volume_rpe';
@@ -212,45 +201,30 @@ export const HeroTrendCard: React.FC<HeroTrendCardProps> = React.memo(
               role="img"
               aria-label={`Viikoittainen kuormitustrendi viimeiseltä ${trendWeeks} viikolta, huippu ${maxLoad.toLocaleString('fi-FI')}`}
             >
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={weeklyTrend} margin={{ top: 12, right: 10, left: 0, bottom: 0 }}>
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    stroke={CHART_COLORS.gridStroke}
-                    vertical={false}
+              <SvgBarChart
+                data={weeklyTrend}
+                margin={{ top: 12, right: 10, left: 0, bottom: 0 }}
+                yAxisWidth={48}
+                getLabel={(d) => d.weekLabel}
+                getValue={(d) => d.load}
+                getBarColor={(_d, idx, total) =>
+                  idx === total - 1 ? CHART_COLORS.accent : CHART_COLORS.barNeutral
+                }
+                yTickFormatter={(v) => Number(v).toLocaleString('fi-FI')}
+                maxBarSize={38}
+                barRadius={4}
+                minTickGap={42}
+                referenceLineY={acwr.chronicWeeklyLoad > 0 ? acwr.chronicWeeklyLoad : undefined}
+                referenceLineColor={CHART_COLORS.slate}
+                renderTooltip={(point) => (
+                  <HeroTrendTooltip
+                    active
+                    label={point.weekLabel}
+                    payload={[{ value: point.load, payload: point }]}
+                    mode="load"
                   />
-                  <XAxis dataKey="weekLabel" minTickGap={24} tick={CHART_AXIS_TICK} />
-                  <YAxis
-                    width={48}
-                    tick={CHART_AXIS_TICK}
-                    tickFormatter={(v: number) => Number(v).toLocaleString('fi-FI')}
-                  />
-                  {acwr.chronicWeeklyLoad > 0 && (
-                    <ReferenceLine
-                      y={acwr.chronicWeeklyLoad}
-                      stroke={CHART_COLORS.slate}
-                      strokeDasharray="4 4"
-                      strokeWidth={1.25}
-                    />
-                  )}
-                  <Tooltip
-                    cursor={{ fill: 'rgba(239, 238, 233, 0.04)' }}
-                    content={<HeroTrendTooltip mode="load" />}
-                  />
-                  <Bar dataKey="load" radius={[4, 4, 0, 0]} maxBarSize={38}>
-                    {weeklyTrend.map((entry, idx) => (
-                      <Cell
-                        key={`${entry.weekLabel}-${idx}`}
-                        fill={
-                          idx === weeklyTrend.length - 1
-                            ? CHART_COLORS.accent
-                            : CHART_COLORS.barNeutral
-                        }
-                      />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
+                )}
+              />
             </div>
           ) : (
             <div className="empty-state">
@@ -265,53 +239,36 @@ export const HeroTrendCard: React.FC<HeroTrendCardProps> = React.memo(
                 role="img"
                 aria-label={`Päivittäinen ACWR-käyrä viimeiseltä ${acwrDays} päivältä`}
               >
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={acwrTrend} margin={{ top: 12, right: 12, left: 0, bottom: 0 }}>
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      stroke={CHART_COLORS.gridStroke}
-                      vertical={false}
+                <SvgAreaChart
+                  data={acwrTrend}
+                  margin={{ top: 12, right: 12, left: 0, bottom: 0 }}
+                  yAxisWidth={42}
+                  getLabel={(d) => d.label}
+                  getValue={(d) => d.ratio}
+                  strokeColor={CHART_COLORS.accent}
+                  fillColor={CHART_COLORS.accent}
+                  fillOpacity={0.1}
+                  yDomainMax={(dataMax) => Math.max(1.8, Math.ceil((dataMax + 0.15) * 10) / 10)}
+                  yTickFormatter={(v) => formatDecimalFi(Number(v), 1)}
+                  minTickGap={44}
+                  connectNulls
+                  referenceArea={{
+                    y1: 0.8,
+                    y2: 1.3,
+                    fill: CHART_COLORS.emeraldBand,
+                    stroke: CHART_COLORS.emeraldBandStroke,
+                  }}
+                  referenceLineY={1.5}
+                  referenceLineColor={CHART_COLORS.warning}
+                  renderTooltip={(point) => (
+                    <HeroTrendTooltip
+                      active
+                      label={point.label}
+                      payload={[{ value: point.ratio, payload: point }]}
+                      mode="acwr"
                     />
-                    <XAxis dataKey="label" minTickGap={26} tick={CHART_AXIS_TICK} />
-                    <YAxis
-                      width={42}
-                      domain={[
-                        0,
-                        (dataMax: number) => Math.max(1.8, Math.ceil((dataMax + 0.15) * 10) / 10),
-                      ]}
-                      tick={CHART_AXIS_TICK}
-                      tickFormatter={(v: number) => formatDecimalFi(Number(v), 1)}
-                    />
-                    <ReferenceArea
-                      y1={0.8}
-                      y2={1.3}
-                      fill={CHART_COLORS.emeraldBand}
-                      stroke={CHART_COLORS.emeraldBandStroke}
-                      strokeOpacity={0.6}
-                    />
-                    <ReferenceLine
-                      y={1.5}
-                      stroke={CHART_COLORS.warning}
-                      strokeDasharray="4 4"
-                      strokeWidth={1.25}
-                    />
-                    <Tooltip
-                      cursor={{ stroke: 'rgba(239, 238, 233, 0.16)', strokeWidth: 1 }}
-                      content={<HeroTrendTooltip mode="acwr" />}
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="ratio"
-                      stroke={CHART_COLORS.accent}
-                      strokeWidth={2}
-                      fill={CHART_COLORS.accent}
-                      fillOpacity={0.1}
-                      connectNulls
-                      dot={false}
-                      activeDot={{ r: 4, fill: CHART_COLORS.accent, strokeWidth: 0 }}
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
+                  )}
+                />
               </div>
               <div className="hero-acwr-zone-footer tabular-nums">
                 <span className="hero-legend-item">
@@ -338,51 +295,29 @@ export const HeroTrendCard: React.FC<HeroTrendCardProps> = React.memo(
             role="img"
             aria-label={`Viikoittainen treeniaika ja keskimääräinen RPE viimeiseltä ${trendWeeks} viikolta`}
           >
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={weeklyTrend} margin={{ top: 12, right: 4, left: 0, bottom: 0 }}>
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  stroke={CHART_COLORS.gridStroke}
-                  vertical={false}
+            <SvgComposedBarLineChart
+              data={weeklyTrend}
+              margin={{ top: 12, right: 4, left: 0, bottom: 0 }}
+              leftAxisWidth={44}
+              rightAxisWidth={34}
+              getLabel={(d) => d.weekLabel}
+              getBarValue={(d) => d.minutes}
+              getLineValue={(d) => d.avgRpe}
+              barColor={CHART_COLORS.barNeutral}
+              lineColor={CHART_COLORS.accent}
+              maxBarSize={34}
+              rightDomainMax={10}
+              rightTicks={[2, 4, 6, 8, 10]}
+              minTickGap={42}
+              renderTooltip={(point) => (
+                <HeroTrendTooltip
+                  active
+                  label={point.weekLabel}
+                  payload={[{ value: point.minutes, payload: point }]}
+                  mode="volume_rpe"
                 />
-                <XAxis dataKey="weekLabel" minTickGap={24} tick={CHART_AXIS_TICK} />
-                <YAxis
-                  yAxisId="minutes"
-                  width={44}
-                  tick={CHART_AXIS_TICK}
-                  tickFormatter={(v: number) => `${v}`}
-                />
-                <YAxis
-                  yAxisId="rpe"
-                  orientation="right"
-                  width={34}
-                  domain={[0, 10]}
-                  ticks={[2, 4, 6, 8, 10]}
-                  tick={CHART_AXIS_TICK}
-                />
-                <Tooltip
-                  cursor={{ fill: 'rgba(239, 238, 233, 0.04)' }}
-                  content={<HeroTrendTooltip mode="volume_rpe" />}
-                />
-                <Bar
-                  yAxisId="minutes"
-                  dataKey="minutes"
-                  fill={CHART_COLORS.barNeutral}
-                  radius={[4, 4, 0, 0]}
-                  maxBarSize={34}
-                />
-                <Line
-                  yAxisId="rpe"
-                  type="monotone"
-                  dataKey="avgRpe"
-                  stroke={CHART_COLORS.accent}
-                  strokeWidth={2}
-                  connectNulls
-                  dot={{ r: 3, fill: CHART_COLORS.accent, strokeWidth: 0 }}
-                  activeDot={{ r: 4.5, fill: CHART_COLORS.accent, strokeWidth: 0 }}
-                />
-              </ComposedChart>
-            </ResponsiveContainer>
+              )}
+            />
           </div>
         ) : (
           <div className="empty-state">

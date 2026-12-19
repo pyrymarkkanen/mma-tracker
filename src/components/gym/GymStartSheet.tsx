@@ -1,11 +1,14 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useId, useMemo, useState } from 'react';
 import { Dumbbell, Edit3, Play, Plus, Trash2, X } from 'lucide-react';
-import { useGymWorkout } from '../../context/GymWorkoutContext';
+import { useGymWorkoutState } from '../../context/GymWorkoutContext';
 import { useTraining } from '../../context/TrainingContext';
 import { buildGymExerciseMap } from '../../data/gymExercises';
 import { GymRoutine } from '../../types/training';
 import { Modal } from '../Modal';
-import { GymRoutineEditorModal } from './GymRoutineEditorModal';
+
+const GymRoutineEditorModal = lazy(() =>
+  import('./GymRoutineEditorModal').then((m) => ({ default: m.GymRoutineEditorModal }))
+);
 
 interface GymStartSheetProps {
   open: boolean;
@@ -15,7 +18,7 @@ interface GymStartSheetProps {
 export const GymStartSheet: React.FC<GymStartSheetProps> = ({ open, onClose }) => {
   const titleId = useId();
   const { preferences, deleteGymRoutine } = useTraining();
-  const { startEmptyWorkout, startFromRoutine } = useGymWorkout();
+  const { startEmptyWorkout, startFromRoutine } = useGymWorkoutState();
 
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingRoutine, setEditingRoutine] = useState<GymRoutine | null>(null);
@@ -141,14 +144,18 @@ export const GymStartSheet: React.FC<GymStartSheetProps> = ({ open, onClose }) =
         </div>
       </Modal>
 
-      <GymRoutineEditorModal
-        open={editorOpen}
-        routine={editingRoutine}
-        onClose={() => {
-          setEditorOpen(false);
-          setEditingRoutine(null);
-        }}
-      />
+      {editorOpen && (
+        <Suspense fallback={null}>
+          <GymRoutineEditorModal
+            open={editorOpen}
+            routine={editingRoutine}
+            onClose={() => {
+              setEditorOpen(false);
+              setEditingRoutine(null);
+            }}
+          />
+        </Suspense>
+      )}
     </>
   );
 };

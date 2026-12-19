@@ -54,13 +54,10 @@ interface PersistedGymState {
   restTimer: GymRestTimer | null;
 }
 
-interface GymWorkoutContextValue {
+export interface GymWorkoutStateContextValue {
   activeWorkout: ActiveGymWorkout | null;
   displayMode: GymDisplayMode;
   restTimer: GymRestTimer | null;
-  elapsedSeconds: number;
-  restRemainingSeconds: number;
-  isRestRunning: boolean;
   startEmptyWorkout: (name?: string) => void;
   startFromRoutine: (routine: GymRoutine) => void;
   startCopyFromSession: (session: TrainingSession) => void;
@@ -86,7 +83,16 @@ interface GymWorkoutContextValue {
   skipRestTimer: () => void;
 }
 
-const GymWorkoutContext = createContext<GymWorkoutContextValue | null>(null);
+export interface GymWorkoutClockContextValue {
+  elapsedSeconds: number;
+  restRemainingSeconds: number;
+  isRestRunning: boolean;
+}
+
+type GymWorkoutContextValue = GymWorkoutStateContextValue & GymWorkoutClockContextValue;
+
+const GymWorkoutStateContext = createContext<GymWorkoutStateContextValue | null>(null);
+const GymWorkoutClockContext = createContext<GymWorkoutClockContextValue | null>(null);
 
 function makeId(prefix: string): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -184,6 +190,19 @@ function cloneExercises(exercises: GymWorkoutExercise[]): GymWorkoutExercise[] {
   }));
 }
 
+function computeElapsedSeconds(workout: ActiveGymWorkout | null, nowMs: number): number {
+  if (!workout) return 0;
+  if (workout.mode === 'edit' && workout.editingDurationMinutes) {
+    return workout.editingDurationMinutes * 60;
+  }
+  return Math.max(0, Math.floor((nowMs - workout.startedAtMs) / 1000));
+}
+
+function computeRestRemainingSeconds(rest: GymRestTimer | null, nowMs: number): number {
+  if (!rest) return 0;
+  return Math.max(0, Math.ceil((rest.endsAtMs - nowMs) / 1000));
+}
+
 export const GymWorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { preferences, showToast } = useTraining();
 
@@ -197,7 +216,12 @@ export const GymWorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [restTimer, setRestTimer] = useState<GymRestTimer | null>(
     () => initial?.restTimer ?? null
   );
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [elapsedSeconds, setElapsedSeconds] = useState<number>(() =>
+    computeElapsedSeconds(initial?.activeWorkout ?? null, Date.now())
+  );
+  const [restRemainingSeconds, setRestRemainingSeconds] = useState<number>(() =>
+    computeRestRemainingSeconds(initial?.restTimer ?? null, Date.now())
+  );
 
   const activeWorkoutRef = useRef(activeWorkout);
   activeWorkoutRef.current = activeWorkout;
@@ -206,8 +230,13 @@ export const GymWorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const restTimerRef = useRef(restTimer);
   restTimerRef.current = restTimer;
 
-  // Persist active gym workout state on every change
+  const didMountRef = useRef(false);
+  // Persist active gym workout state on every change (skip redundant initial mount write when null)
   useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      if (!activeWorkout) return;
+    }
     if (!activeWorkout) {
       savePersistedGymState(null);
       return;
@@ -215,21 +244,32 @@ export const GymWorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     savePersistedGymState({ activeWorkout, displayMode, restTimer });
   }, [activeWorkout, displayMode, restTimer]);
 
-  // Tick clock & detect rest timer completion
+  const needsClockInterval = Boolean(
+    activeWorkout && (activeWorkout.mode !== 'edit' || restTimer)
+  );
+
+  // Tick integer seconds only & detect rest timer completion
   useEffect(() => {
-    if (!activeWorkout) return;
+    if (!needsClockInterval) return;
 
     const syncClock = () => {
       const current = Date.now();
-      setNowMs(current);
+      const workout = activeWorkoutRef.current;
+      const nextElapsed = computeElapsedSeconds(workout, current);
+      setElapsedSeconds((prev) => (prev === nextElapsed ? prev : nextElapsed));
+
       const activeRest = restTimerRef.current;
       if (activeRest && current >= activeRest.endsAtMs) {
         setRestTimer(null);
+        setRestRemainingSeconds(0);
         playRestCompleteCue();
         triggerHaptic('success');
         if (displayModeRef.current === 'minimized') {
           showToast('Lepo päättyi — seuraava sarja', 'info');
         }
+      } else {
+        const nextRest = computeRestRemainingSeconds(activeRest, current);
+        setRestRemainingSeconds((prev) => (prev === nextRest ? prev : nextRest));
       }
     };
 
@@ -246,24 +286,12 @@ export const GymWorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [activeWorkout, showToast]);
-
-  const elapsedSeconds = useMemo(() => {
-    if (!activeWorkout) return 0;
-    if (activeWorkout.mode === 'edit' && activeWorkout.editingDurationMinutes) {
-      return activeWorkout.editingDurationMinutes * 60;
-    }
-    return Math.max(0, Math.floor((nowMs - activeWorkout.startedAtMs) / 1000));
-  }, [activeWorkout, nowMs]);
-
-  const restRemainingSeconds = useMemo(() => {
-    if (!restTimer) return 0;
-    return Math.max(0, Math.ceil((restTimer.endsAtMs - nowMs) / 1000));
-  }, [restTimer, nowMs]);
+  }, [needsClockInterval, showToast]);
 
   const startEmptyWorkout = useCallback((name: string = 'Kuntosalitreeni') => {
     const now = Date.now();
-    setNowMs(now);
+    setElapsedSeconds(0);
+    setRestRemainingSeconds(0);
     setRestTimer(null);
     setDisplayMode('expanded');
     setActiveWorkout({
@@ -294,7 +322,8 @@ export const GymWorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         };
       });
 
-      setNowMs(now);
+      setElapsedSeconds(0);
+      setRestRemainingSeconds(0);
       setRestTimer(null);
       setDisplayMode('expanded');
       setActiveWorkout({
@@ -328,7 +357,8 @@ export const GymWorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           : [makeEmptySet()],
     }));
 
-    setNowMs(now);
+    setElapsedSeconds(0);
+    setRestRemainingSeconds(0);
     setRestTimer(null);
     setDisplayMode('expanded');
     setActiveWorkout({
@@ -343,7 +373,8 @@ export const GymWorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const startEditSession = useCallback((session: TrainingSession) => {
     if (!session.gymWorkout) return;
     const now = Date.now();
-    setNowMs(now);
+    setElapsedSeconds(session.durationMinutes ? session.durationMinutes * 60 : 0);
+    setRestRemainingSeconds(0);
     setRestTimer(null);
     setDisplayMode('expanded');
     setActiveWorkout({
@@ -370,6 +401,8 @@ export const GymWorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const discardWorkout = useCallback(() => {
     setRestTimer(null);
+    setRestRemainingSeconds(0);
+    setElapsedSeconds(0);
     setActiveWorkout(null);
     setDisplayMode('expanded');
   }, []);
@@ -494,7 +527,7 @@ export const GymWorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const startManualRestTimer = useCallback((seconds: number, exerciseId?: string) => {
     const total = Math.min(600, Math.max(1, Math.round(seconds)));
     const now = Date.now();
-    setNowMs(now);
+    setRestRemainingSeconds(total);
     setRestTimer({
       endsAtMs: now + total * 1000,
       totalSeconds: total,
@@ -532,7 +565,7 @@ export const GymWorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       if (willComplete && current.mode === 'live' && targetEx && targetEx.restSeconds > 0) {
         const now = Date.now();
-        setNowMs(now);
+        setRestRemainingSeconds(targetEx.restSeconds);
         setRestTimer({
           endsAtMs: now + targetEx.restSeconds * 1000,
           totalSeconds: targetEx.restSeconds,
@@ -545,14 +578,15 @@ export const GymWorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const adjustRestTimer = useCallback((deltaSeconds: number) => {
     const now = Date.now();
-    setNowMs(now);
     setRestTimer((prev) => {
       if (!prev) return prev;
       const nextEnds = prev.endsAtMs + deltaSeconds * 1000;
       if (nextEnds <= now) {
+        setRestRemainingSeconds(0);
         return null;
       }
       const nextRemaining = Math.ceil((nextEnds - now) / 1000);
+      setRestRemainingSeconds(nextRemaining);
       return {
         ...prev,
         endsAtMs: nextEnds,
@@ -563,47 +597,96 @@ export const GymWorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const skipRestTimer = useCallback(() => {
     setRestTimer(null);
+    setRestRemainingSeconds(0);
   }, []);
 
+  const stateValue = useMemo<GymWorkoutStateContextValue>(
+    () => ({
+      activeWorkout,
+      displayMode,
+      restTimer,
+      startEmptyWorkout,
+      startFromRoutine,
+      startCopyFromSession,
+      startEditSession,
+      expand,
+      minimize,
+      discardWorkout,
+      setWorkoutName,
+      addExercise,
+      removeExercise,
+      moveExercise,
+      setExerciseRestSeconds,
+      addSet,
+      updateSet,
+      removeSet,
+      toggleSetComplete,
+      startManualRestTimer,
+      adjustRestTimer,
+      skipRestTimer,
+    }),
+    [
+      activeWorkout,
+      displayMode,
+      restTimer,
+      startEmptyWorkout,
+      startFromRoutine,
+      startCopyFromSession,
+      startEditSession,
+      expand,
+      minimize,
+      discardWorkout,
+      setWorkoutName,
+      addExercise,
+      removeExercise,
+      moveExercise,
+      setExerciseRestSeconds,
+      addSet,
+      updateSet,
+      removeSet,
+      toggleSetComplete,
+      startManualRestTimer,
+      adjustRestTimer,
+      skipRestTimer,
+    ]
+  );
+
+  const clockValue = useMemo<GymWorkoutClockContextValue>(
+    () => ({
+      elapsedSeconds,
+      restRemainingSeconds,
+      isRestRunning: Boolean(restTimer && restRemainingSeconds > 0),
+    }),
+    [elapsedSeconds, restRemainingSeconds, restTimer]
+  );
+
   return (
-    <GymWorkoutContext.Provider
-      value={{
-        activeWorkout,
-        displayMode,
-        restTimer,
-        elapsedSeconds,
-        restRemainingSeconds,
-        isRestRunning: Boolean(restTimer && restRemainingSeconds > 0),
-        startEmptyWorkout,
-        startFromRoutine,
-        startCopyFromSession,
-        startEditSession,
-        expand,
-        minimize,
-        discardWorkout,
-        setWorkoutName,
-        addExercise,
-        removeExercise,
-        moveExercise,
-        setExerciseRestSeconds,
-        addSet,
-        updateSet,
-        removeSet,
-        toggleSetComplete,
-        startManualRestTimer,
-        adjustRestTimer,
-        skipRestTimer,
-      }}
-    >
-      {children}
-    </GymWorkoutContext.Provider>
+    <GymWorkoutStateContext.Provider value={stateValue}>
+      <GymWorkoutClockContext.Provider value={clockValue}>
+        {children}
+      </GymWorkoutClockContext.Provider>
+    </GymWorkoutStateContext.Provider>
   );
 };
 
-export function useGymWorkout(): GymWorkoutContextValue {
-  const ctx = useContext(GymWorkoutContext);
+export function useGymWorkoutState(): GymWorkoutStateContextValue {
+  const ctx = useContext(GymWorkoutStateContext);
   if (!ctx) {
-    throw new Error('useGymWorkout must be used within GymWorkoutProvider');
+    throw new Error('useGymWorkoutState must be used within GymWorkoutProvider');
   }
   return ctx;
+}
+
+export function useGymWorkoutClock(): GymWorkoutClockContextValue {
+  const ctx = useContext(GymWorkoutClockContext);
+  if (!ctx) {
+    throw new Error('useGymWorkoutClock must be used within GymWorkoutProvider');
+  }
+  return ctx;
+}
+
+export function useGymWorkout(): GymWorkoutContextValue {
+  const state = useGymWorkoutState();
+  const clock = useGymWorkoutClock();
+  return useMemo(() => ({ ...state, ...clock }), [state, clock]);
 }

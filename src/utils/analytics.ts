@@ -18,11 +18,34 @@ export function getSessionLoad(session: Pick<TrainingSession, 'durationMinutes' 
   return session.durationMinutes * session.rpe;
 }
 
+const DECIMAL_FORMATTERS = new Map<number, Intl.NumberFormat>();
+const FI_DATE_FORMATTER = new Intl.DateTimeFormat('fi-FI', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'numeric',
+  year: 'numeric',
+});
+const FI_DATE_NO_YEAR_FORMATTER = new Intl.DateTimeFormat('fi-FI', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'numeric',
+});
+
 export function formatDecimalFi(value: number, fractionDigits = 1): string {
-  return value.toLocaleString('fi-FI', {
-    minimumFractionDigits: fractionDigits,
-    maximumFractionDigits: fractionDigits,
-  });
+  let formatter = DECIMAL_FORMATTERS.get(fractionDigits);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat('fi-FI', {
+      minimumFractionDigits: fractionDigits,
+      maximumFractionDigits: fractionDigits,
+    });
+    DECIMAL_FORMATTERS.set(fractionDigits, formatter);
+  }
+  return formatter.format(value);
+}
+
+export function formatFiDate(dateStr: string, includeYear = true): string {
+  const date = parseISODate(dateStr);
+  return includeYear ? FI_DATE_FORMATTER.format(date) : FI_DATE_NO_YEAR_FORMATTER.format(date);
 }
 
 export function formatDurationHours(minutes: number): string {
@@ -40,8 +63,42 @@ export function toISODate(date: Date): string {
 }
 
 export function parseISODate(dateStr: string): Date {
+  // Fast integer parse for standard YYYY-MM-DD strings without split/map allocations
+  if (dateStr.length >= 10 && dateStr.charCodeAt(4) === 45 && dateStr.charCodeAt(7) === 45) {
+    const year =
+      (dateStr.charCodeAt(0) - 48) * 1000 +
+      (dateStr.charCodeAt(1) - 48) * 100 +
+      (dateStr.charCodeAt(2) - 48) * 10 +
+      (dateStr.charCodeAt(3) - 48);
+    const month = (dateStr.charCodeAt(5) - 48) * 10 + (dateStr.charCodeAt(6) - 48);
+    const day = (dateStr.charCodeAt(8) - 48) * 10 + (dateStr.charCodeAt(9) - 48);
+    if (year > 0 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return new Date(year, month - 1, day);
+    }
+  }
   const [year, month, day] = dateStr.split('-').map(Number);
   return new Date(year, (month || 1) - 1, day || 1);
+}
+
+function isoDateToDayIndex(dateStr: string): number {
+  if (dateStr.length >= 10 && dateStr.charCodeAt(4) === 45 && dateStr.charCodeAt(7) === 45) {
+    const year =
+      (dateStr.charCodeAt(0) - 48) * 1000 +
+      (dateStr.charCodeAt(1) - 48) * 100 +
+      (dateStr.charCodeAt(2) - 48) * 10 +
+      (dateStr.charCodeAt(3) - 48);
+    const month = (dateStr.charCodeAt(5) - 48) * 10 + (dateStr.charCodeAt(6) - 48);
+    const day = (dateStr.charCodeAt(8) - 48) * 10 + (dateStr.charCodeAt(9) - 48);
+    if (year > 0 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return Math.floor(Date.UTC(year, month - 1, day) / 86_400_000);
+    }
+  }
+  const d = parseISODate(dateStr);
+  return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000);
+}
+
+function dateToDayIndex(date: Date): number {
+  return Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000);
 }
 
 export function addDays(date: Date, days: number): Date {
@@ -51,10 +108,7 @@ export function addDays(date: Date, days: number): Date {
 }
 
 export function diffDays(earlierStr: string, laterDate: Date): number {
-  const earlier = parseISODate(earlierStr);
-  const later = new Date(laterDate.getFullYear(), laterDate.getMonth(), laterDate.getDate());
-  const msPerDay = 24 * 60 * 60 * 1000;
-  return Math.round((later.getTime() - earlier.getTime()) / msPerDay);
+  return dateToDayIndex(laterDate) - isoDateToDayIndex(earlierStr);
 }
 
 export function getWeekStartMonday(date: Date): Date {
@@ -93,10 +147,9 @@ export function filterSessionsByPreviousRange(
 ): TrainingSession[] | null {
   if (range === 'all') return null;
   const days = range === '7d' ? 7 : range === '30d' ? 30 : 90;
-  return sessions.filter((s) => {
-    const diff = diffDays(s.date, now);
-    return diff >= days && diff < days * 2;
-  });
+  const prevEndIso = toISODate(addDays(now, -days));
+  const prevStartIso = toISODate(addDays(now, -(days * 2 - 1)));
+  return sessions.filter((s) => s.date >= prevStartIso && s.date <= prevEndIso);
 }
 
 export function calculateWeekStreak(
@@ -610,33 +663,56 @@ export function getAcwrTrend(
     dailyLoadMap.set(s.date, (dailyLoadMap.get(s.date) ?? 0) + getSessionLoad(s));
   }
 
-  const points: AcwrTrendPoint[] = [];
-  for (let i = days - 1; i >= 0; i--) {
-    const d = addDays(now, -i);
-    const dateStr = toISODate(d);
+  // Build one contiguous array of (days + 27) daily loads for O(days) sliding-window sums
+  const lookback = 27;
+  const totalSpan = days + lookback;
+  const loads = new Float64Array(totalSpan);
+  const startDate = addDays(now, -(totalSpan - 1));
+  const cursor = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
 
-    let acuteLoad = 0;
-    for (let offset = 0; offset < 7; offset++) {
-      const key = toISODate(addDays(d, -offset));
-      acuteLoad += dailyLoadMap.get(key) ?? 0;
+  const labels: string[] = new Array(days);
+  const dates: string[] = new Array(days);
+
+  for (let i = 0; i < totalSpan; i += 1) {
+    const iso = toISODate(cursor);
+    loads[i] = dailyLoadMap.get(iso) ?? 0;
+    if (i >= lookback) {
+      const outIdx = i - lookback;
+      dates[outIdx] = iso;
+      labels[outIdx] = `${cursor.getDate()}.${cursor.getMonth() + 1}.`;
     }
+    cursor.setDate(cursor.getDate() + 1);
+  }
 
-    let sum28 = 0;
-    for (let offset = 0; offset < 28; offset++) {
-      const key = toISODate(addDays(d, -offset));
-      sum28 += dailyLoadMap.get(key) ?? 0;
+  let acuteSum = 0;
+  let chronicSum = 0;
+  for (let i = 0; i < lookback; i += 1) {
+    chronicSum += loads[i];
+    if (i >= lookback - 6) {
+      acuteSum += loads[i];
     }
+  }
 
-    const chronicLoad = Math.round(sum28 / 4);
-    const ratio = chronicLoad > 0 ? Math.round((acuteLoad / chronicLoad) * 100) / 100 : null;
+  const points: AcwrTrendPoint[] = new Array(days);
+  for (let outIdx = 0; outIdx < days; outIdx += 1) {
+    const idx = lookback + outIdx;
+    const entering = loads[idx];
+    acuteSum += entering;
+    chronicSum += entering;
 
-    points.push({
-      date: dateStr,
-      label: `${d.getDate()}.${d.getMonth() + 1}.`,
-      acuteLoad,
+    const chronicLoad = Math.round(chronicSum / 4);
+    const ratio = chronicLoad > 0 ? Math.round((acuteSum / chronicLoad) * 100) / 100 : null;
+
+    points[outIdx] = {
+      date: dates[outIdx],
+      label: labels[outIdx],
+      acuteLoad: acuteSum,
       chronicLoad,
       ratio,
-    });
+    };
+
+    acuteSum -= loads[idx - 6];
+    chronicSum -= loads[idx - 27];
   }
 
   return points;
@@ -653,14 +729,15 @@ export function getCurrentWeekProgress(
   sessions: TrainingSession[],
   now: Date = new Date()
 ): WeekProgress {
-  const currentMondayKey = toISODate(getWeekStartMonday(now));
+  const monday = getWeekStartMonday(now);
+  const currentMondayKey = toISODate(monday);
+  const weekEndKey = toISODate(addDays(monday, 6));
   let count = 0;
   let minutes = 0;
   let load = 0;
 
   for (const s of sessions) {
-    const mondayKey = toISODate(getWeekStartMonday(parseISODate(s.date)));
-    if (mondayKey === currentMondayKey) {
+    if (s.date >= currentMondayKey && s.date <= weekEndKey) {
       count += 1;
       minutes += s.durationMinutes;
       load += getSessionLoad(s);
@@ -815,12 +892,20 @@ export interface ActiveFocusNote {
   sessionId?: string;
 }
 
+function isNewerSession(a: TrainingSession, b: TrainingSession): boolean {
+  if (a.date !== b.date) return a.date > b.date;
+  return a.createdAt > b.createdAt;
+}
+
 export function getLatestSessionWithFocusId(sessions: TrainingSession[]): string | undefined {
-  const sorted = [...sessions].sort((a, b) =>
-    b.date !== a.date ? b.date.localeCompare(a.date) : b.createdAt.localeCompare(a.createdAt)
-  );
-  const hit = sorted.find((s) => Boolean(s.nextFocus && s.nextFocus.trim().length > 0));
-  return hit?.id;
+  let latest: TrainingSession | undefined;
+  for (const s of sessions) {
+    if (!s.nextFocus || s.nextFocus.trim().length === 0) continue;
+    if (!latest || isNewerSession(s, latest)) {
+      latest = s;
+    }
+  }
+  return latest?.id;
 }
 
 export function getActiveFocusNote(
@@ -831,16 +916,28 @@ export function getActiveFocusNote(
   >,
   now: Date = new Date()
 ): ActiveFocusNote | null {
-  const sorted = [...sessions].sort((a, b) =>
-    b.date !== a.date ? b.date.localeCompare(a.date) : b.createdAt.localeCompare(a.createdAt)
-  );
-  const hitIdx = sorted.findIndex((s) => Boolean(s.nextFocus && s.nextFocus.trim().length > 0));
-  const hit = hitIdx >= 0 ? sorted[hitIdx] : null;
+  let hit: TrainingSession | null = null;
+  for (const s of sessions) {
+    if (!s.nextFocus || s.nextFocus.trim().length === 0) continue;
+    if (!hit || isNewerSession(s, hit)) {
+      hit = s;
+    }
+  }
+
+  let newerSessionsCount = 0;
+  if (hit) {
+    for (const s of sessions) {
+      if (s !== hit && isNewerSession(s, hit)) {
+        newerSessionsCount += 1;
+        if (newerSessionsCount >= FOCUS_STALE_AFTER_SESSIONS) break;
+      }
+    }
+  }
 
   const isSessionFocusActive = Boolean(
     hit &&
       preferences.dismissedFocusSessionId !== hit.id &&
-      hitIdx < FOCUS_STALE_AFTER_SESSIONS &&
+      newerSessionsCount < FOCUS_STALE_AFTER_SESSIONS &&
       diffDays(hit.date, now) <= FOCUS_STALE_DAYS
   );
 

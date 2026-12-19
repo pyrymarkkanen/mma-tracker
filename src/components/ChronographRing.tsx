@@ -21,8 +21,35 @@ const CENTER = VIEWBOX / 2;
 const OUTER_RADIUS = 122;
 const TICK_COUNT = 60;
 
+interface TickGeometry {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  strokeWidth: number;
+  isCardinal: boolean;
+}
+
+const TICK_GEOMETRY: readonly TickGeometry[] = Array.from({ length: TICK_COUNT }, (_, idx) => {
+  const angleDeg = idx * 6 - 90;
+  const rad = (angleDeg * Math.PI) / 180;
+  const isCardinal = idx % 15 === 0;
+  const isMajor = idx % 5 === 0;
+  const tickLen = isCardinal ? 14 : isMajor ? 10 : 6.5;
+  const r1 = OUTER_RADIUS - tickLen;
+  const r2 = OUTER_RADIUS;
+  return {
+    x1: CENTER + r1 * Math.cos(rad),
+    y1: CENTER + r1 * Math.sin(rad),
+    x2: CENTER + r2 * Math.cos(rad),
+    y2: CENTER + r2 * Math.sin(rad),
+    strokeWidth: isCardinal ? 2.1 : isMajor ? 1.5 : 1.1,
+    isCardinal,
+  };
+});
+
 /** 60-tick precision chronograph bezel ring with countdown depletion. */
-export const ChronographRing: React.FC<ChronographRingProps> = ({
+export const ChronographRing: React.FC<ChronographRingProps> = React.memo(({
   progress,
   tone = 'idle',
   pulse = false,
@@ -75,31 +102,19 @@ export const ChronographRing: React.FC<ChronographRingProps> = ({
           strokeWidth={1}
         />
 
-        {Array.from({ length: TICK_COUNT }, (_, idx) => {
-          const angleDeg = idx * 6 - 90;
-          const rad = (angleDeg * Math.PI) / 180;
-          const isCardinal = idx % 15 === 0;
-          const isMajor = idx % 5 === 0;
-          const tickLen = isCardinal ? 14 : isMajor ? 10 : 6.5;
-          const r1 = OUTER_RADIUS - tickLen;
-          const r2 = OUTER_RADIUS;
-          const x1 = CENTER + r1 * Math.cos(rad);
-          const y1 = CENTER + r1 * Math.sin(rad);
-          const x2 = CENTER + r2 * Math.cos(rad);
-          const y2 = CENTER + r2 * Math.sin(rad);
+        {TICK_GEOMETRY.map((tick, idx) => {
           const isLit = idx >= elapsedTicks;
-
           return (
             <line
               key={idx}
-              x1={x1}
-              y1={y1}
-              x2={x2}
-              y2={y2}
-              strokeWidth={isCardinal ? 2.1 : isMajor ? 1.5 : 1.1}
+              x1={tick.x1}
+              y1={tick.y1}
+              x2={tick.x2}
+              y2={tick.y2}
+              strokeWidth={tick.strokeWidth}
               strokeLinecap="round"
               className={`chronograph-tick ${isLit ? 'is-lit' : 'is-dim'} ${
-                isCardinal ? 'is-cardinal' : ''
+                tick.isCardinal ? 'is-cardinal' : ''
               }`}
             />
           );
@@ -111,4 +126,5 @@ export const ChronographRing: React.FC<ChronographRingProps> = ({
       ) : null}
     </div>
   );
-};
+});
+ChronographRing.displayName = 'ChronographRing';

@@ -1,9 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { MobileHeaderActions } from '../components/MobileHeaderActions';
 import { SegmentedControl } from '../components/SegmentedControl';
-import { GymLibraryPanel } from '../components/gym/GymLibraryPanel';
 import { QuickLogPreselect } from '../types/training';
 import { TechniquesView } from './TechniquesView';
+
+const GymLibraryPanel = lazy(() =>
+  import('../components/gym/GymLibraryPanel').then((m) => ({ default: m.GymLibraryPanel }))
+);
 
 export type LibrarySection = 'mma' | 'strength';
 
@@ -64,7 +67,16 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       {section === 'mma' ? (
         <TechniquesView embedded onQuickLog={onQuickLog} />
       ) : (
-        <GymLibraryPanel onOpenExerciseDetail={onOpenExerciseDetail} />
+        <Suspense
+          fallback={
+            <div className="view-skeleton" aria-busy="true" aria-label="Ladataan voimakirjastoa">
+              <div className="skeleton-card skeleton-card-brief" />
+              <div className="skeleton-card skeleton-card-tall" />
+            </div>
+          }
+        >
+          <GymLibraryPanel onOpenExerciseDetail={onOpenExerciseDetail} />
+        </Suspense>
       )}
     </div>
   );

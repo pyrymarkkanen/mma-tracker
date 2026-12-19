@@ -1,6 +1,6 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { getSupabase, isSupabaseConfigured } from '../lib/supabase';
 
 interface AuthResult {
   error: string | null;
@@ -51,19 +51,43 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [authLoading, setAuthLoading] = useState<boolean>(isSupabaseConfigured);
 
   useEffect(() => {
-    if (!supabase) {
+    if (!isSupabaseConfigured) {
       setAuthLoading(false);
       return;
     }
 
     let mounted = true;
+    let unsubscribe: (() => void) | null = null;
 
-    supabase.auth
-      .getSession()
-      .then(({ data }) => {
+    void getSupabase()
+      .then((client) => {
         if (!mounted) return;
-        setSession(data.session ?? null);
-        setAuthLoading(false);
+        if (!client) {
+          setAuthLoading(false);
+          return;
+        }
+
+        client.auth
+          .getSession()
+          .then(({ data }) => {
+            if (!mounted) return;
+            setSession(data.session ?? null);
+            setAuthLoading(false);
+          })
+          .catch(() => {
+            if (!mounted) return;
+            setSession(null);
+            setAuthLoading(false);
+          });
+
+        const {
+          data: { subscription },
+        } = client.auth.onAuthStateChange((_event, nextSession) => {
+          if (!mounted) return;
+          setSession(nextSession);
+          setAuthLoading(false);
+        });
+        unsubscribe = () => subscription.unsubscribe();
       })
       .catch(() => {
         if (!mounted) return;
@@ -71,25 +95,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setAuthLoading(false);
       });
 
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      if (!mounted) return;
-      setSession(nextSession);
-      setAuthLoading(false);
-    });
-
     return () => {
       mounted = false;
-      subscription.unsubscribe();
+      unsubscribe?.();
     };
   }, []);
 
   const signIn = useCallback(async (email: string, password: string): Promise<AuthResult> => {
-    if (!supabase) {
+    const client = await getSupabase();
+    if (!client) {
       return { error: 'Supabase-yhteyttä ei ole määritetty.' };
     }
-    const { error } = await supabase.auth.signInWithPassword({
+    const { error } = await client.auth.signInWithPassword({
       email: email.trim(),
       password,
     });
@@ -100,12 +117,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const signUp = useCallback(async (email: string, password: string): Promise<AuthResult> => {
-    if (!supabase) {
+    const client = await getSupabase();
+    if (!client) {
       return { error: 'Supabase-yhteyttä ei ole määritetty.' };
     }
     const base = import.meta.env.BASE_URL || '/';
     const emailRedirectTo = new URL(base, window.location.origin).toString();
-    const { data, error } = await supabase.auth.signUp({
+    const { data, error } = await client.auth.signUp({
       email: email.trim(),
       password,
       options: {
@@ -120,12 +138,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const resetPassword = useCallback(async (email: string): Promise<AuthResult> => {
-    if (!supabase) {
+    const client = await getSupabase();
+    if (!client) {
       return { error: 'Supabase-yhteyttä ei ole määritetty.' };
     }
     const base = import.meta.env.BASE_URL || '/';
     const redirectTo = new URL(base, window.location.origin).toString();
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+    const { error } = await client.auth.resetPasswordForEmail(email.trim(), {
       redirectTo,
     });
     if (error) {
@@ -135,26 +154,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const signOut = useCallback(async (): Promise<void> => {
-    if (!supabase) return;
-    await supabase.auth.signOut();
+    const client = await getSupabase();
+    if (!client) return;
+    await client.auth.signOut();
   }, []);
 
-  return (
-    <AuthContext.Provider
-      value={{
-        user: session?.user ?? null,
-        session,
-        authLoading,
-        isConfigured: isSupabaseConfigured,
-        signIn,
-        signUp,
-        resetPassword,
-        signOut,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      user: session?.user ?? null,
+      session,
+      authLoading,
+      isConfigured: isSupabaseConfigured,
+      signIn,
+      signUp,
+      resetPassword,
+      signOut,
+    }),
+    [session, authLoading, signIn, signUp, resetPassword, signOut]
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
 export function useAuth(): AuthContextValue {

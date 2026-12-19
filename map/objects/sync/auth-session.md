@@ -15,12 +15,12 @@ Hallinnoi valinnaista Supabase-yhteyttä (`src/lib/supabase.ts`) ja käyttäjän
 
 ## Why this shape
 
-Sovelluksen on toimittava 100 % paikallisesti ilman ympäristömuuttujia. Siksi `supabase` on tyyppiä `SupabaseClient | null` ja `isSupabaseConfigured` piilottaa kirjautumisnapit automaattisesti, jos `VITE_SUPABASE_URL` tai `VITE_SUPABASE_PUBLISHABLE_KEY` puuttuu. Virheilmoitukset käännetään keskitetysti suomeksi (`translateAuthError`).
+Sovelluksen on toimittava 100 % paikallisesti ilman ympäristömuuttujia. Siksi `isSupabaseConfigured` on synkroninen ympäristömuuttujatarkistus ja `getSupabase(): Promise<SupabaseClient | null>` lataa `@supabase/supabase-js`-asiakkaan dynaamisesti vasta tarvittaessa (välimuistitettu singleton). Virheilmoitukset käännetään keskitetysti suomeksi (`translateAuthError`).
 
 ## Shape
 
 - Env-muuttujat: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` (`src/vite-env.d.ts:3-6`, `.env.example`)
-- `isSupabaseConfigured: boolean`, `supabase: SupabaseClient | null`
+- `isSupabaseConfigured: boolean`, `getSupabase: () => Promise<SupabaseClient | null>`
 - `AuthContextValue`: `user`, `session`, `authLoading`, `isConfigured`, `signIn`, `signUp`, `resetPassword`, `signOut`
 - `signUp` laskee `emailRedirectTo`:n `import.meta.env.BASE_URL`:n avulla (toimii sekä paikallisesti että `/mma-tracker/`-polussa)
 

@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
 import { ChevronDown, Edit3, Plus, Search, SlidersHorizontal, Star, Trash2, X } from 'lucide-react';
 import { useTraining } from '../../context/TrainingContext';
 import { getAllGymExercises } from '../../data/gymExercises';
@@ -12,7 +11,7 @@ import {
   MuscleGroup,
 } from '../../types/training';
 import { formatDecimalFi } from '../../utils/analytics';
-import { getExerciseHistory, getExerciseRecords } from '../../utils/gymAnalytics';
+import { getGymExerciseSummaries } from '../../utils/gymAnalytics';
 import { triggerHaptic } from '../../utils/haptics';
 import { Modal } from '../Modal';
 import { SegmentedControl } from '../SegmentedControl';
@@ -124,19 +123,10 @@ export const GymLibraryPanel: React.FC<GymLibraryPanelProps> = ({ onOpenExercise
     [preferences.pinnedGymExerciseIds]
   );
 
-  const exerciseSummaryMap = useMemo(() => {
-    const map = new Map<string, { sessions: number; best1RM: number }>();
-    for (const ex of allExercises) {
-      const history = getExerciseHistory(data.sessions, ex.id);
-      if (history.length === 0) continue;
-      const records = getExerciseRecords(history);
-      map.set(ex.id, {
-        sessions: records.totalSessions,
-        best1RM: records.bestEstimated1RM?.value ?? 0,
-      });
-    }
-    return map;
-  }, [allExercises, data.sessions]);
+  const exerciseSummaryMap = useMemo(
+    () => getGymExerciseSummaries(data.sessions),
+    [data.sessions]
+  );
 
   const muscleGroupCounts = useMemo(() => {
     const counts = new Map<MuscleGroup, number>();
@@ -320,10 +310,8 @@ export const GymLibraryPanel: React.FC<GymLibraryPanelProps> = ({ onOpenExercise
                 onKeyDown={(e) => handleStatusTabKeyDown(e, idx)}
               >
                 {isSelected && (
-                  <motion.span
-                    layoutId="gym-kpi-active-bg"
+                  <span
                     className="tech-kpi-pill-indicator"
-                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                     aria-hidden="true"
                   />
                 )}

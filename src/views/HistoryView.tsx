@@ -27,6 +27,7 @@ import {
   addDays,
   filterSessionsByRange,
   formatDurationHours,
+  formatFiDate,
   groupSessionsByWeek,
   parseISODate,
   toISODate,
@@ -102,12 +103,7 @@ function loadSavedHistoryState(): SavedHistoryState {
 }
 
 function formatSearchDate(dateStr: string): string {
-  return parseISODate(dateStr).toLocaleDateString('fi-FI', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'numeric',
-    year: 'numeric',
-  });
+  return formatFiDate(dateStr, true);
 }
 
 export const HistoryView: React.FC<HistoryViewProps> = ({
@@ -211,6 +207,38 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     return map;
   }, [data.sessions]);
 
+  const registerToggleRef = useCallback((id: string, el: HTMLButtonElement | null) => {
+    if (el) toggleRefs.current.set(id, el);
+    else toggleRefs.current.delete(id);
+  }, []);
+
+  const searchHaystackMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const s of data.sessions) {
+      const topicNames = s.topicIds
+        .map((id) => topicMap.get(id)?.name ?? '')
+        .join(' ')
+        .toLowerCase();
+      const techNames = s.techniqueIds
+        .map((id) => techMap.get(id)?.name ?? '')
+        .join(' ')
+        .toLowerCase();
+      const typeNames = s.sessionTypes
+        .map((st) => SESSION_TYPE_LABELS[st] ?? '')
+        .join(' ')
+        .toLowerCase();
+      const gymText = s.gymWorkout
+        ? `${s.gymWorkout.name} ${s.gymWorkout.exercises.map((ex) => ex.exerciseName).join(' ')}`.toLowerCase()
+        : '';
+      const formattedDate = dateLabelCache.get(s.date) ?? '';
+      map.set(
+        s.id,
+        `${s.notes.toLowerCase()} ${(s.nextFocus ?? '').toLowerCase()} ${topicNames} ${techNames} ${typeNames} ${gymText} ${s.date} ${formattedDate}`
+      );
+    }
+    return map;
+  }, [data.sessions, topicMap, techMap, dateLabelCache]);
+
   const filteredSessions = useMemo(() => {
     const q = search.trim().toLowerCase();
     const ranged = filterSessionsByRange(data.sessions, quickRange, new Date());
@@ -221,23 +249,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         if (topicFilter !== 'all' && !s.topicIds.includes(topicFilter)) return false;
         if (typeFilter !== 'all' && !s.sessionTypes.includes(typeFilter)) return false;
         if (q) {
-          const topicNames = s.topicIds
-            .map((id) => topicMap.get(id)?.name ?? '')
-            .join(' ')
-            .toLowerCase();
-          const techNames = s.techniqueIds
-            .map((id) => techMap.get(id)?.name ?? '')
-            .join(' ')
-            .toLowerCase();
-          const typeNames = s.sessionTypes
-            .map((st) => SESSION_TYPE_LABELS[st] ?? '')
-            .join(' ')
-            .toLowerCase();
-          const gymText = s.gymWorkout
-            ? `${s.gymWorkout.name} ${s.gymWorkout.exercises.map((ex) => ex.exerciseName).join(' ')}`.toLowerCase()
-            : '';
-          const formattedDate = dateLabelCache.get(s.date) ?? '';
-          const hay = `${s.notes.toLowerCase()} ${(s.nextFocus ?? '').toLowerCase()} ${topicNames} ${techNames} ${typeNames} ${gymText} ${s.date} ${formattedDate}`;
+          const hay = searchHaystackMap.get(s.id) ?? '';
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -252,9 +264,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     typeFilter,
     quickRange,
     categoryFilter,
-    topicMap,
-    techMap,
-    dateLabelCache,
+    searchHaystackMap,
   ]);
 
   const allWeeklyGroups = useMemo(
@@ -526,10 +536,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                       todayStr={todayStr}
                       yesterdayStr={yesterdayStr}
                       currentYear={currentYear}
-                      toggleBtnRef={(el) => {
-                        if (el) toggleRefs.current.set(session.id, el);
-                        else toggleRefs.current.delete(session.id);
-                      }}
+                      onRegisterToggleRef={registerToggleRef}
                       onToggleExpand={toggleSessionExpanded}
                       onRepeat={handleRepeatSession}
                       onEdit={onEditSession}

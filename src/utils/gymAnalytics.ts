@@ -255,26 +255,103 @@ export function getExerciseRecords(history: ExerciseHistoryEntry[]): ExerciseRec
   };
 }
 
-export function getPreviousExerciseSets(
+export interface GymExerciseSummary {
+  sessions: number;
+  best1RM: number;
+}
+
+/**
+ * Single O(S) pass over all sessions to compute `{ sessions, best1RM }` for every exercise ID.
+ */
+export function getGymExerciseSummaries(
+  sessions: TrainingSession[]
+): Map<string, GymExerciseSummary> {
+  const summaryMap = new Map<string, GymExerciseSummary>();
+
+  for (const session of sessions) {
+    if (!session.gymWorkout) continue;
+    const seenWithCompleted = new Set<string>();
+
+    for (const ex of session.gymWorkout.exercises) {
+      let hasCompleted = false;
+      let sessionBest1RM = 0;
+
+      for (const set of ex.sets) {
+        if (!set.completed) continue;
+        hasCompleted = true;
+        if (set.type === 'warmup') continue;
+        const w = set.weightKg ?? 0;
+        const r = set.reps ?? 0;
+        if (w > 0 && r > 0) {
+          const est = estimateOneRepMax(w, r);
+          if (est > sessionBest1RM) sessionBest1RM = est;
+        }
+      }
+
+      if (!hasCompleted) continue;
+
+      let entry = summaryMap.get(ex.exerciseId);
+      if (!entry) {
+        entry = { sessions: 0, best1RM: 0 };
+        summaryMap.set(ex.exerciseId, entry);
+      }
+      if (!seenWithCompleted.has(ex.exerciseId)) {
+        seenWithCompleted.add(ex.exerciseId);
+        entry.sessions += 1;
+      }
+      if (sessionBest1RM > entry.best1RM) {
+        entry.best1RM = sessionBest1RM;
+      }
+    }
+  }
+
+  return summaryMap;
+}
+
+/**
+ * Sorts gym sessions at most once and finds the most recent completed sets for each requested exercise ID.
+ */
+export function getPreviousExerciseSetsMap(
   sessions: TrainingSession[],
-  exerciseId: string,
+  exerciseIds: Iterable<string>,
   excludeSessionId?: string
-): GymSet[] {
-  const sorted = [...sessions]
+): Map<string, GymSet[]> {
+  const result = new Map<string, GymSet[]>();
+  const pending = new Set<string>();
+  for (const id of exerciseIds) {
+    if (id) pending.add(id);
+  }
+  if (pending.size === 0) return result;
+
+  const sorted = sessions
     .filter((s) => s.id !== excludeSessionId && Boolean(s.gymWorkout))
     .sort((a, b) =>
       b.date !== a.date ? b.date.localeCompare(a.date) : b.createdAt.localeCompare(a.createdAt)
     );
 
   for (const session of sorted) {
-    const match = session.gymWorkout?.exercises.find(
-      (ex) => ex.exerciseId === exerciseId && ex.sets.some((s) => s.completed)
-    );
-    if (match) {
-      return match.sets.filter((s) => s.completed);
+    if (pending.size === 0) break;
+    const exercises = session.gymWorkout?.exercises;
+    if (!exercises) continue;
+    for (const ex of exercises) {
+      if (!pending.has(ex.exerciseId)) continue;
+      const completed = ex.sets.filter((s) => s.completed);
+      if (completed.length > 0) {
+        result.set(ex.exerciseId, completed);
+        pending.delete(ex.exerciseId);
+      }
     }
   }
-  return [];
+
+  return result;
+}
+
+export function getPreviousExerciseSets(
+  sessions: TrainingSession[],
+  exerciseId: string,
+  excludeSessionId?: string
+): GymSet[] {
+  return getPreviousExerciseSetsMap(sessions, [exerciseId], excludeSessionId).get(exerciseId) ?? [];
 }
 
 export interface WorkoutPR {

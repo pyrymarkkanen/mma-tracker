@@ -1,16 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Clock, Hash } from 'lucide-react';
-import {
-  PolarAngleAxis,
-  PolarGrid,
-  Radar,
-  RadarChart,
-  ResponsiveContainer,
-  Tooltip,
-} from 'recharts';
 import { SESSION_TYPE_COLORS, SESSION_TYPE_LABELS } from '../../types/training';
 import { SessionTypeBreakdownItem, TopicDistributionItem } from '../../utils/analytics';
 import { CHART_COLORS } from '../../utils/chartTheme';
+import { SvgRadarChart } from '../charts/SvgCharts';
 import { SegmentedControl } from '../SegmentedControl';
 
 type DistributionTab = 'topics' | 'types';
@@ -179,31 +172,23 @@ export const TrainingDistributionCard: React.FC<TrainingDistributionCardProps> =
                     role="img"
                     aria-label={`Aihealueiden tutka (${topicMetricLabel})`}
                   >
-                    <ResponsiveContainer width="100%" height="100%">
-                      <RadarChart
-                        data={topicDist}
-                        cx="50%"
-                        cy="50%"
-                        outerRadius="52%"
-                        margin={{ top: 16, right: 64, bottom: 16, left: 64 }}
-                      >
-                        <PolarGrid stroke={CHART_COLORS.polarGridStroke} />
-                        <PolarAngleAxis
-                          dataKey="name"
-                          tick={{ fill: CHART_COLORS.labelText, fontSize: 11 }}
-                          tickFormatter={(value: string) => truncateTopicLabel(value, 22)}
+                    <SvgRadarChart
+                      data={topicDist}
+                      getLabel={(d) => d.name}
+                      getValue={(d) => d[topicMetricKey]}
+                      labelFormatter={(value) => truncateTopicLabel(value, 22)}
+                      strokeColor={CHART_COLORS.accent}
+                      fillColor={CHART_COLORS.accent}
+                      fillOpacity={0.18}
+                      renderTooltip={(item) => (
+                        <DistributionRadarTooltip
+                          active
+                          label={item.name}
+                          payload={[{ value: item[topicMetricKey] }]}
+                          topicMetric={topicMetric}
                         />
-                        <Radar
-                          name={topicMetricLabel}
-                          dataKey={topicMetricKey}
-                          stroke={CHART_COLORS.accent}
-                          fill={CHART_COLORS.accent}
-                          fillOpacity={0.18}
-                          strokeWidth={1.75}
-                        />
-                        <Tooltip content={<DistributionRadarTooltip topicMetric={topicMetric} />} />
-                      </RadarChart>
-                    </ResponsiveContainer>
+                      )}
+                    />
                   </div>
                 )}
 

@@ -3,11 +3,12 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
-import { createDemoAppData, createInitialAppData } from '../data/defaultSeed';
-import { supabase } from '../lib/supabase';
+import { createInitialAppData } from '../data/defaultSeed';
+import { getSupabase, isSupabaseConfigured } from '../lib/supabase';
 import {
   AppData,
   GymExercise,
@@ -38,13 +39,11 @@ import {
 import {
   buildMetaAfterFullReplace,
   createEmptySyncMeta,
-  formatSyncSchemaWarning,
   loadSyncMeta,
   saveSyncMeta,
   SyncMeta,
   SyncStatus,
-  syncWithSupabase,
-} from '../utils/sync';
+} from '../utils/syncMeta';
 import { useAuth } from './AuthContext';
 
 export interface ToastMessage {
@@ -148,7 +147,30 @@ interface TrainingContextValue {
   syncNow: (opts?: { forceFull?: boolean }) => Promise<boolean>;
 }
 
+export interface ToastContextValue {
+  toast: ToastMessage | null;
+  showToast: (
+    text: string,
+    variant?: ToastMessage['variant'],
+    action?: { label: string; onAction: () => void }
+  ) => void;
+  dismissToast: () => void;
+  setToastPaused: (paused: boolean) => void;
+}
+
+export interface SyncStatusContextValue {
+  syncStatus: SyncStatus;
+  lastSyncedAt: string | null;
+  lastSyncedUserId: string | null;
+  syncError: string | null;
+  syncSchemaWarning: string | null;
+  hasPendingChanges: boolean;
+  syncNow: (opts?: { forceFull?: boolean }) => Promise<boolean>;
+}
+
 const TrainingContext = createContext<TrainingContextValue | null>(null);
+const TrainingToastContext = createContext<ToastContextValue | null>(null);
+const TrainingSyncContext = createContext<SyncStatusContextValue | null>(null);
 
 function generateId(prefix: string): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -188,15 +210,31 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const resyncQueuedRef = useRef(false);
   const lastSyncCompletedAtRef = useRef(0);
 
+  const didMountDataRef = useRef(false);
+  const didMountPrefsRef = useRef(false);
+  const didMountMetaRef = useRef(false);
+
   useEffect(() => {
+    if (!didMountDataRef.current) {
+      didMountDataRef.current = true;
+      return;
+    }
     saveAppData(data);
   }, [data]);
 
   useEffect(() => {
+    if (!didMountPrefsRef.current) {
+      didMountPrefsRef.current = true;
+      return;
+    }
     savePreferences(preferences);
   }, [preferences]);
 
   useEffect(() => {
+    if (!didMountMetaRef.current) {
+      didMountMetaRef.current = true;
+      return;
+    }
     saveSyncMeta(syncMeta);
   }, [syncMeta]);
 
@@ -268,7 +306,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const syncNow = useCallback(async (opts?: { forceFull?: boolean }): Promise<boolean> => {
     const activeUser = userRef.current;
-    if (!supabase || !activeUser) {
+    if (!isSupabaseConfigured || !activeUser) {
       setSyncStatus('local');
       setSyncError(null);
       setSyncSchemaWarning(null);
@@ -294,8 +332,17 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     let succeeded = false;
 
     try {
-      const result = await syncWithSupabase(
-        supabase,
+      const [supabaseClient, syncMod] = await Promise.all([
+        getSupabase(),
+        import('../utils/sync'),
+      ]);
+      if (!supabaseClient) {
+        setSyncStatus('local');
+        return true;
+      }
+
+      const result = await syncMod.syncWithSupabase(
+        supabaseClient,
         activeUserId,
         dataRef.current,
         metaRef.current,
@@ -319,7 +366,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           setPreferences(result.preferences);
         }
         if (result.schemaFallbacks.length > 0) {
-          setSyncSchemaWarning(formatSyncSchemaWarning(result.schemaFallbacks));
+          setSyncSchemaWarning(syncMod.formatSyncSchemaWarning(result.schemaFallbacks));
         } else if (opts?.forceFull || result.didVerifySchema) {
           setSyncSchemaWarning(null);
         }
@@ -1457,12 +1504,14 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 
   const loadDemoData = useCallback(() => {
-    const nextData = createDemoAppData(new Date());
-    commitLocalUpdate((prevData, prevMeta, now) => ({
-      data: nextData,
-      meta: buildMetaAfterFullReplace(prevData, prevMeta, nextData, now),
-    }));
-    showToast(`Esimerkkitreenit ladattu (${nextData.sessions.length} harjoitusta).`);
+    void import('../data/demoSeed').then(({ createDemoAppData }) => {
+      const nextData = createDemoAppData(new Date());
+      commitLocalUpdate((prevData, prevMeta, now) => ({
+        data: nextData,
+        meta: buildMetaAfterFullReplace(prevData, prevMeta, nextData, now),
+      }));
+      showToast(`Esimerkkitreenit ladattu (${nextData.sessions.length} harjoitusta).`);
+    });
   }, [commitLocalUpdate, showToast]);
 
   const importData = useCallback(
@@ -1607,51 +1656,128 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     showToast('Treenihistoria nollattu oletuspohjaan.', 'info');
   }, [commitLocalUpdate, showToast]);
 
+  const toastContextValue = useMemo<ToastContextValue>(
+    () => ({
+      toast,
+      showToast,
+      dismissToast,
+      setToastPaused,
+    }),
+    [toast, showToast, dismissToast]
+  );
+
+  const syncContextValue = useMemo<SyncStatusContextValue>(
+    () => ({
+      syncStatus,
+      lastSyncedAt: syncMeta.lastSyncedAt,
+      lastSyncedUserId: syncMeta.lastSyncedUserId,
+      syncError,
+      syncSchemaWarning,
+      hasPendingChanges: syncMeta.hasPendingChanges,
+      syncNow,
+    }),
+    [
+      syncStatus,
+      syncMeta.lastSyncedAt,
+      syncMeta.lastSyncedUserId,
+      syncError,
+      syncSchemaWarning,
+      syncMeta.hasPendingChanges,
+      syncNow,
+    ]
+  );
+
+  const trainingContextValue = useMemo<TrainingContextValue>(
+    () => ({
+      data,
+      preferences,
+      toast,
+      showToast,
+      dismissToast,
+      setToastPaused,
+      addSession,
+      updateSession,
+      deleteSession,
+      addTopic,
+      updateTopic,
+      deleteTopic,
+      addTechnique,
+      updateTechnique,
+      deleteTechnique,
+      updatePreferences,
+      toggleFocusTechnique,
+      dismissProficiencyNudge,
+      saveTemplate,
+      deleteTemplate,
+      saveTimerPreset,
+      deleteTimerPreset,
+      saveGymRoutine,
+      deleteGymRoutine,
+      addCustomGymExercise,
+      updateCustomGymExercise,
+      deleteCustomGymExercise,
+      setGymExerciseNote,
+      togglePinnedGymExercise,
+      loadDemoData,
+      importData,
+      resetData,
+      syncStatus,
+      lastSyncedAt: syncMeta.lastSyncedAt,
+      lastSyncedUserId: syncMeta.lastSyncedUserId,
+      syncError,
+      syncSchemaWarning,
+      hasPendingChanges: syncMeta.hasPendingChanges,
+      syncNow,
+    }),
+    [
+      data,
+      preferences,
+      toast,
+      showToast,
+      dismissToast,
+      addSession,
+      updateSession,
+      deleteSession,
+      addTopic,
+      updateTopic,
+      deleteTopic,
+      addTechnique,
+      updateTechnique,
+      deleteTechnique,
+      updatePreferences,
+      toggleFocusTechnique,
+      dismissProficiencyNudge,
+      saveTemplate,
+      deleteTemplate,
+      saveTimerPreset,
+      deleteTimerPreset,
+      saveGymRoutine,
+      deleteGymRoutine,
+      addCustomGymExercise,
+      updateCustomGymExercise,
+      deleteCustomGymExercise,
+      setGymExerciseNote,
+      togglePinnedGymExercise,
+      loadDemoData,
+      importData,
+      resetData,
+      syncStatus,
+      syncMeta.lastSyncedAt,
+      syncMeta.lastSyncedUserId,
+      syncError,
+      syncSchemaWarning,
+      syncMeta.hasPendingChanges,
+      syncNow,
+    ]
+  );
+
   return (
-    <TrainingContext.Provider
-      value={{
-        data,
-        preferences,
-        toast,
-        showToast,
-        dismissToast,
-        setToastPaused,
-        addSession,
-        updateSession,
-        deleteSession,
-        addTopic,
-        updateTopic,
-        deleteTopic,
-        addTechnique,
-        updateTechnique,
-        deleteTechnique,
-        updatePreferences,
-        toggleFocusTechnique,
-        dismissProficiencyNudge,
-        saveTemplate,
-        deleteTemplate,
-        saveTimerPreset,
-        deleteTimerPreset,
-        saveGymRoutine,
-        deleteGymRoutine,
-        addCustomGymExercise,
-        updateCustomGymExercise,
-        deleteCustomGymExercise,
-        setGymExerciseNote,
-        togglePinnedGymExercise,
-        loadDemoData,
-        importData,
-        resetData,
-        syncStatus,
-        lastSyncedAt: syncMeta.lastSyncedAt,
-        lastSyncedUserId: syncMeta.lastSyncedUserId,
-        syncError,
-        syncSchemaWarning,
-        hasPendingChanges: syncMeta.hasPendingChanges,
-        syncNow,
-      }}
-    >
-      {children}
+    <TrainingContext.Provider value={trainingContextValue}>
+      <TrainingSyncContext.Provider value={syncContextValue}>
+        <TrainingToastContext.Provider value={toastContextValue}>
+          {children}
+        </TrainingToastContext.Provider>
+      </TrainingSyncContext.Provider>
     </TrainingContext.Provider>
   );
 };
@@ -1660,6 +1786,22 @@ export function useTraining(): TrainingContextValue {
   const ctx = useContext(TrainingContext);
   if (!ctx) {
     throw new Error('useTraining must be used within TrainingProvider');
+  }
+  return ctx;
+}
+
+export function useToast(): ToastContextValue {
+  const ctx = useContext(TrainingToastContext);
+  if (!ctx) {
+    throw new Error('useToast must be used within TrainingProvider');
+  }
+  return ctx;
+}
+
+export function useSyncStatus(): SyncStatusContextValue {
+  const ctx = useContext(TrainingSyncContext);
+  if (!ctx) {
+    throw new Error('useSyncStatus must be used within TrainingProvider');
   }
   return ctx;
 }

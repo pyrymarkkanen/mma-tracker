@@ -1,15 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import { Award, Check, ChevronRight, Dumbbell, SlidersHorizontal, Star, X } from 'lucide-react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import { useTraining } from '../../context/TrainingContext';
 import { buildGymExerciseMap, getAllGymExercises } from '../../data/gymExercises';
 import {
@@ -27,10 +17,10 @@ import {
   parseISODate,
 } from '../../utils/analytics';
 import {
-  CHART_AXIS_TICK,
   CHART_COLORS,
   STRENGTH_PATTERN_COLORS,
 } from '../../utils/chartTheme';
+import { StackedSeriesDef, SvgStackedBarChart } from '../charts/SvgCharts';
 import {
   calculateStrengthComparison,
   getExerciseOverloadRow,
@@ -91,112 +81,6 @@ function formatTonnesAxis(kg: number): string {
   }
   return String(Math.round(kg));
 }
-
-function buildRoundedTopRectPath(
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  radius: number
-): string {
-  const r = Math.min(radius, width / 2, height);
-  if (r <= 0) {
-    return `M${x},${y} h${width} v${height} h${-width} Z`;
-  }
-  return [
-    `M${x},${y + r}`,
-    `Q${x},${y} ${x + r},${y}`,
-    `L${x + width - r},${y}`,
-    `Q${x + width},${y} ${x + width},${y + r}`,
-    `L${x + width},${y + height}`,
-    `L${x},${y + height}`,
-    'Z',
-  ].join(' ');
-}
-
-interface PrecisionBarShapeProps {
-  x?: number;
-  y?: number;
-  width?: number;
-  height?: number;
-  fill?: string;
-  payload?: WeeklyGymLoadPoint;
-  pattern?: MovementPattern;
-  activePatterns?: MovementPattern[];
-}
-
-const PrecisionBarShape: React.FC<PrecisionBarShapeProps> = ({
-  x,
-  y,
-  width,
-  height,
-  fill = CHART_COLORS.accent,
-  payload,
-  pattern,
-  activePatterns,
-}) => {
-  if (
-    typeof x !== 'number' ||
-    typeof y !== 'number' ||
-    typeof width !== 'number' ||
-    typeof height !== 'number' ||
-    !Number.isFinite(x) ||
-    !Number.isFinite(y) ||
-    width <= 0 ||
-    height <= 0
-  ) {
-    return null;
-  }
-
-  const isCurrentWeek = Boolean(payload?.isCurrentWeek);
-
-  let isTopSegment = true;
-  if (pattern && activePatterns && payload) {
-    const idx = activePatterns.indexOf(pattern);
-    if (idx >= 0) {
-      for (let i = idx + 1; i < activePatterns.length; i += 1) {
-        if ((payload[activePatterns[i]] ?? 0) > 0) {
-          isTopSegment = false;
-          break;
-        }
-      }
-    }
-  }
-
-  const path = buildRoundedTopRectPath(x, y, width, height, isTopSegment ? 3 : 0);
-
-  if (isCurrentWeek) {
-    return (
-      <g>
-        <path
-          d={path}
-          fill={fill}
-          fillOpacity={0.28}
-          stroke={fill}
-          strokeOpacity={0.78}
-          strokeWidth={1}
-          strokeDasharray="3 2"
-        />
-      </g>
-    );
-  }
-
-  return (
-    <g>
-      <path d={path} fill={fill} fillOpacity={0.86} />
-      {isTopSegment && (
-        <line
-          x1={x + 0.5}
-          x2={x + width - 0.5}
-          y1={y + 0.5}
-          y2={y + 0.5}
-          stroke="rgba(255, 255, 255, 0.28)"
-          strokeWidth={1}
-        />
-      )}
-    </g>
-  );
-};
 
 interface WeeklyLoadTooltipProps {
   active?: boolean;
@@ -463,6 +347,23 @@ export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = ({
               ? 'Lisää työntäviä'
               : null;
 
+  const chartSeries = useMemo<StackedSeriesDef<WeeklyGymLoadPoint>[]>(() => {
+    if (loadMetric === 'tonnage') {
+      return [
+        {
+          key: 'totalVolumeKg',
+          color: CHART_COLORS.accent,
+          getValue: (pt) => pt.totalVolumeKg,
+        },
+      ];
+    }
+    return activeStackPatterns.map((pattern) => ({
+      key: pattern,
+      color: STRENGTH_PATTERN_COLORS[pattern],
+      getValue: (pt) => pt[pattern],
+    }));
+  }, [loadMetric, activeStackPatterns]);
+
   return (
     <div className="strength-trends-section">
       {/* 1. Unified Precision Telemetry KPI Strip */}
@@ -668,95 +569,45 @@ export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = ({
           {hasAnyLoadData ? (
             <>
               <div className="strength-load-chart-wrap">
-                <ResponsiveContainer width="100%" height={216}>
-                  <BarChart
-                    data={weeklyLoadTrend.points}
-                    margin={{ top: 14, right: 12, left: 0, bottom: 0 }}
-                  >
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      stroke={CHART_COLORS.gridStroke}
-                      vertical={false}
+                <SvgStackedBarChart
+                  data={weeklyLoadTrend.points}
+                  series={chartSeries}
+                  height={216}
+                  margin={{ top: 14, right: 12, left: 0, bottom: 0 }}
+                  yAxisWidth={44}
+                  getLabel={(pt) => pt.label}
+                  isCurrentItem={(pt) => pt.isCurrentWeek}
+                  yTickFormatter={(v) =>
+                    loadMetric === 'tonnage' ? formatTonnesAxis(Number(v)) : String(v)
+                  }
+                  maxBarSize={34}
+                  referenceLineY={
+                    loadMetric === 'sets'
+                      ? weeklyLoadTrend.avgHardSets > 0
+                        ? weeklyLoadTrend.avgHardSets
+                        : undefined
+                      : weeklyLoadTrend.avgVolumeKg > 0
+                        ? weeklyLoadTrend.avgVolumeKg
+                        : undefined
+                  }
+                  referenceLineLabel={
+                    loadMetric === 'sets'
+                      ? weeklyLoadTrend.avgHardSets > 0
+                        ? `ka. ${formatDecimalFi(weeklyLoadTrend.avgHardSets, 1)}`
+                        : undefined
+                      : weeklyLoadTrend.avgVolumeKg > 0
+                        ? `ka. ${formatTonnesAxis(weeklyLoadTrend.avgVolumeKg)}`
+                        : undefined
+                  }
+                  renderTooltip={(pt) => (
+                    <WeeklyLoadTooltip
+                      active
+                      payload={[{ payload: pt }]}
+                      metric={loadMetric}
+                      activePatterns={activeStackPatterns}
                     />
-                    <XAxis dataKey="label" tick={CHART_AXIS_TICK} minTickGap={16} />
-                    <YAxis
-                      width={44}
-                      tick={CHART_AXIS_TICK}
-                      allowDecimals={false}
-                      tickFormatter={(v: number) =>
-                        loadMetric === 'tonnage' ? formatTonnesAxis(Number(v)) : String(v)
-                      }
-                    />
-                    <Tooltip
-                      cursor={{ fill: 'rgba(255, 255, 255, 0.04)' }}
-                      content={
-                        <WeeklyLoadTooltip
-                          metric={loadMetric}
-                          activePatterns={activeStackPatterns}
-                        />
-                      }
-                    />
-
-                    {loadMetric === 'sets' && weeklyLoadTrend.avgHardSets > 0 && (
-                      <ReferenceLine
-                        y={weeklyLoadTrend.avgHardSets}
-                        stroke="rgba(244, 244, 242, 0.34)"
-                        strokeDasharray="4 4"
-                        strokeWidth={1.25}
-                        label={{
-                          value: `ka. ${formatDecimalFi(weeklyLoadTrend.avgHardSets, 1)}`,
-                          position: 'insideTopRight',
-                          fill: 'rgba(244, 244, 242, 0.62)',
-                          fontSize: 10,
-                          fontFamily: "'IBM Plex Mono', ui-monospace, monospace",
-                        }}
-                      />
-                    )}
-
-                    {loadMetric === 'tonnage' && weeklyLoadTrend.avgVolumeKg > 0 && (
-                      <ReferenceLine
-                        y={weeklyLoadTrend.avgVolumeKg}
-                        stroke="rgba(244, 244, 242, 0.34)"
-                        strokeDasharray="4 4"
-                        strokeWidth={1.25}
-                        label={{
-                          value: `ka. ${formatTonnesAxis(weeklyLoadTrend.avgVolumeKg)}`,
-                          position: 'insideTopRight',
-                          fill: 'rgba(244, 244, 242, 0.62)',
-                          fontSize: 10,
-                          fontFamily: "'IBM Plex Mono', ui-monospace, monospace",
-                        }}
-                      />
-                    )}
-
-                    {loadMetric === 'sets' ? (
-                      activeStackPatterns.map((pattern) => (
-                        <Bar
-                          key={pattern}
-                          dataKey={pattern}
-                          stackId="hardSets"
-                          fill={STRENGTH_PATTERN_COLORS[pattern]}
-                          maxBarSize={34}
-                          isAnimationActive={false}
-                          shape={
-                            <PrecisionBarShape
-                              pattern={pattern}
-                              activePatterns={activeStackPatterns}
-                            />
-                          }
-                        />
-                      ))
-                    ) : (
-                      <Bar
-                        dataKey="totalVolumeKg"
-                        fill={CHART_COLORS.accent}
-                        maxBarSize={34}
-                        isAnimationActive={false}
-                        shape={<PrecisionBarShape />}
-                      />
-                    )}
-                  </BarChart>
-                </ResponsiveContainer>
+                  )}
+                />
               </div>
 
               <div className="strength-chart-legend tabular-nums">

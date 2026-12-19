@@ -6,7 +6,7 @@ import {
   Topic,
   TrainingSession,
 } from '../types/training';
-import { getSessionLoad, parseISODate } from '../utils/analytics';
+import { formatFiDate, getSessionLoad, parseISODate } from '../utils/analytics';
 import { calculateWorkoutVolume, countCompletedSets } from '../utils/gymAnalytics';
 
 interface SessionCardProps {
@@ -18,6 +18,7 @@ interface SessionCardProps {
   yesterdayStr: string;
   currentYear: number;
   toggleBtnRef?: (el: HTMLButtonElement | null) => void;
+  onRegisterToggleRef?: (sessionId: string, el: HTMLButtonElement | null) => void;
   onToggleExpand: (id: string) => void;
   onRepeat: (session: TrainingSession) => void;
   onEdit: (session: TrainingSession) => void;
@@ -52,12 +53,7 @@ export function formatCompactSessionDate(
   if (dateStr === yesterdayStr) return 'Eilen';
   const parsed = parseISODate(dateStr);
   const sameYear = parsed.getFullYear() === currentYear;
-  return parsed.toLocaleDateString('fi-FI', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'numeric',
-    ...(sameYear ? {} : { year: 'numeric' }),
-  });
+  return formatFiDate(dateStr, !sameYear);
 }
 
 function getIntensityTier(rpe: number): 'light' | 'moderate' | 'hard' | 'max' {
@@ -77,6 +73,7 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(
     yesterdayStr,
     currentYear,
     toggleBtnRef,
+    onRegisterToggleRef,
     onToggleExpand,
     onRepeat,
     onEdit,
@@ -114,7 +111,10 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(
           }}
         >
           <button
-            ref={toggleBtnRef}
+            ref={(el) => {
+              if (toggleBtnRef) toggleBtnRef(el);
+              else if (onRegisterToggleRef) onRegisterToggleRef(session.id, el);
+            }}
             type="button"
             className="session-card-mono-toggle"
             aria-expanded={isExpanded}

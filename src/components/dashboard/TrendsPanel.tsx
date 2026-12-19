@@ -128,90 +128,100 @@ export const TrendsPanel: React.FC<TrendsPanelProps> = ({
     }
   }, [range, topicMetric, category]);
 
+  const isStrength = category === 'strength';
+  const isMma = category === 'mma';
+
   const baseSessions = useMemo(
-    () => (category === 'mma' ? data.sessions.filter(isMmaSession) : data.sessions),
-    [data.sessions, category]
+    () => (isMma ? data.sessions.filter(isMmaSession) : data.sessions),
+    [data.sessions, isMma]
   );
 
   const activeAcwr = useMemo(
-    () => (category === 'mma' ? calculateAcwr(baseSessions) : acwr),
+    () => (isStrength ? acwr : isMma ? calculateAcwr(baseSessions) : acwr),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [category, baseSessions, acwr, todayKey]
+    [isStrength, isMma, baseSessions, acwr, todayKey]
   );
 
   const filteredSessions = useMemo(
-    () => filterSessionsByRange(baseSessions, range),
+    () => (isStrength ? [] : filterSessionsByRange(baseSessions, range)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [baseSessions, range, todayKey]
+    [isStrength, baseSessions, range, todayKey]
   );
 
   const kpis = useMemo(
-    () => calculateKpis(baseSessions, filteredSessions),
+    () => (isStrength ? null : calculateKpis(baseSessions, filteredSessions)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [baseSessions, filteredSessions, todayKey]
+    [isStrength, baseSessions, filteredSessions, todayKey]
   );
 
   const previousSessions = useMemo(
-    () => filterSessionsByPreviousRange(baseSessions, range),
+    () => (isStrength ? null : filterSessionsByPreviousRange(baseSessions, range)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [baseSessions, range, todayKey]
+    [isStrength, baseSessions, range, todayKey]
   );
 
   const previousKpis = useMemo(
-    () => (previousSessions ? calculateKpis(baseSessions, previousSessions) : null),
-    [baseSessions, previousSessions]
+    () => (isStrength || !previousSessions ? null : calculateKpis(baseSessions, previousSessions)),
+    [isStrength, baseSessions, previousSessions]
   );
 
   const kpiDeltas = useMemo(
-    () => calculateKpiDeltas(kpis, previousKpis),
+    () => (kpis ? calculateKpiDeltas(kpis, previousKpis) : null),
     [kpis, previousKpis]
   );
 
   const sparringStats = useMemo(
-    () => getSparringStats(filteredSessions),
-    [filteredSessions]
+    () => (isStrength ? { totalRounds: 0, sparringSessions: 0 } : getSparringStats(filteredSessions)),
+    [isStrength, filteredSessions]
   );
 
   const topicDist = useMemo(
-    () => getTopicDistribution(filteredSessions, data.topics),
-    [filteredSessions, data.topics]
+    () => (isMma ? getTopicDistribution(filteredSessions, data.topics) : []),
+    [isMma, filteredSessions, data.topics]
   );
 
   const rangeTechStats = useMemo(
-    () => getTechniqueStats(baseSessions, filteredSessions, data.techniques, data.topics),
+    () =>
+      isMma
+        ? getTechniqueStats(baseSessions, filteredSessions, data.techniques, data.topics)
+        : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [baseSessions, filteredSessions, data.techniques, data.topics, todayKey]
+    [isMma, baseSessions, filteredSessions, data.techniques, data.topics, todayKey]
   );
 
   const topTechniques = useMemo(
     () =>
-      [...rangeTechStats]
-        .filter((t) => t.countInRange > 0)
-        .sort((a, b) => b.countInRange - a.countInRange)
-        .slice(0, 8),
-    [rangeTechStats]
+      isMma
+        ? [...rangeTechStats]
+            .filter((t) => t.countInRange > 0)
+            .sort((a, b) => b.countInRange - a.countInRange)
+            .slice(0, 8)
+        : [],
+    [isMma, rangeTechStats]
   );
 
   const trendWeeks = range === 'all' ? 16 : range === '90d' ? 13 : 8;
   const weeklyTrend = useMemo(
-    () => getWeeklyLoadTrend(baseSessions, trendWeeks),
+    () => (isStrength ? [] : getWeeklyLoadTrend(baseSessions, trendWeeks)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [baseSessions, trendWeeks, todayKey]
+    [isStrength, baseSessions, trendWeeks, todayKey]
   );
 
   const acwrDays = range === '7d' ? 14 : range === '90d' ? 60 : range === 'all' ? 90 : 28;
   const acwrTrend = useMemo(
-    () => getAcwrTrend(baseSessions, acwrDays),
+    () => (isStrength ? [] : getAcwrTrend(baseSessions, acwrDays)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [baseSessions, acwrDays, todayKey]
+    [isStrength, baseSessions, acwrDays, todayKey]
   );
 
   const typeBreakdown = useMemo(
     () =>
-      getSessionTypeBreakdown(filteredSessions).filter(
-        (item) => item.type !== 'other' || item.count > 0
-      ),
-    [filteredSessions]
+      isMma
+        ? getSessionTypeBreakdown(filteredSessions).filter(
+            (item) => item.type !== 'other' || item.count > 0
+          )
+        : [],
+    [isMma, filteredSessions]
   );
 
   return (
@@ -240,7 +250,7 @@ export const TrendsPanel: React.FC<TrendsPanelProps> = ({
         />
       </div>
 
-      {category === 'overview' && (
+      {category === 'overview' && kpis && (
         <>
           <TrendsTelemetryStrip
             kpis={kpis}
@@ -265,7 +275,7 @@ export const TrendsPanel: React.FC<TrendsPanelProps> = ({
         </>
       )}
 
-      {category === 'mma' && (
+      {category === 'mma' && kpis && (
         <>
           <TrendsTelemetryStrip
             kpis={kpis}

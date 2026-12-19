@@ -1,20 +1,12 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { Award, Calendar, Edit3, Star, StickyNote, Trash2, X } from 'lucide-react';
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import { useTraining } from '../../context/TrainingContext';
 import { buildGymExerciseMap } from '../../data/gymExercises';
 import { EQUIPMENT_LABELS, GYM_SET_TYPE_SHORT, MUSCLE_GROUP_LABELS } from '../../types/training';
 import { formatDecimalFi, parseISODate } from '../../utils/analytics';
-import { CHART_AXIS_TICK, CHART_COLORS } from '../../utils/chartTheme';
+import { CHART_COLORS } from '../../utils/chartTheme';
 import { getExerciseHistory, getExerciseRecords } from '../../utils/gymAnalytics';
+import { SvgAreaChart } from '../charts/SvgCharts';
 import { Modal } from '../Modal';
 import { SegmentedControl } from '../SegmentedControl';
 import { CustomGymExerciseModal, DeleteCustomGymExerciseDialog } from './CustomGymExerciseModal';
@@ -298,66 +290,41 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
               </div>
             ) : (
               <div className="exercise-chart-wrap">
-                <ResponsiveContainer width="100%" height={200}>
-                  <AreaChart data={chartData} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id="exerciseChartFill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor={CHART_COLORS.accent} stopOpacity={0.28} />
-                        <stop offset="95%" stopColor={CHART_COLORS.accent} stopOpacity={0.02} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid stroke={CHART_COLORS.gridStroke} vertical={false} />
-                    <XAxis
-                      dataKey="label"
-                      tick={CHART_AXIS_TICK}
-                      axisLine={false}
-                      tickLine={false}
-                    />
-                    <YAxis
-                      tick={CHART_AXIS_TICK}
-                      axisLine={false}
-                      tickLine={false}
-                      width={46}
-                    />
-                    <Tooltip
-                      content={({ active, payload }) => {
-                        if (!active || !payload || payload.length === 0) return null;
-                        const pt = payload[0]?.payload as (typeof chartData)[number] | undefined;
-                        const val = payload[0]?.value as number | undefined;
-                        if (!pt || val === undefined) return null;
-                        return (
-                          <div className="trends-tooltip">
-                            <div className="trends-tooltip-label">{formatFiDate(pt.date)}</div>
-                            <div className="trends-tooltip-row tabular-nums">
-                              <span className="trends-tooltip-key">
-                                {metric === '1rm'
-                                  ? 'Arvioitu 1RM'
-                                  : metric === 'weight'
-                                    ? 'Raskain paino'
-                                    : 'Treenivolyymi'}
-                              </span>
-                              <span className="trends-tooltip-val">
-                                {metric === '1rm'
-                                  ? formatDecimalFi(Number(val), 1)
-                                  : Number(val).toLocaleString('fi-FI')}{' '}
-                                {metricUnit}
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      }}
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey={dataKey}
-                      stroke={CHART_COLORS.accent}
-                      strokeWidth={2}
-                      fill="url(#exerciseChartFill)"
-                      dot={{ r: 3, fill: CHART_COLORS.accent }}
-                      activeDot={{ r: 5, fill: CHART_COLORS.accent, strokeWidth: 0 }}
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
+                <SvgAreaChart
+                  data={chartData}
+                  height={200}
+                  margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+                  yAxisWidth={40}
+                  getLabel={(d) => d.label}
+                  getValue={(d) => d[dataKey]}
+                  strokeColor={CHART_COLORS.accent}
+                  fillColor={CHART_COLORS.accent}
+                  useGradientFill
+                  showDots
+                  renderTooltip={(pt) => {
+                    const val = pt[dataKey];
+                    return (
+                      <div className="trends-tooltip">
+                        <div className="trends-tooltip-label">{formatFiDate(pt.date)}</div>
+                        <div className="trends-tooltip-row tabular-nums">
+                          <span className="trends-tooltip-key">
+                            {metric === '1rm'
+                              ? 'Arvioitu 1RM'
+                              : metric === 'weight'
+                                ? 'Raskain paino'
+                                : 'Treenivolyymi'}
+                          </span>
+                          <span className="trends-tooltip-val">
+                            {metric === '1rm'
+                              ? formatDecimalFi(Number(val), 1)
+                              : Number(val).toLocaleString('fi-FI')}{' '}
+                            {metricUnit}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  }}
+                />
               </div>
             )}
           </div>

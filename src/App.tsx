@@ -1,13 +1,10 @@
 import React, { Component, Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { MotionConfig } from 'framer-motion';
 import { Layout, NavTab } from './components/Layout';
 import { Modal } from './components/Modal';
-import { ExerciseDetailModal } from './components/gym/ExerciseDetailModal';
 import { GymStartSheet } from './components/gym/GymStartSheet';
-import { GymWorkoutOverlay } from './components/gym/GymWorkoutOverlay';
 import { WorkoutTypePickerModal } from './components/gym/WorkoutTypePickerModal';
 import { AuthProvider } from './context/AuthContext';
-import { GymWorkoutProvider, useGymWorkout } from './context/GymWorkoutContext';
+import { GymWorkoutProvider, useGymWorkoutState } from './context/GymWorkoutContext';
 import { TimerProvider } from './context/TimerContext';
 import { TrainingProvider } from './context/TrainingContext';
 import { QuickLogPreselect, TrainingSession } from './types/training';
@@ -21,6 +18,12 @@ const HistoryView = lazy(() => import('./views/HistoryView'));
 const SettingsView = lazy(() => import('./views/SettingsView'));
 const AuthModal = lazy(() =>
   import('./components/AuthModal').then((m) => ({ default: m.AuthModal }))
+);
+const GymWorkoutOverlay = lazy(() =>
+  import('./components/gym/GymWorkoutOverlay').then((m) => ({ default: m.GymWorkoutOverlay }))
+);
+const ExerciseDetailModal = lazy(() =>
+  import('./components/gym/ExerciseDetailModal').then((m) => ({ default: m.ExerciseDetailModal }))
 );
 
 type HomeSubView = 'today' | 'trends';
@@ -141,7 +144,8 @@ function hashForTab(tab: NavTab, subView: HomeSubView): string {
 }
 
 const AppContent: React.FC = () => {
-  const { activeWorkout, expand: expandGymWorkout, startEditSession } = useGymWorkout();
+  const { activeWorkout, displayMode, expand: expandGymWorkout, startEditSession } =
+    useGymWorkoutState();
   const [initialRoute] = useState<ParsedRoute>(() => parseRouteFromHash('today'));
   const [activeTab, setActiveTab] = useState<NavTab>(initialRoute.tab);
   const [homeSubView, setHomeSubView] = useState<HomeSubView>(
@@ -320,12 +324,20 @@ const AppContent: React.FC = () => {
         onClose={() => setGymStartSheetOpen(false)}
       />
 
-      <GymWorkoutOverlay onOpenExerciseDetail={setSelectedExerciseId} />
+      {activeWorkout && displayMode === 'expanded' && (
+        <Suspense fallback={null}>
+          <GymWorkoutOverlay onOpenExerciseDetail={setSelectedExerciseId} />
+        </Suspense>
+      )}
 
-      <ExerciseDetailModal
-        exerciseId={selectedExerciseId}
-        onClose={() => setSelectedExerciseId(null)}
-      />
+      {selectedExerciseId && (
+        <Suspense fallback={null}>
+          <ExerciseDetailModal
+            exerciseId={selectedExerciseId}
+            onClose={() => setSelectedExerciseId(null)}
+          />
+        </Suspense>
+      )}
 
       {quickLogOpen && (
         <Modal
@@ -365,17 +377,15 @@ const AppContent: React.FC = () => {
 };
 
 export const App: React.FC = () => (
-  <MotionConfig reducedMotion="user">
-    <AuthProvider>
-      <TrainingProvider>
-        <TimerProvider>
-          <GymWorkoutProvider>
-            <AppContent />
-          </GymWorkoutProvider>
-        </TimerProvider>
-      </TrainingProvider>
-    </AuthProvider>
-  </MotionConfig>
+  <AuthProvider>
+    <TrainingProvider>
+      <TimerProvider>
+        <GymWorkoutProvider>
+          <AppContent />
+        </GymWorkoutProvider>
+      </TimerProvider>
+    </TrainingProvider>
+  </AuthProvider>
 );
 
 export default App;

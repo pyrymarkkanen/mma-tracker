@@ -1,5 +1,4 @@
 import React, { useRef } from 'react';
-import { motion, PanInfo, useMotionValue, useTransform } from 'framer-motion';
 import { ArrowLeftRight, ExternalLink, Plus, Target } from 'lucide-react';
 import {
   PROFICIENCY_LABELS,
@@ -24,6 +23,29 @@ interface TechniqueRowProps {
 }
 
 const SWIPE_THRESHOLD = 56;
+const MAX_SWIPE_OFFSET = 88;
+const DRAG_ACTIVATION_PX = 8;
+
+function clampSwipeOffset(dx: number): number {
+  if (dx > MAX_SWIPE_OFFSET) {
+    return MAX_SWIPE_OFFSET + (dx - MAX_SWIPE_OFFSET) * 0.14;
+  }
+  if (dx < -MAX_SWIPE_OFFSET) {
+    return -MAX_SWIPE_OFFSET + (dx + MAX_SWIPE_OFFSET) * 0.14;
+  }
+  return dx;
+}
+
+function railOpacityFromX(x: number, dir: 'focus' | 'log'): number {
+  if (dir === 'focus') {
+    if (x <= 10) return 0;
+    if (x >= 36) return 1;
+    return (x - 10) / 26;
+  }
+  if (x >= -10) return 0;
+  if (x <= -36) return 1;
+  return (-x - 10) / 26;
+}
 
 function formatFreshnessText(
   days: number | null,
@@ -50,9 +72,16 @@ export const TechniqueRow: React.FC<TechniqueRowProps> = React.memo(
     const freshness = formatFreshnessText(stat.daysSinceLastPracticed, stat.isRusty);
     const safeVideoUrl = technique.videoUrl ? sanitizeSafeUrl(technique.videoUrl) : undefined;
     const didDragRef = useRef(false);
-    const x = useMotionValue(0);
-    const focusRailOpacity = useTransform(x, [0, 10, 36], [0, 0, 1]);
-    const logRailOpacity = useTransform(x, [-36, -10, 0], [1, 0, 0]);
+    const surfaceRef = useRef<HTMLDivElement>(null);
+    const focusRailRef = useRef<HTMLSpanElement>(null);
+    const logRailRef = useRef<HTMLSpanElement>(null);
+    const dragStateRef = useRef<{
+      pointerId: number;
+      startX: number;
+      startY: number;
+      lastX: number;
+      axisLocked: 'none' | 'x' | 'y';
+    } | null>(null);
 
     const subMetaItems: React.ReactNode[] = [];
     if (stanceAware) {
@@ -98,21 +127,109 @@ export const TechniqueRow: React.FC<TechniqueRowProps> = React.memo(
       );
     }
 
-    const handleDragStart = () => {
-      didDragRef.current = true;
+    const resetDragVisuals = (animateBack: boolean) => {
+      const surface = surfaceRef.current;
+      const focusRail = focusRailRef.current;
+      const logRail = logRailRef.current;
+      if (surface) {
+        surface.style.transition = animateBack
+          ? 'transform 0.2s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1))'
+          : 'none';
+        surface.style.transform = 'translate3d(0px, 0px, 0px)';
+      }
+      if (focusRail) {
+        focusRail.style.transition = animateBack ? 'opacity 0.2s ease-out' : 'none';
+        focusRail.style.opacity = '0';
+      }
+      if (logRail) {
+        logRail.style.transition = animateBack ? 'opacity 0.2s ease-out' : 'none';
+        logRail.style.opacity = '0';
+      }
     };
 
-    const handleDragEnd = (_event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
-      if (info.offset.x <= -SWIPE_THRESHOLD) {
+    const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if ((e.target as HTMLElement | null)?.closest('a')) return;
+      dragStateRef.current = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        lastX: 0,
+        axisLocked: 'none',
+      };
+    };
+
+    const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+      const state = dragStateRef.current;
+      if (!state || state.pointerId !== e.pointerId) return;
+      const dx = e.clientX - state.startX;
+      const dy = e.clientY - state.startY;
+
+      if (state.axisLocked === 'none') {
+        if (Math.abs(dx) < DRAG_ACTIVATION_PX && Math.abs(dy) < DRAG_ACTIVATION_PX) {
+          return;
+        }
+        if (Math.abs(dx) > Math.abs(dy)) {
+          state.axisLocked = 'x';
+          didDragRef.current = true;
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+            // Ignore capture errors in synthetic test environments
+          }
+          if (surfaceRef.current) surfaceRef.current.style.transition = 'none';
+          if (focusRailRef.current) focusRailRef.current.style.transition = 'none';
+          if (logRailRef.current) logRailRef.current.style.transition = 'none';
+        } else {
+          state.axisLocked = 'y';
+          return;
+        }
+      }
+
+      if (state.axisLocked !== 'x') return;
+
+      state.lastX = dx;
+      const clamped = clampSwipeOffset(dx);
+      if (surfaceRef.current) {
+        surfaceRef.current.style.transform = `translate3d(${clamped}px, 0px, 0px)`;
+      }
+      if (focusRailRef.current) {
+        focusRailRef.current.style.opacity = String(railOpacityFromX(clamped, 'focus'));
+      }
+      if (logRailRef.current) {
+        logRailRef.current.style.opacity = String(railOpacityFromX(clamped, 'log'));
+      }
+    };
+
+    const finishDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+      const state = dragStateRef.current;
+      if (!state || state.pointerId !== e.pointerId) return;
+      dragStateRef.current = null;
+
+      if (state.axisLocked !== 'x') return;
+
+      try {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore capture errors
+      }
+
+      const finalDx = state.lastX;
+      resetDragVisuals(true);
+
+      if (finalDx <= -SWIPE_THRESHOLD) {
         triggerHaptic('swipeAction');
         onQuickLog({
           topicId: technique.topicId,
           techniqueId: technique.id,
         });
-      } else if (info.offset.x >= SWIPE_THRESHOLD) {
+      } else if (finalDx >= SWIPE_THRESHOLD) {
         triggerHaptic('swipeAction');
         onToggleFocus(technique.id);
       }
+
       window.setTimeout(() => {
         didDragRef.current = false;
       }, 120);
@@ -122,27 +239,23 @@ export const TechniqueRow: React.FC<TechniqueRowProps> = React.memo(
       <div className="tech-row">
         {/* Background swipe reveal rails */}
         <div className="tech-row-swipe-bg" aria-hidden="true">
-          <motion.span className="tech-row-swipe-focus" style={{ opacity: focusRailOpacity }}>
+          <span ref={focusRailRef} className="tech-row-swipe-focus" style={{ opacity: 0 }}>
             <Target size={14} />
             {isFocused ? 'Poista focus' : 'Focus'}
-          </motion.span>
-          <motion.span className="tech-row-swipe-log" style={{ opacity: logRailOpacity }}>
+          </span>
+          <span ref={logRailRef} className="tech-row-swipe-log" style={{ opacity: 0 }}>
             <Plus size={14} />
             Kirjaa
-          </motion.span>
+          </span>
         </div>
 
-        <motion.div
+        <div
+          ref={surfaceRef}
           className="tech-row-surface"
-          style={{ x }}
-          drag="x"
-          dragDirectionLock
-          dragConstraints={{ left: -88, right: 88 }}
-          dragElastic={0.14}
-          dragSnapToOrigin
-          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-          onDragStart={handleDragStart}
-          onDragEnd={handleDragEnd}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={finishDrag}
+          onPointerCancel={finishDrag}
           onClick={(e) => {
             if (didDragRef.current) return;
             if ((e.target as HTMLElement).closest('button, a')) return;
@@ -235,7 +348,7 @@ export const TechniqueRow: React.FC<TechniqueRowProps> = React.memo(
               <Plus size={16} />
             </button>
           </div>
-        </motion.div>
+        </div>
       </div>
     );
   }

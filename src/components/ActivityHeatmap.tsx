@@ -3,6 +3,7 @@ import { Edit3, PlusCircle, X } from 'lucide-react';
 import { useTraining } from '../context/TrainingContext';
 import { SESSION_TYPE_LABELS, TrainingSession } from '../types/training';
 import {
+  formatFiDate,
   getHeatmapData,
   getSessionLoad,
   HeatmapCell,
@@ -40,16 +41,10 @@ function getRpeTone(rpe: number): 'low' | 'mid' | 'hard' | 'max' {
 }
 
 function formatFinnishDate(dateStr: string): string {
-  const d = parseISODate(dateStr);
-  return d.toLocaleDateString('fi-FI', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'numeric',
-    year: 'numeric',
-  });
+  return formatFiDate(dateStr, true);
 }
 
-export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
+export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = React.memo(({
   sessions,
   onSelectDayLog,
   onEditSession,
@@ -86,20 +81,22 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
   const topicMap = useMemo(() => new Map(data.topics.map((t) => [t.id, t])), [data.topics]);
   const techMap = useMemo(() => new Map(data.techniques.map((t) => [t.id, t])), [data.techniques]);
 
-  const { cellMap, orderedDates, coordMap } = useMemo(() => {
+  const { cellMap, orderedDates, coordMap, formattedDateMap } = useMemo(() => {
     const map = new Map<string, HeatmapCell>();
     const dates: string[] = [];
     const coords = new Map<string, { wIdx: number; dIdx: number }>();
+    const formatted = new Map<string, string>();
     weeks.forEach((week, wIdx) => {
       week.cells.forEach((cell, dIdx) => {
         map.set(cell.date, cell);
         coords.set(cell.date, { wIdx, dIdx });
+        formatted.set(cell.date, formatFinnishDate(cell.date));
         if (!cell.isFuture) {
           dates.push(cell.date);
         }
       });
     });
-    return { cellMap: map, orderedDates: dates, coordMap: coords };
+    return { cellMap: map, orderedDates: dates, coordMap: coords, formattedDateMap: formatted };
   }, [weeks]);
 
   const tabTargetDate = useMemo(() => {
@@ -255,7 +252,7 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
                   const isSelected = selectedDate === cell.date;
                   const isToday = cell.date === todayStr;
                   const countLabel = cell.count === 1 ? '1 treeni' : `${cell.count} treeniä`;
-                  const fiDate = formatFinnishDate(cell.date);
+                  const fiDate = formattedDateMap.get(cell.date) ?? formatFinnishDate(cell.date);
                   const ariaLabel = cell.isFuture
                     ? `${fiDate}: tuleva päivä`
                     : cell.count > 0
@@ -437,4 +434,5 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = ({
       )}
     </div>
   );
-};
+});
+ActivityHeatmap.displayName = 'ActivityHeatmap';

@@ -1,5 +1,4 @@
 import React from 'react';
-import { motion } from 'framer-motion';
 import { AcwrResult, AcwrStatus, formatDecimalFi } from '../../utils/analytics';
 
 interface AcwrCalibratedGaugeProps {
@@ -189,10 +188,9 @@ export const AcwrCalibratedGauge: React.FC<AcwrCalibratedGaugeProps> = React.mem
 
           {/* Animated indicator needle */}
           {needleX !== null && (
-            <motion.g
-              initial={false}
-              animate={{ x: needleX }}
-              transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+            <g
+              className="acwr-needle-group"
+              style={{ transform: `translateX(${needleX}px)` }}
             >
               <polygon
                 points="-4,2 4,2 0,8"
@@ -207,7 +205,7 @@ export const AcwrCalibratedGauge: React.FC<AcwrCalibratedGaugeProps> = React.mem
                 strokeLinecap="round"
                 className={`acwr-needle-stem ${meta.toneClass}`}
               />
-            </motion.g>
+            </g>
           )}
         </svg>
       </div>

@@ -11,7 +11,7 @@ entity: src/data/defaultSeed.ts
 
 # defaultSeed (Oletus- ja esimerkkidata)
 
-Tarjoaa sovelluksen aloituspohjan (`createInitialAppData`) sekä 26 treenin esimerkkidatan (`createDemoAppData`), jossa osa tekniikoista on tarkoituksella yli 21 päivää tauolla ja sparrimerkinnät sisältävät erämäärät (`sparringRounds`, `roundDurationMinutes`).
+Tarjoaa sovelluksen aloituspohjan (`createInitialAppData`) sekä laiskasti ladattavan esimerkkidatan (`createDemoAppData` tiedostossa `src/data/demoSeed.ts`, uudelleenviety `defaultSeed.ts`:stä), jossa osa tekniikoista on tarkoituksella yli 21 päivää tauolla ja sparrimerkinnät sisältävät erämäärät (`sparringRounds`, `roundDurationMinutes`).
 
 ## Why this shape
 
@@ -22,7 +22,7 @@ Oletusaiheilla (`topic-boxing` jne.) ja -tekniikoilla (`tech-jab` jne.) on **det
 - `DEFAULT_TOPICS`: 7 aihetta (6 `mma`, 1 `other`)
 - `DEFAULT_TECHNIQUES`: 28 tekniikkaa (sisältäen `positionTag`- ja `relatedTechniqueIds`-esimerkkiketjuja)
 - `createInitialAppData()`: oletusaiheet + oletustekniikat + tyhjä `sessions: []`
-- `createDemoAppData(referenceDate)`: luo 26 treeniä (sisältäen `sparringRounds`/`roundDurationMinutes`-esimerkkejä) suhteessa `referenceDate`-päivään
+- `createDemoAppData(referenceDate)` (`src/data/demoSeed.ts`, re-export `defaultSeed.ts`:stä): luo esimerkkidatan dynaamisella `import()`-latauksella suhteessa `referenceDate`-päivään
 
 Citations: `src/data/defaultSeed.ts:4-12`, `src/data/defaultSeed.ts:16-252`, `src/data/defaultSeed.ts:254-261`, `src/data/defaultSeed.ts:273-535`
 

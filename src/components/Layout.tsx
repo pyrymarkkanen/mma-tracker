@@ -1,5 +1,4 @@
 import React, { useMemo, useRef } from 'react';
-import { motion } from 'framer-motion';
 import {
   Activity,
   AlertCircle,
@@ -17,9 +16,9 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { useGymWorkout } from '../context/GymWorkoutContext';
-import { useTimer } from '../context/TimerContext';
-import { useTraining } from '../context/TrainingContext';
+import { useGymWorkoutState } from '../context/GymWorkoutContext';
+import { useTimerSessionActive } from '../context/TimerContext';
+import { useSyncStatus, useToast } from '../context/TrainingContext';
 import { useElasticOverscroll } from '../hooks/useElasticOverscroll';
 import { triggerHaptic } from '../utils/haptics';
 import { GymMiniBar } from './gym/GymMiniBar';
@@ -46,6 +45,69 @@ const PRIMARY_NAV_ITEMS: { id: Exclude<NavTab, 'settings'>; label: string; icon:
   { id: 'history', label: 'Historia', icon: CalendarDays },
 ];
 
+const ToastHost: React.FC = React.memo(() => {
+  const { toast, dismissToast, setToastPaused } = useToast();
+  if (!toast) return null;
+
+  return (
+    <div
+      key={toast.id}
+      role={toast.variant === 'error' ? 'alert' : 'status'}
+      aria-live={toast.variant === 'error' ? 'assertive' : 'polite'}
+      className={`toast ${
+        toast.variant === 'error'
+          ? 'toast-error'
+          : toast.variant === 'success'
+            ? 'toast-success'
+            : 'toast-info'
+      }`}
+      onMouseEnter={() => setToastPaused(true)}
+      onMouseLeave={() => setToastPaused(false)}
+      onFocus={() => setToastPaused(true)}
+      onBlur={() => setToastPaused(false)}
+    >
+      <div className="toast-content">
+        {toast.variant === 'success' && (
+          <CheckCircle2 size={16} strokeWidth={1.6} className="toast-icon-success" />
+        )}
+        {toast.variant === 'error' && (
+          <AlertCircle size={16} strokeWidth={1.6} className="toast-icon-error" />
+        )}
+        {toast.variant === 'info' && (
+          <Info size={16} strokeWidth={1.6} className="toast-icon-info" />
+        )}
+        <span>{toast.text}</span>
+      </div>
+      <div className="toast-actions">
+        {toast.actionLabel && toast.onAction && (
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm toast-action-btn"
+            onClick={toast.onAction}
+          >
+            {toast.actionLabel}
+          </button>
+        )}
+        <button
+          type="button"
+          className="toast-close-btn"
+          onClick={dismissToast}
+          aria-label="Sulje ilmoitus"
+        >
+          <X size={15} />
+        </button>
+      </div>
+      {toast.actionLabel && (
+        <div
+          className="toast-progress"
+          style={{ animationDuration: `${toast.durationMs}ms` }}
+        />
+      )}
+    </div>
+  );
+});
+ToastHost.displayName = 'ToastHost';
+
 export const Layout: React.FC<LayoutProps> = ({
   activeTab,
   quickLogOpen,
@@ -55,17 +117,14 @@ export const Layout: React.FC<LayoutProps> = ({
   children,
 }) => {
   const { user, isConfigured } = useAuth();
-  const { isSessionInProgress } = useTimer();
-  const { activeWorkout, displayMode } = useGymWorkout();
+  const isSessionInProgress = useTimerSessionActive();
+  const { activeWorkout, displayMode } = useGymWorkoutState();
   const {
-    toast,
-    dismissToast,
-    setToastPaused,
     syncStatus,
     syncError,
     hasPendingChanges,
     syncNow,
-  } = useTraining();
+  } = useSyncStatus();
 
   const mainContentRef = useRef<HTMLElement>(null);
   useElasticOverscroll({
@@ -274,14 +333,9 @@ export const Layout: React.FC<LayoutProps> = ({
             aria-haspopup="dialog"
             className={`bottom-nav-btn bottom-nav-btn-primary ${quickLogOpen ? 'active' : ''}`}
           >
-            <motion.span
-              className="bottom-nav-fab"
-              whileTap={{ scale: 0.96 }}
-              transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-              aria-hidden="true"
-            >
+            <span className="bottom-nav-fab" aria-hidden="true">
               <Plus size={20} strokeWidth={1.75} />
-            </motion.span>
+            </span>
           </button>
 
           {PRIMARY_NAV_ITEMS.slice(2).map((item) => {
@@ -304,62 +358,7 @@ export const Layout: React.FC<LayoutProps> = ({
           })}
         </nav>
 
-        {toast && (
-          <div
-            key={toast.id}
-            role={toast.variant === 'error' ? 'alert' : 'status'}
-            aria-live={toast.variant === 'error' ? 'assertive' : 'polite'}
-            className={`toast ${
-              toast.variant === 'error'
-                ? 'toast-error'
-                : toast.variant === 'success'
-                  ? 'toast-success'
-                  : 'toast-info'
-            }`}
-            onMouseEnter={() => setToastPaused(true)}
-            onMouseLeave={() => setToastPaused(false)}
-            onFocus={() => setToastPaused(true)}
-            onBlur={() => setToastPaused(false)}
-          >
-            <div className="toast-content">
-              {toast.variant === 'success' && (
-                <CheckCircle2 size={16} strokeWidth={1.6} className="toast-icon-success" />
-              )}
-              {toast.variant === 'error' && (
-                <AlertCircle size={16} strokeWidth={1.6} className="toast-icon-error" />
-              )}
-              {toast.variant === 'info' && (
-                <Info size={16} strokeWidth={1.6} className="toast-icon-info" />
-              )}
-              <span>{toast.text}</span>
-            </div>
-            <div className="toast-actions">
-              {toast.actionLabel && toast.onAction && (
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm toast-action-btn"
-                  onClick={toast.onAction}
-                >
-                  {toast.actionLabel}
-                </button>
-              )}
-              <button
-                type="button"
-                className="toast-close-btn"
-                onClick={dismissToast}
-                aria-label="Sulje ilmoitus"
-              >
-                <X size={15} />
-              </button>
-            </div>
-            {toast.actionLabel && (
-              <div
-                className="toast-progress"
-                style={{ animationDuration: `${toast.durationMs}ms` }}
-              />
-            )}
-          </div>
-        )}
+        <ToastHost />
       </div>
     </HeaderActionsContext.Provider>
   );

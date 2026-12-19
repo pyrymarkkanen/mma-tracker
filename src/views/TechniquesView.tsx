@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
 import {
   ChevronDown,
   Layers,
@@ -517,10 +516,8 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
                 onKeyDown={(e) => handleStatusTabKeyDown(e, idx)}
               >
                 {isSelected && (
-                  <motion.span
-                    layoutId="tech-kpi-active-bg"
+                  <span
                     className="tech-kpi-pill-indicator"
-                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                     aria-hidden="true"
                   />
                 )}

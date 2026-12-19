@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { motion } from 'framer-motion';
 import { Check, SlidersHorizontal, X } from 'lucide-react';
 import { UserPreferences, WeeklyGoalMode } from '../../types/training';
 import {
@@ -176,11 +175,9 @@ export const TodayHero: React.FC<TodayHeroProps> = React.memo(
                   </div>
                 ) : (
                   <div className="today-goal-scale-track">
-                    <motion.div
+                    <div
                       className="today-goal-scale-fill"
-                      initial={false}
-                      animate={{ width: `${Math.round(goalProgress * 100)}%` }}
-                      transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+                      style={{ width: `${Math.round(goalProgress * 100)}%` }}
                     />
                   </div>
                 )}

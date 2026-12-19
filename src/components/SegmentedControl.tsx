@@ -1,5 +1,4 @@
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
 
 export interface SegmentedOption<T extends string> {
   value: T;
@@ -26,11 +25,6 @@ interface IndicatorRect {
   height: number;
 }
 
-const INDICATOR_TRANSITION = {
-  duration: 0.2,
-  ease: [0.22, 1, 0.36, 1] as const,
-};
-
 /** Segmented control with a container-local sliding indicator and keyboard navigation. */
 export function SegmentedControl<T extends string>({
   options,
@@ -45,6 +39,7 @@ export function SegmentedControl<T extends string>({
   const containerRef = useRef<HTMLDivElement>(null);
   const btnRefs = useRef<Map<T, HTMLButtonElement>>(new Map());
   const [indicatorRect, setIndicatorRect] = useState<IndicatorRect | null>(null);
+  const hasMeasuredRef = useRef(false);
 
   const measureIndicator = useCallback(() => {
     const btn = btnRefs.current.get(value);
@@ -100,6 +95,10 @@ export function SegmentedControl<T extends string>({
   };
 
   const hasIndicator = Boolean(indicatorRect && indicatorRect.width > 0 && indicatorRect.height > 0);
+  const animateIndicator = hasMeasuredRef.current;
+  if (hasIndicator && !hasMeasuredRef.current) {
+    hasMeasuredRef.current = true;
+  }
 
   const rootClass = [
     'segmented-control',
@@ -114,16 +113,13 @@ export function SegmentedControl<T extends string>({
   return (
     <div ref={containerRef} className={rootClass} role={role} aria-label={ariaLabel}>
       {hasIndicator && indicatorRect && (
-        <motion.span
-          className="segmented-btn-indicator"
-          initial={false}
-          animate={{
-            x: indicatorRect.left,
-            y: indicatorRect.top,
+        <span
+          className={`segmented-btn-indicator${animateIndicator ? ' is-animated' : ''}`}
+          style={{
+            transform: `translate3d(${indicatorRect.left}px, ${indicatorRect.top}px, 0)`,
             width: indicatorRect.width,
             height: indicatorRect.height,
           }}
-          transition={INDICATOR_TRANSITION}
           aria-hidden="true"
         />
       )}

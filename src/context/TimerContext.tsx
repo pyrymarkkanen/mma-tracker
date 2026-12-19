@@ -57,6 +57,7 @@ interface TimerContextValue {
 }
 
 const TimerContext = createContext<TimerContextValue | null>(null);
+const TimerActiveContext = createContext<boolean>(false);
 
 export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { data, preferences } = useTraining();
@@ -547,46 +548,85 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             ? 'timer-phase-finished'
             : '';
 
+  const value = useMemo<TimerContextValue>(
+    () => ({
+      allPresets,
+      activePresetId,
+      rounds,
+      workSeconds,
+      restSeconds,
+      prepSeconds,
+      soundEnabled,
+      soundStyle,
+      phase,
+      currentRound,
+      remainingSeconds,
+      running,
+      completedRounds,
+      wakeLockActive,
+      isSessionInProgress,
+      totalRemainingWorkoutSeconds,
+      nextPhaseText,
+      progressPercent,
+      phaseLabel,
+      phaseClass,
+      startOrPause,
+      advancePhase,
+      reset,
+      applyPreset,
+      setRounds,
+      setWorkSeconds,
+      setRestSeconds,
+      setPrepSeconds,
+      setSoundStyle,
+      toggleSound,
+      buildQuickLogPreselect,
+    }),
+    [
+      allPresets,
+      activePresetId,
+      rounds,
+      workSeconds,
+      restSeconds,
+      prepSeconds,
+      soundEnabled,
+      soundStyle,
+      phase,
+      currentRound,
+      remainingSeconds,
+      running,
+      completedRounds,
+      wakeLockActive,
+      isSessionInProgress,
+      totalRemainingWorkoutSeconds,
+      nextPhaseText,
+      progressPercent,
+      phaseLabel,
+      phaseClass,
+      startOrPause,
+      advancePhase,
+      reset,
+      applyPreset,
+      setRounds,
+      setWorkSeconds,
+      setRestSeconds,
+      setPrepSeconds,
+      setSoundStyle,
+      toggleSound,
+      buildQuickLogPreselect,
+    ]
+  );
+
   return (
-    <TimerContext.Provider
-      value={{
-        allPresets,
-        activePresetId,
-        rounds,
-        workSeconds,
-        restSeconds,
-        prepSeconds,
-        soundEnabled,
-        soundStyle,
-        phase,
-        currentRound,
-        remainingSeconds,
-        running,
-        completedRounds,
-        wakeLockActive,
-        isSessionInProgress,
-        totalRemainingWorkoutSeconds,
-        nextPhaseText,
-        progressPercent,
-        phaseLabel,
-        phaseClass,
-        startOrPause,
-        advancePhase,
-        reset,
-        applyPreset,
-        setRounds,
-        setWorkSeconds,
-        setRestSeconds,
-        setPrepSeconds,
-        setSoundStyle,
-        toggleSound,
-        buildQuickLogPreselect,
-      }}
-    >
-      {children}
-    </TimerContext.Provider>
+    <TimerActiveContext.Provider value={isSessionInProgress}>
+      <TimerContext.Provider value={value}>{children}</TimerContext.Provider>
+    </TimerActiveContext.Provider>
   );
 };
+
+export function useTimerSessionActive(): boolean {
+  return useContext(TimerActiveContext);
+}
 
 export function useTimer(): TimerContextValue {
   const ctx = useContext(TimerContext);
