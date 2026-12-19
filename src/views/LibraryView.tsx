@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { MobileHeaderActions } from '../components/MobileHeaderActions';
 import { SegmentedControl } from '../components/SegmentedControl';
+import { useTabDirection } from '../hooks/useTabDirection';
 import { QuickLogPreselect } from '../types/training';
 import { TechniquesView } from './TechniquesView';
 
@@ -31,6 +32,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onOpenExerciseDetail,
 }) => {
   const [section, setSection] = useState<LibrarySection>(() => loadSavedLibrarySection());
+  const sectionDir = useTabDirection(section, ['mma', 'strength'] as const);
 
   useEffect(() => {
     try {
@@ -65,18 +67,28 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       </div>
 
       {section === 'mma' ? (
-        <TechniquesView embedded onQuickLog={onQuickLog} />
-      ) : (
-        <Suspense
-          fallback={
-            <div className="view-skeleton" aria-busy="true" aria-label="Ladataan voimakirjastoa">
-              <div className="skeleton-card skeleton-card-brief" />
-              <div className="skeleton-card skeleton-card-tall" />
-            </div>
-          }
+        <div
+          key="mma"
+          className={`tab-panel-slide ${sectionDir !== 'none' ? `is-dir-${sectionDir}` : ''}`}
         >
-          <GymLibraryPanel onOpenExerciseDetail={onOpenExerciseDetail} />
-        </Suspense>
+          <TechniquesView embedded onQuickLog={onQuickLog} />
+        </div>
+      ) : (
+        <div
+          key="strength"
+          className={`tab-panel-slide ${sectionDir !== 'none' ? `is-dir-${sectionDir}` : ''}`}
+        >
+          <Suspense
+            fallback={
+              <div className="view-skeleton" aria-busy="true" aria-label="Ladataan voimakirjastoa">
+                <div className="skeleton-card skeleton-card-brief" />
+                <div className="skeleton-card skeleton-card-tall" />
+              </div>
+            }
+          >
+            <GymLibraryPanel onOpenExerciseDetail={onOpenExerciseDetail} />
+          </Suspense>
+        </div>
       )}
     </div>
   );

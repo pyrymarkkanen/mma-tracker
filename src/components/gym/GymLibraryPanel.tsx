@@ -15,6 +15,7 @@ import { getGymExerciseSummaries } from '../../utils/gymAnalytics';
 import { triggerHaptic } from '../../utils/haptics';
 import { Modal } from '../Modal';
 import { SegmentedControl } from '../SegmentedControl';
+import { SmoothCollapse } from '../SmoothCollapse';
 import { CustomGymExerciseModal, DeleteCustomGymExerciseDialog } from './CustomGymExerciseModal';
 
 interface GymLibraryPanelProps {
@@ -398,7 +399,7 @@ export const GymLibraryPanel: React.FC<GymLibraryPanelProps> = ({ onOpenExercise
                   </span>
                 </button>
 
-                {!isCollapsed && (
+                <SmoothCollapse open={!isCollapsed}>
                   <div className="tech-canvas-list">
                     {group.items.map((ex) => {
                       const summary = exerciseSummaryMap.get(ex.id);
@@ -509,7 +510,7 @@ export const GymLibraryPanel: React.FC<GymLibraryPanelProps> = ({ onOpenExercise
                       );
                     })}
                   </div>
-                )}
+                </SmoothCollapse>
               </section>
             );
           })}

@@ -7,6 +7,7 @@ import { WeekRhythmStrip } from '../components/dashboard/WeekRhythmStrip';
 import { MobileHeaderActions } from '../components/MobileHeaderActions';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { useTraining } from '../context/TrainingContext';
+import { useTabDirection } from '../hooks/useTabDirection';
 import {
   PROFICIENCY_LABELS,
   QuickLogPreselect,
@@ -254,6 +255,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const hasAnySessions = data.sessions.length > 0;
   const todayParts = useMemo(() => formatTodayParts(todayKey), [todayKey]);
   const isTrendsView = hasAnySessions && subView === 'trends';
+  const subViewDir = useTabDirection(subView, ['today', 'trends'] as const);
 
   return (
     <div className="stack-sm home-view-root">
@@ -354,32 +356,45 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </>
       ) : subView === 'trends' ? (
-        <Suspense fallback={<TrendsSkeleton />}>
-          <TrendsPanel
-            todayKey={todayKey}
-            acwr={acwr}
-            range={trendsRange}
-            onChangeRange={setTrendsRange}
-            allRustyTechniques={allRustyTechniques}
-            allUnpracticedTechniques={allUnpracticedTechniques}
-            onQuickLog={onQuickLog}
-            onEditSession={onEditSession}
-            onOpenTechniques={onOpenTechniques}
-            onOpenExerciseDetail={onOpenExerciseDetail}
-          />
-        </Suspense>
+        <div
+          key="trends"
+          className={`tab-panel-slide ${subViewDir !== 'none' ? `is-dir-${subViewDir}` : ''}`}
+        >
+          <Suspense fallback={<TrendsSkeleton />}>
+            <TrendsPanel
+              todayKey={todayKey}
+              acwr={acwr}
+              range={trendsRange}
+              onChangeRange={setTrendsRange}
+              allRustyTechniques={allRustyTechniques}
+              allUnpracticedTechniques={allUnpracticedTechniques}
+              onQuickLog={onQuickLog}
+              onEditSession={onEditSession}
+              onOpenTechniques={onOpenTechniques}
+              onOpenExerciseDetail={onOpenExerciseDetail}
+            />
+          </Suspense>
+        </div>
       ) : (
-        <div className="today-stack">
-          <TodayHero
-            preferences={preferences}
-            weekProgress={weekProgress}
-            weekDays={weekDays}
-            acwr={acwr}
-            onSavePreferences={updatePreferences}
-            onNotify={(msg) => showToast(msg)}
-          />
+        <div
+          key="today"
+          className={`today-stack tab-panel-slide ${subViewDir !== 'none' ? `is-dir-${subViewDir}` : ''}`}
+        >
+          <div className="stagger-item" style={{ '--stagger-i': 0 } as React.CSSProperties}>
+            <TodayHero
+              preferences={preferences}
+              weekProgress={weekProgress}
+              weekDays={weekDays}
+              acwr={acwr}
+              onSavePreferences={updatePreferences}
+              onNotify={(msg) => showToast(msg)}
+            />
+          </div>
 
-          <div className="today-secondary-grid">
+          <div
+            className="today-secondary-grid stagger-item"
+            style={{ '--stagger-i': 1 } as React.CSSProperties}
+          >
             <WeekRhythmStrip
               weekDays={weekDays}
               currentWeekStreak={currentWeekStreak}
@@ -401,14 +416,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             />
           </div>
 
-          <SmartInsightsSection
-            nudges={proficiencyNudges}
-            onPromote={(techId, techName, suggestedLevel) => {
-              updateTechnique(techId, { proficiency: suggestedLevel });
-              showToast(`${techName}: ${PROFICIENCY_LABELS[suggestedLevel]}`);
-            }}
-            onDismissNudge={dismissProficiencyNudge}
-          />
+          <div className="stagger-item" style={{ '--stagger-i': 2 } as React.CSSProperties}>
+            <SmartInsightsSection
+              nudges={proficiencyNudges}
+              onPromote={(techId, techName, suggestedLevel) => {
+                updateTechnique(techId, { proficiency: suggestedLevel });
+                showToast(`${techName}: ${PROFICIENCY_LABELS[suggestedLevel]}`);
+              }}
+              onDismissNudge={dismissProficiencyNudge}
+            />
+          </div>
         </div>
       )}
     </div>

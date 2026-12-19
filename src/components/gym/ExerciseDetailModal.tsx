@@ -13,7 +13,9 @@ import { CustomGymExerciseModal, DeleteCustomGymExerciseDialog } from './CustomG
 
 interface ExerciseDetailModalProps {
   exerciseId: string | null;
+  open?: boolean;
   onClose: () => void;
+  onAfterClose?: () => void;
 }
 
 type DetailTab = 'charts' | 'history' | 'note';
@@ -34,7 +36,9 @@ function formatShortDate(isoDate: string): string {
 
 export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
   exerciseId,
+  open,
   onClose,
+  onAfterClose,
 }) => {
   const titleId = useId();
   const { data, preferences, togglePinnedGymExercise, setGymExerciseNote, showToast } =
@@ -110,8 +114,9 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
   return (
     <>
       <Modal
-        open={Boolean(exerciseId)}
+        open={open ?? Boolean(exerciseId)}
         onClose={onClose}
+        onAfterClose={onAfterClose}
         labelledBy={titleId}
         cardClassName="modal-card-wide exercise-detail-modal"
       >

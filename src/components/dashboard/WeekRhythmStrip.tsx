@@ -48,7 +48,7 @@ export const WeekRhythmStrip: React.FC<WeekRhythmStripProps> = React.memo(
         </div>
 
         <div className="week-rhythm-grid">
-          {weekDays.map((day) => {
+          {weekDays.map((day, idx) => {
             const hasTraining = day.sessionCount > 0;
             const fillPct = hasTraining
               ? Math.max(22, Math.round((day.minutes / maxMinutes) * 100))
@@ -78,8 +78,8 @@ export const WeekRhythmStrip: React.FC<WeekRhythmStripProps> = React.memo(
                 <div className="week-rhythm-bar-track" aria-hidden="true">
                   {hasTraining && (
                     <div
-                      className="week-rhythm-bar-fill"
-                      style={{ height: `${fillPct}%` }}
+                      className="week-rhythm-bar-fill week-rhythm-bar-animate"
+                      style={{ height: `${fillPct}%`, '--bar-idx': idx } as React.CSSProperties}
                     />
                   )}
                 </div>

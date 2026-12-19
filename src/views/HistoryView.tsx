@@ -14,9 +14,11 @@ import { MobileHeaderActions } from '../components/MobileHeaderActions';
 import { Modal } from '../components/Modal';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { SessionCard } from '../components/SessionCard';
+import { SmoothCollapse } from '../components/SmoothCollapse';
 import { useAuth } from '../context/AuthContext';
 import { useGymWorkout } from '../context/GymWorkoutContext';
 import { useTraining } from '../context/TrainingContext';
+import { useTabDirection } from '../hooks/useTabDirection';
 import {
   QuickLogPreselect,
   SESSION_TYPE_LABELS,
@@ -33,6 +35,7 @@ import {
   toISODate,
 } from '../utils/analytics';
 import { isGymSession, isMmaSession } from '../utils/gymAnalytics';
+import { shouldSkipMotion } from '../utils/motion';
 
 interface HistoryViewProps {
   onEditSession: (session: TrainingSession) => void;
@@ -124,10 +127,21 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   const [categoryFilter, setCategoryFilter] = useState<HistoryCategory>(
     initialFilters.categoryFilter
   );
+  const categoryDir = useTabDirection(categoryFilter, ['all', 'mma', 'strength'] as const);
   const [visibleLimit, setVisibleLimit] = useState(initialFilters.visibleLimit);
   const [topicDrawerOpen, setTopicDrawerOpen] = useState(false);
   const [expandedSessionIds, setExpandedSessionIds] = useState<Set<string>>(() => new Set());
   const [collapsedWeeks, setCollapsedWeeks] = useState<Set<string>>(() => new Set());
+  const [exitingSessionIds, setExitingSessionIds] = useState<Set<string>>(() => new Set());
+  const deleteTimersRef = useRef<Map<string, number>>(new Map());
+
+  useEffect(() => {
+    const timers = deleteTimersRef.current;
+    return () => {
+      timers.forEach((tid) => window.clearTimeout(tid));
+      timers.clear();
+    };
+  }, []);
 
   const toggleRefs = useRef<Map<string, HTMLButtonElement | null>>(new Map());
   const todayStr = useMemo(() => toISODate(new Date()), []);
@@ -315,19 +329,39 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
   const handleDeleteSession = useCallback(
     (sessionId: string) => {
-      const idx = visibleOrderIds.indexOf(sessionId);
-      const nextTargetId =
-        idx !== -1 ? visibleOrderIds[idx + 1] ?? visibleOrderIds[idx - 1] ?? null : null;
+      const performDelete = () => {
+        const idx = visibleOrderIds.indexOf(sessionId);
+        const nextTargetId =
+          idx !== -1 ? visibleOrderIds[idx + 1] ?? visibleOrderIds[idx - 1] ?? null : null;
 
-      deleteSession(sessionId);
+        deleteSession(sessionId);
 
-      requestAnimationFrame(() => {
-        if (nextTargetId && toggleRefs.current.get(nextTargetId)) {
-          toggleRefs.current.get(nextTargetId)?.focus();
-        } else {
-          document.getElementById('main-content')?.focus();
-        }
-      });
+        requestAnimationFrame(() => {
+          if (nextTargetId && toggleRefs.current.get(nextTargetId)) {
+            toggleRefs.current.get(nextTargetId)?.focus();
+          } else {
+            document.getElementById('main-content')?.focus();
+          }
+        });
+      };
+
+      if (shouldSkipMotion()) {
+        performDelete();
+        return;
+      }
+
+      if (deleteTimersRef.current.has(sessionId)) return;
+      setExitingSessionIds((prev) => new Set(prev).add(sessionId));
+      const tid = window.setTimeout(() => {
+        deleteTimersRef.current.delete(sessionId);
+        performDelete();
+        setExitingSessionIds((prev) => {
+          const next = new Set(prev);
+          next.delete(sessionId);
+          return next;
+        });
+      }, 200);
+      deleteTimersRef.current.set(sessionId, tid);
     },
     [visibleOrderIds, deleteSession]
   );
@@ -492,7 +526,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       </div>
 
       {/* Grouped Session List */}
-      <div className="stack-lg">
+      <div
+        key={categoryFilter}
+        className={`stack-lg tab-panel-slide ${
+          categoryDir !== 'none' ? `is-dir-${categoryDir}` : ''
+        }`}
+      >
         {weeklyGroups.map((group) => {
           const isWeekCollapsed = collapsedWeeks.has(group.weekStart);
           const groupYear = parseISODate(group.weekStart).getFullYear();
@@ -524,15 +563,17 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 </span>
               </button>
 
-              {!isWeekCollapsed && (
+              <SmoothCollapse open={!isWeekCollapsed}>
                 <div className="timeline-list-mono">
-                  {group.sessions.map((session) => (
+                  {group.sessions.map((session, sIdx) => (
                     <SessionCard
                       key={session.id}
                       session={session}
                       topicMap={topicMap}
                       techMap={techMap}
                       isExpanded={expandedSessionIds.has(session.id)}
+                      isExiting={exitingSessionIds.has(session.id)}
+                      staggerIndex={sIdx}
                       todayStr={todayStr}
                       yesterdayStr={yesterdayStr}
                       currentYear={currentYear}
@@ -545,7 +586,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     />
                   ))}
                 </div>
-              )}
+              </SmoothCollapse>
             </section>
           );
         })}

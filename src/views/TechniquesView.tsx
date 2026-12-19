@@ -13,6 +13,7 @@ import { CustomSelect } from '../components/CustomSelect';
 import { MobileHeaderActions } from '../components/MobileHeaderActions';
 import { Modal } from '../components/Modal';
 import { SegmentedControl } from '../components/SegmentedControl';
+import { SmoothCollapse } from '../components/SmoothCollapse';
 import { TechniqueDetailModal } from '../components/TechniqueDetailModal';
 import { AddTechniqueModal } from '../components/techniques/AddTechniqueModal';
 import { ManageTopicsModal } from '../components/techniques/ManageTopicsModal';
@@ -604,7 +605,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
                   </span>
                 </button>
 
-                {!isCollapsed && (
+                <SmoothCollapse open={!isCollapsed}>
                   <div className="tech-canvas-list">
                     {group.items.map((stat) => (
                       <TechniqueRow
@@ -619,7 +620,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
                       />
                     ))}
                   </div>
-                )}
+                </SmoothCollapse>
               </section>
             );
           })}

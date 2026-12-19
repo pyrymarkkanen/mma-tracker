@@ -436,7 +436,7 @@ export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = ({
           <div className="telemetry-cell-label">
             <span>PR:t jaksolla</span>
             {summary.prCount > 0 && (
-              <Award size={13} className="strength-kpi-pr-icon" aria-hidden="true" />
+              <Award size={13} className="strength-kpi-pr-icon is-sheen" aria-hidden="true" />
             )}
           </div>
           <div className="telemetry-cell-value-row">
@@ -526,7 +526,11 @@ export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = ({
 
                 <div className="strength-overload-status-col">
                   {row.status.kind !== 'none' && (
-                    <span className={`strength-overload-badge is-${row.status.kind}`}>
+                    <span
+                      className={`strength-overload-badge is-${row.status.kind}${
+                        row.status.kind === 'pr' ? ' is-sheen' : ''
+                      }`}
+                    >
                       {row.status.label}
                     </span>
                   )}

@@ -7,8 +7,10 @@ import { AuthProvider } from './context/AuthContext';
 import { GymWorkoutProvider, useGymWorkoutState } from './context/GymWorkoutContext';
 import { TimerProvider } from './context/TimerContext';
 import { TrainingProvider } from './context/TrainingContext';
+import { useTabDirection } from './hooks/useTabDirection';
 import { QuickLogPreselect, TrainingSession } from './types/training';
 import { isGymSession } from './utils/gymAnalytics';
+import { runViewTransition } from './utils/motion';
 
 const DashboardView = lazy(() => import('./views/DashboardView'));
 const QuickLogView = lazy(() => import('./views/QuickLogView'));
@@ -30,6 +32,7 @@ type HomeSubView = 'today' | 'trends';
 
 const HOME_SUBVIEW_KEY = 'reflexion_home_subview_v1';
 const VALID_TABS = new Set<NavTab>(['today', 'library', 'timer', 'history', 'settings']);
+const TAB_ORDER: readonly NavTab[] = ['today', 'library', 'timer', 'history', 'settings'];
 
 const TAB_TITLES: Record<NavTab, string> = {
   today: 'Tänään — Reflexion',
@@ -144,7 +147,7 @@ function hashForTab(tab: NavTab, subView: HomeSubView): string {
 }
 
 const AppContent: React.FC = () => {
-  const { activeWorkout, displayMode, expand: expandGymWorkout, startEditSession } =
+  const { activeWorkout, expand: expandGymWorkout, startEditSession } =
     useGymWorkoutState();
   const [initialRoute] = useState<ParsedRoute>(() => parseRouteFromHash('today'));
   const [activeTab, setActiveTab] = useState<NavTab>(initialRoute.tab);
@@ -152,16 +155,35 @@ const AppContent: React.FC = () => {
     () => initialRoute.subView ?? readSavedHomeSubView()
   );
   const [quickLogOpen, setQuickLogOpen] = useState<boolean>(initialRoute.quickLog);
+  const [quickLogMounted, setQuickLogMounted] = useState<boolean>(initialRoute.quickLog);
   const [editingSession, setEditingSession] = useState<TrainingSession | null>(null);
   const [preselect, setPreselect] = useState<QuickLogPreselect | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalMounted, setAuthModalMounted] = useState(false);
   const [workoutTypePickerOpen, setWorkoutTypePickerOpen] = useState(false);
   const [gymStartSheetOpen, setGymStartSheetOpen] = useState(false);
   const [selectedExerciseId, setSelectedExerciseId] = useState<string | null>(null);
+  const [renderedExerciseId, setRenderedExerciseId] = useState<string | null>(null);
+
+  const tabDir = useTabDirection(activeTab, TAB_ORDER);
 
   const activeTabRef = useRef<NavTab>(activeTab);
   activeTabRef.current = activeTab;
+  const homeSubViewRef = useRef<HomeSubView>(homeSubView);
+  homeSubViewRef.current = homeSubView;
   const quickLogBeforeCloseRef = useRef<(() => boolean) | null>(null);
+
+  useEffect(() => {
+    if (quickLogOpen) setQuickLogMounted(true);
+  }, [quickLogOpen]);
+
+  useEffect(() => {
+    if (selectedExerciseId) setRenderedExerciseId(selectedExerciseId);
+  }, [selectedExerciseId]);
+
+  useEffect(() => {
+    if (authModalOpen) setAuthModalMounted(true);
+  }, [authModalOpen]);
 
   useEffect(() => {
     saveHomeSubView(homeSubView);
@@ -211,16 +233,25 @@ const AppContent: React.FC = () => {
   };
 
   const handleTabChange = (tab: NavTab) => {
-    setQuickLogOpen(false);
-    setEditingSession(null);
-    setPreselect(null);
-    setActiveTab(tab);
+    const prevIdx = TAB_ORDER.indexOf(activeTabRef.current);
+    const nextIdx = TAB_ORDER.indexOf(tab);
+    const dir =
+      prevIdx !== -1 && nextIdx !== -1 && prevIdx !== nextIdx
+        ? nextIdx > prevIdx
+          ? 'right'
+          : 'left'
+        : 'none';
+    runViewTransition(() => {
+      setQuickLogOpen(false);
+      setActiveTab(tab);
+    }, dir);
     setHashSilentlyIfNeeded(hashForTab(tab, homeSubView));
   };
 
   const handleOpenQuickLog = (opts?: QuickLogPreselect) => {
     setEditingSession(null);
     setPreselect(opts ?? null);
+    setQuickLogMounted(true);
     setQuickLogOpen(true);
     setHashSilentlyIfNeeded('#log');
   };
@@ -232,16 +263,21 @@ const AppContent: React.FC = () => {
     }
     setPreselect(null);
     setEditingSession(session);
+    setQuickLogMounted(true);
     setQuickLogOpen(true);
     setHashSilentlyIfNeeded('#log');
   };
 
   const handleCloseQuickLog = () => {
     setQuickLogOpen(false);
-    setEditingSession(null);
-    setPreselect(null);
     setHashSilentlyIfNeeded(hashForTab(activeTab, homeSubView));
   };
+
+  const handleAfterCloseQuickLog = useCallback(() => {
+    setQuickLogMounted(false);
+    setEditingSession(null);
+    setPreselect(null);
+  }, []);
 
   const handleRequestCloseQuickLog = () => {
     if (quickLogBeforeCloseRef.current && !quickLogBeforeCloseRef.current()) {
@@ -255,12 +291,25 @@ const AppContent: React.FC = () => {
   };
 
   const handleChangeHomeSubView = useCallback((nextSubView: HomeSubView) => {
-    setHomeSubView(nextSubView);
+    const dir =
+      homeSubViewRef.current === nextSubView
+        ? 'none'
+        : nextSubView === 'trends'
+          ? 'right'
+          : 'left';
+    runViewTransition(() => {
+      setHomeSubView(nextSubView);
+    }, dir);
     setHashSilentlyIfNeeded(hashForTab('today', nextSubView));
   }, []);
 
-  const openAuthModal = useCallback(() => setAuthModalOpen(true), []);
+  const openAuthModal = useCallback(() => {
+    setAuthModalMounted(true);
+    setAuthModalOpen(true);
+  }, []);
   const closeAuthModal = useCallback(() => setAuthModalOpen(false), []);
+  const handleAfterCloseAuth = useCallback(() => setAuthModalMounted(false), []);
+  const handleAfterCloseExercise = useCallback(() => setRenderedExerciseId(null), []);
 
   return (
     <>
@@ -272,38 +321,43 @@ const AppContent: React.FC = () => {
         onOpenAuth={openAuthModal}
         onOpenSyncSettings={handleOpenSettings}
       >
-        <ViewErrorBoundary key={activeTab}>
-          <Suspense fallback={<ViewSkeleton />}>
-            {activeTab === 'today' && (
-              <DashboardView
-                subView={homeSubView}
-                onChangeSubView={handleChangeHomeSubView}
-                onQuickLog={handleOpenQuickLog}
-                onEditSession={handleEditSession}
-                onOpenTechniques={() => handleTabChange('library')}
-                onOpenExerciseDetail={setSelectedExerciseId}
-              />
-            )}
-            {activeTab === 'library' && (
-              <LibraryView
-                onQuickLog={handleOpenQuickLog}
-                onOpenExerciseDetail={setSelectedExerciseId}
-              />
-            )}
-            {activeTab === 'timer' && (
-              <TimerView onLogFromTimer={(opts) => handleOpenQuickLog(opts)} />
-            )}
-            {activeTab === 'history' && (
-              <HistoryView
-                onEditSession={handleEditSession}
-                onQuickLog={handleOpenQuickLog}
-                onOpenSettings={handleOpenSettings}
-                onOpenExerciseDetail={setSelectedExerciseId}
-              />
-            )}
-            {activeTab === 'settings' && <SettingsView onOpenAuth={openAuthModal} />}
-          </Suspense>
-        </ViewErrorBoundary>
+        <div
+          key={activeTab}
+          className={`tab-view-stage ${tabDir !== 'none' ? `is-dir-${tabDir}` : ''}`}
+        >
+          <ViewErrorBoundary key={activeTab}>
+            <Suspense fallback={<ViewSkeleton />}>
+              {activeTab === 'today' && (
+                <DashboardView
+                  subView={homeSubView}
+                  onChangeSubView={handleChangeHomeSubView}
+                  onQuickLog={handleOpenQuickLog}
+                  onEditSession={handleEditSession}
+                  onOpenTechniques={() => handleTabChange('library')}
+                  onOpenExerciseDetail={setSelectedExerciseId}
+                />
+              )}
+              {activeTab === 'library' && (
+                <LibraryView
+                  onQuickLog={handleOpenQuickLog}
+                  onOpenExerciseDetail={setSelectedExerciseId}
+                />
+              )}
+              {activeTab === 'timer' && (
+                <TimerView onLogFromTimer={(opts) => handleOpenQuickLog(opts)} />
+              )}
+              {activeTab === 'history' && (
+                <HistoryView
+                  onEditSession={handleEditSession}
+                  onQuickLog={handleOpenQuickLog}
+                  onOpenSettings={handleOpenSettings}
+                  onOpenExerciseDetail={setSelectedExerciseId}
+                />
+              )}
+              {activeTab === 'settings' && <SettingsView onOpenAuth={openAuthModal} />}
+            </Suspense>
+          </ViewErrorBoundary>
+        </div>
       </Layout>
 
       <WorkoutTypePickerModal
@@ -312,7 +366,7 @@ const AppContent: React.FC = () => {
         onSelectMma={() => handleOpenQuickLog()}
         onSelectGym={() => {
           if (activeWorkout) {
-            expandGymWorkout();
+            runViewTransition(expandGymWorkout);
           } else {
             setGymStartSheetOpen(true);
           }
@@ -324,25 +378,28 @@ const AppContent: React.FC = () => {
         onClose={() => setGymStartSheetOpen(false)}
       />
 
-      {activeWorkout && displayMode === 'expanded' && (
+      {activeWorkout && (
         <Suspense fallback={null}>
           <GymWorkoutOverlay onOpenExerciseDetail={setSelectedExerciseId} />
         </Suspense>
       )}
 
-      {selectedExerciseId && (
+      {renderedExerciseId && (
         <Suspense fallback={null}>
           <ExerciseDetailModal
-            exerciseId={selectedExerciseId}
+            exerciseId={renderedExerciseId}
+            open={Boolean(selectedExerciseId)}
             onClose={() => setSelectedExerciseId(null)}
+            onAfterClose={handleAfterCloseExercise}
           />
         </Suspense>
       )}
 
-      {quickLogOpen && (
+      {quickLogMounted && (
         <Modal
           open={quickLogOpen}
           onClose={handleRequestCloseQuickLog}
+          onAfterClose={handleAfterCloseQuickLog}
           labelledBy="quicklog-overlay-title"
           backdropClassName="modal-backdrop-sheet"
           cardClassName="modal-card-sheet"
@@ -367,9 +424,13 @@ const AppContent: React.FC = () => {
         </Modal>
       )}
 
-      {authModalOpen && (
+      {authModalMounted && (
         <Suspense fallback={null}>
-          <AuthModal open={authModalOpen} onClose={closeAuthModal} />
+          <AuthModal
+            open={authModalOpen}
+            onClose={closeAuthModal}
+            onAfterClose={handleAfterCloseAuth}
+          />
         </Suspense>
       )}
     </>

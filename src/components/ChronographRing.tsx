@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { shouldSkipMotion } from '../utils/motion';
 
 export type ChronographTone = 'idle' | 'work' | 'warning' | 'rest' | 'prep' | 'finished';
 
@@ -7,6 +8,7 @@ export interface ChronographRingProps {
   progress: number;
   tone?: ChronographTone;
   pulse?: boolean;
+  sweepKey?: string | number;
   className?: string;
   ariaLabel?: string;
   valueNow?: number;
@@ -53,6 +55,7 @@ export const ChronographRing: React.FC<ChronographRingProps> = React.memo(({
   progress,
   tone = 'idle',
   pulse = false,
+  sweepKey,
   className,
   ariaLabel,
   valueNow,
@@ -65,10 +68,25 @@ export const ChronographRing: React.FC<ChronographRingProps> = React.memo(({
   const activeTicks = Math.ceil(clamped * TICK_COUNT);
   const elapsedTicks = TICK_COUNT - activeTicks;
 
+  const prevSweepKeyRef = useRef<string | number | undefined>(sweepKey);
+  const [isSweeping, setIsSweeping] = useState(false);
+
+  useEffect(() => {
+    const prev = prevSweepKeyRef.current;
+    prevSweepKeyRef.current = sweepKey;
+    if (sweepKey === undefined || prev === sweepKey || shouldSkipMotion()) {
+      return undefined;
+    }
+    setIsSweeping(true);
+    const tid = window.setTimeout(() => setIsSweeping(false), 460);
+    return () => window.clearTimeout(tid);
+  }, [sweepKey]);
+
   const classes = [
     'chronograph-ring',
     `chronograph-tone-${tone}`,
     pulse ? 'chronograph-pulse' : '',
+    isSweeping ? 'is-sweeping' : '',
     className ?? '',
   ]
     .filter(Boolean)
@@ -87,6 +105,7 @@ export const ChronographRing: React.FC<ChronographRingProps> = React.memo(({
 
   return (
     <div className={classes} {...meterProps}>
+      <div className="chronograph-halo" aria-hidden="true" />
       <svg
         className="chronograph-svg"
         viewBox={`0 0 ${VIEWBOX} ${VIEWBOX}`}
@@ -116,6 +135,7 @@ export const ChronographRing: React.FC<ChronographRingProps> = React.memo(({
               className={`chronograph-tick ${isLit ? 'is-lit' : 'is-dim'} ${
                 tick.isCardinal ? 'is-cardinal' : ''
               }`}
+              style={{ '--tick-idx': idx } as React.CSSProperties}
             />
           );
         })}

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -29,10 +29,16 @@ import {
 import {
   calculateWorkoutVolume,
   countCompletedSets,
+  estimateOneRepMax,
+  getExerciseHistory,
   getPreviousExerciseSetsMap,
 } from '../../utils/gymAnalytics';
+import { triggerHaptic } from '../../utils/haptics';
+import { runViewTransition, shouldSkipMotion } from '../../utils/motion';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { CustomSelect } from '../CustomSelect';
+import { RollingNumber } from '../RollingNumber';
+import { SmoothCollapse } from '../SmoothCollapse';
 import { GymExercisePickerModal } from './GymExercisePickerModal';
 import { GymFinishModal } from './GymFinishModal';
 
@@ -84,54 +90,63 @@ interface GymRestBannerProps {
 const GymRestBanner: React.FC<GymRestBannerProps> = React.memo(
   ({ restTimer, adjustRestTimer, skipRestTimer }) => {
     const { restRemainingSeconds, isRestRunning } = useGymWorkoutClock();
-    if (!isRestRunning || !restTimer) return null;
+    const isActive = Boolean(isRestRunning && restTimer);
+    const lastTimerRef = useRef<GymRestTimer | null>(restTimer);
+    if (restTimer) {
+      lastTimerRef.current = restTimer;
+    }
+    const displayTimer = restTimer ?? lastTimerRef.current;
 
     const restProgressPct =
-      restTimer.totalSeconds > 0
-        ? Math.max(0, Math.min(100, (restRemainingSeconds / restTimer.totalSeconds) * 100))
+      displayTimer && displayTimer.totalSeconds > 0
+        ? Math.max(0, Math.min(100, (restRemainingSeconds / displayTimer.totalSeconds) * 100))
         : 0;
 
     return (
-      <div className="gym-rest-banner" role="region" aria-label="Lepoajastin">
-        <div className="gym-rest-banner-progress-track" aria-hidden="true">
-          <div
-            className="gym-rest-banner-progress-fill"
-            style={{ width: `${restProgressPct}%` }}
-          />
-        </div>
-        <div className="gym-rest-banner-row">
-          <div className="gym-rest-banner-clock-wrap">
-            <Timer size={15} />
-            <span className="gym-rest-banner-label">Lepo</span>
-            <span className="gym-rest-banner-clock tabular-nums">
-              {formatClock(restRemainingSeconds)}
-            </span>
+      <SmoothCollapse open={isActive} durationMs={220}>
+        {displayTimer && (
+          <div className="gym-rest-banner" role="region" aria-label="Lepoajastin">
+            <div className="gym-rest-banner-progress-track" aria-hidden="true">
+              <div
+                className="gym-rest-banner-progress-fill"
+                style={{ width: `${restProgressPct}%` }}
+              />
+            </div>
+            <div className="gym-rest-banner-row">
+              <div className="gym-rest-banner-clock-wrap">
+                <Timer size={15} />
+                <span className="gym-rest-banner-label">Lepo</span>
+                <span className="gym-rest-banner-clock tabular-nums">
+                  {formatClock(restRemainingSeconds)}
+                </span>
+              </div>
+              <div className="gym-rest-banner-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => adjustRestTimer(-15)}
+                >
+                  -15s
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => adjustRestTimer(15)}
+                >
+                  +15s
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={skipRestTimer}
+                >
+                  Ohita
+                </button>
+              </div>
+            </div>
           </div>
-          <div className="gym-rest-banner-actions">
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => adjustRestTimer(-15)}
-            >
-              -15s
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => adjustRestTimer(15)}
-            >
-              +15s
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={skipRestTimer}
-            >
-              Ohita
-            </button>
-          </div>
-        </div>
-      </div>
+        )}
+      </SmoothCollapse>
     );
   }
 );
@@ -139,9 +154,11 @@ GymRestBanner.displayName = 'GymRestBanner';
 
 interface GymWorkoutExpandedSheetProps {
   activeWorkout: ActiveGymWorkout;
+  isClosing: boolean;
   restTimer: GymRestTimer | null;
   exerciseMap: Map<string, GymExercise>;
   previousSetsByExercise: Map<string, GymSet[]>;
+  historicalBestByExercise: Map<string, number>;
   gymExerciseNotes: Record<string, string> | undefined;
   minimize: () => void;
   setWorkoutName: (name: string) => void;
@@ -166,9 +183,11 @@ interface GymWorkoutExpandedSheetProps {
 
 const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
   activeWorkout,
+  isClosing,
   restTimer,
   exerciseMap,
   previousSetsByExercise,
+  historicalBestByExercise,
   gymExerciseNotes,
   minimize,
   setWorkoutName,
@@ -198,12 +217,129 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
   } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrollContentRef = useRef<HTMLDivElement>(null);
+  const isEdit = activeWorkout.mode === 'edit';
+
+  const handleMinimize = useCallback(() => {
+    runViewTransition(minimize);
+  }, [minimize]);
+
+  const handleTopPullRelease = useCallback(
+    (pullPx: number): boolean => {
+      if (!isEdit && !isClosing && pullPx >= 72) {
+        triggerHaptic('tap');
+        handleMinimize();
+        return true;
+      }
+      return false;
+    },
+    [isEdit, isClosing, handleMinimize]
+  );
+
   useElasticOverscroll({
     scrollContainer: scrollRef,
     contentRef: scrollContentRef,
+    onTopPullRelease: handleTopPullRelease,
   });
 
-  const isEdit = activeWorkout.mode === 'edit';
+  const [justCompletedSetId, setJustCompletedSetId] = useState<string | null>(null);
+  const [prSetIds, setPrSetIds] = useState<Set<string>>(() => new Set());
+  const [justPrSetId, setJustPrSetId] = useState<string | null>(null);
+  const [exitingSetIds, setExitingSetIds] = useState<Set<string>>(() => new Set());
+  const completedTimerRef = useRef<number | null>(null);
+  const prTimerRef = useRef<number | null>(null);
+  const removeTimersRef = useRef<Map<string, number>>(new Map());
+
+  useEffect(() => {
+    const removeTimers = removeTimersRef.current;
+    return () => {
+      if (completedTimerRef.current !== null) window.clearTimeout(completedTimerRef.current);
+      if (prTimerRef.current !== null) window.clearTimeout(prTimerRef.current);
+      removeTimers.forEach((tid) => window.clearTimeout(tid));
+      removeTimers.clear();
+    };
+  }, []);
+
+  const handleToggleSetComplete = (workoutExId: string, exerciseId: string, set: GymSet) => {
+    const willComplete = !set.completed;
+    toggleSetComplete(workoutExId, set.id);
+
+    if (!willComplete) {
+      setPrSetIds((prev) => {
+        if (!prev.has(set.id)) return prev;
+        const next = new Set(prev);
+        next.delete(set.id);
+        return next;
+      });
+      return;
+    }
+
+    let isLivePr = false;
+    if (set.type !== 'warmup' && (set.weightKg ?? 0) > 0 && (set.reps ?? 0) > 0) {
+      const candidate = estimateOneRepMax(set.weightKg ?? 0, set.reps ?? 0);
+      const historicalBest = historicalBestByExercise.get(exerciseId) ?? 0;
+      if (historicalBest > 0 && candidate > historicalBest) {
+        let bestInCurrentWorkout = 0;
+        for (const ex of activeWorkout.exercises) {
+          if (ex.exerciseId !== exerciseId) continue;
+          for (const other of ex.sets) {
+            if (other.id === set.id || !other.completed || other.type === 'warmup') continue;
+            if ((other.weightKg ?? 0) > 0 && (other.reps ?? 0) > 0) {
+              bestInCurrentWorkout = Math.max(
+                bestInCurrentWorkout,
+                estimateOneRepMax(other.weightKg ?? 0, other.reps ?? 0)
+              );
+            }
+          }
+        }
+        if (candidate > bestInCurrentWorkout) {
+          isLivePr = true;
+        }
+      }
+    }
+
+    if (isLivePr) {
+      triggerHaptic('success');
+      setPrSetIds((prev) => new Set(prev).add(set.id));
+      if (!shouldSkipMotion()) {
+        setJustPrSetId(set.id);
+        if (prTimerRef.current !== null) window.clearTimeout(prTimerRef.current);
+        prTimerRef.current = window.setTimeout(() => {
+          setJustPrSetId(null);
+          prTimerRef.current = null;
+        }, 900);
+      }
+    } else {
+      triggerHaptic('tap');
+    }
+
+    if (!shouldSkipMotion()) {
+      setJustCompletedSetId(set.id);
+      if (completedTimerRef.current !== null) window.clearTimeout(completedTimerRef.current);
+      completedTimerRef.current = window.setTimeout(() => {
+        setJustCompletedSetId(null);
+        completedTimerRef.current = null;
+      }, 520);
+    }
+  };
+
+  const handleRemoveSet = (workoutExId: string, setId: string) => {
+    if (shouldSkipMotion()) {
+      removeSet(workoutExId, setId);
+      return;
+    }
+    if (removeTimersRef.current.has(setId)) return;
+    setExitingSetIds((prev) => new Set(prev).add(setId));
+    const tid = window.setTimeout(() => {
+      removeTimersRef.current.delete(setId);
+      removeSet(workoutExId, setId);
+      setExitingSetIds((prev) => {
+        const next = new Set(prev);
+        next.delete(setId);
+        return next;
+      });
+    }, 180);
+    removeTimersRef.current.set(setId, tid);
+  };
   const completedSets = countCompletedSets({
     name: activeWorkout.name,
     exercises: activeWorkout.exercises,
@@ -278,7 +414,7 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
     }
 
     if (state.lastY > 100 || state.velocityY > 450) {
-      minimize();
+      handleMinimize();
       return;
     }
 
@@ -302,7 +438,10 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
   };
 
   return (
-    <div className="gym-overlay-root">
+    <div
+      className={`gym-overlay-root${isClosing ? ' is-closing' : ''}`}
+      aria-hidden={isClosing || undefined}
+    >
       <div className="gym-overlay-backdrop-wrap" aria-hidden="true">
         <div ref={backdropRef} className="gym-overlay-backdrop" />
       </div>
@@ -327,7 +466,7 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
               <button
                 type="button"
                 className="btn btn-ghost btn-sm gym-overlay-minimize-btn"
-                onClick={isEdit ? onOpenDiscardConfirm : minimize}
+                onClick={isEdit ? onOpenDiscardConfirm : handleMinimize}
                 aria-label={isEdit ? 'Peruuta muokkaus' : 'Pienennä salitreeni'}
               >
                 {isEdit ? <X size={18} /> : <ChevronDown size={20} />}
@@ -345,9 +484,13 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
                 <div className="gym-overlay-subline tabular-nums">
                   <GymElapsedReadout isEdit={isEdit} />
                   <span>&middot;</span>
-                  <span>{completedSets} sarjaa</span>
+                  <span>
+                    <RollingNumber value={String(completedSets)} /> sarjaa
+                  </span>
                   <span>&middot;</span>
-                  <span>{totalVolume.toLocaleString('fi-FI')} kg</span>
+                  <span>
+                    <RollingNumber value={totalVolume.toLocaleString('fi-FI')} /> kg
+                  </span>
                 </div>
               </div>
 
@@ -481,14 +624,20 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
                               ? String(normalSetCounter)
                               : GYM_SET_TYPE_SHORT[set.type];
                           const prevSet = prevSets[setIdx];
+                          const isJustCompleted = justCompletedSetId === set.id;
+                          const isPrRow = set.completed && prSetIds.has(set.id);
+                          const isJustPr = justPrSetId === set.id;
+                          const isExiting = exitingSetIds.has(set.id);
 
                           return (
                             <div
                               key={set.id}
                               role="row"
                               className={`gym-set-row ${set.completed ? 'is-completed' : ''} ${
-                                set.type !== 'normal' ? `is-type-${set.type}` : ''
-                              }`}
+                                isJustCompleted ? 'is-just-completed' : ''
+                              } ${isPrRow ? 'is-pr-row' : ''} ${isJustPr ? 'is-just-pr' : ''} ${
+                                isExiting ? 'is-exiting' : ''
+                              } ${set.type !== 'normal' ? `is-type-${set.type}` : ''}`}
                             >
                               <span
                                 className="gym-set-row-fill"
@@ -505,7 +654,11 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
                               </button>
 
                               <span className="gym-set-prev tabular-nums">
-                                {formatSetSummary(prevSet)}
+                                {isPrRow ? (
+                                  <span className="gym-live-pr-badge is-sheen">PR</span>
+                                ) : (
+                                  formatSetSummary(prevSet)
+                                )}
                               </span>
 
                               <input
@@ -547,8 +700,10 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
                               <div className="gym-set-actions-cell">
                                 <button
                                   type="button"
-                                  className={`gym-set-check-btn ${set.completed ? 'checked' : ''}`}
-                                  onClick={() => toggleSetComplete(ex.id, set.id)}
+                                  className={`gym-set-check-btn ${set.completed ? 'checked' : ''} ${
+                                    isJustCompleted ? 'is-just-completed' : ''
+                                  }`}
+                                  onClick={() => handleToggleSetComplete(ex.id, ex.exerciseId, set)}
                                   aria-pressed={set.completed}
                                   aria-label={`Kuittaa sarja ${setIdx + 1} tehdyksi`}
                                 >
@@ -560,7 +715,7 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
                                   <button
                                     type="button"
                                     className="gym-set-remove-btn"
-                                    onClick={() => removeSet(ex.id, set.id)}
+                                    onClick={() => handleRemoveSet(ex.id, set.id)}
                                     aria-label={`Poista sarja ${setIdx + 1}`}
                                   >
                                     <X size={12} />
@@ -660,35 +815,102 @@ export const GymWorkoutOverlay: React.FC<GymWorkoutOverlayProps> = ({
     );
   }, [activeExerciseIdsKey, data.sessions, editingSessionId]);
 
+  const historicalBestByExercise = useMemo(() => {
+    const map = new Map<string, number>();
+    if (!activeExerciseIdsKey) return map;
+    const baseSessions = editingSessionId
+      ? data.sessions.filter((s) => s.id !== editingSessionId)
+      : data.sessions;
+    for (const exId of activeExerciseIdsKey.split('|')) {
+      const entries = getExerciseHistory(baseSessions, exId);
+      let best = 0;
+      for (const entry of entries) {
+        if (entry.bestEstimated1RM > best) best = entry.bestEstimated1RM;
+      }
+      map.set(exId, best);
+    }
+    return map;
+  }, [activeExerciseIdsKey, data.sessions, editingSessionId]);
+
   const isExpanded = Boolean(activeWorkout && displayMode === 'expanded');
   const isEdit = activeWorkout?.mode === 'edit';
 
+  const [renderExpanded, setRenderExpanded] = useState(isExpanded);
+  const [isClosingOverlay, setIsClosingOverlay] = useState(false);
+  const prevExpandedRef = useRef(isExpanded);
+  const closeOverlayTimerRef = useRef<number | null>(null);
+  const lastExpandedWorkoutRef = useRef<ActiveGymWorkout | null>(isExpanded ? activeWorkout : null);
+  if (isExpanded && activeWorkout) {
+    lastExpandedWorkoutRef.current = activeWorkout;
+  }
+
+  useEffect(() => {
+    if (closeOverlayTimerRef.current !== null) {
+      window.clearTimeout(closeOverlayTimerRef.current);
+      closeOverlayTimerRef.current = null;
+    }
+
+    const wasExpanded = prevExpandedRef.current;
+    prevExpandedRef.current = isExpanded;
+
+    if (isExpanded) {
+      setRenderExpanded(true);
+      setIsClosingOverlay(false);
+      return;
+    }
+
+    if (!wasExpanded || shouldSkipMotion()) {
+      setRenderExpanded(false);
+      setIsClosingOverlay(false);
+      return;
+    }
+
+    setIsClosingOverlay(true);
+    closeOverlayTimerRef.current = window.setTimeout(() => {
+      closeOverlayTimerRef.current = null;
+      setRenderExpanded(false);
+      setIsClosingOverlay(false);
+    }, 220);
+  }, [isExpanded]);
+
+  useEffect(() => {
+    return () => {
+      if (closeOverlayTimerRef.current !== null) {
+        window.clearTimeout(closeOverlayTimerRef.current);
+      }
+    };
+  }, []);
+
+  const sheetWorkout = isExpanded ? activeWorkout : lastExpandedWorkoutRef.current;
+
   return (
     <>
-      {isExpanded && activeWorkout && (
+      {renderExpanded && sheetWorkout && (
         <GymWorkoutExpandedSheet
           key="gym-expanded"
-            activeWorkout={activeWorkout}
-            restTimer={restTimer}
-            exerciseMap={exerciseMap}
-            previousSetsByExercise={previousSetsByExercise}
-            gymExerciseNotes={preferences.gymExerciseNotes}
-            minimize={minimize}
-            setWorkoutName={setWorkoutName}
-            removeExercise={removeExercise}
-            moveExercise={moveExercise}
-            setExerciseRestSeconds={setExerciseRestSeconds}
-            addSet={addSet}
-            updateSet={updateSet}
-            removeSet={removeSet}
-            toggleSetComplete={toggleSetComplete}
-            adjustRestTimer={adjustRestTimer}
-            skipRestTimer={skipRestTimer}
-            onOpenExerciseDetail={onOpenExerciseDetail}
-            onOpenPicker={() => setPickerOpen(true)}
-            onOpenFinish={() => setFinishOpen(true)}
-            onOpenDiscardConfirm={() => setDiscardConfirmOpen(true)}
-          />
+          activeWorkout={sheetWorkout}
+          isClosing={isClosingOverlay}
+          restTimer={restTimer}
+          exerciseMap={exerciseMap}
+          previousSetsByExercise={previousSetsByExercise}
+          historicalBestByExercise={historicalBestByExercise}
+          gymExerciseNotes={preferences.gymExerciseNotes}
+          minimize={minimize}
+          setWorkoutName={setWorkoutName}
+          removeExercise={removeExercise}
+          moveExercise={moveExercise}
+          setExerciseRestSeconds={setExerciseRestSeconds}
+          addSet={addSet}
+          updateSet={updateSet}
+          removeSet={removeSet}
+          toggleSetComplete={toggleSetComplete}
+          adjustRestTimer={adjustRestTimer}
+          skipRestTimer={skipRestTimer}
+          onOpenExerciseDetail={onOpenExerciseDetail}
+          onOpenPicker={() => setPickerOpen(true)}
+          onOpenFinish={() => setFinishOpen(true)}
+          onOpenDiscardConfirm={() => setDiscardConfirmOpen(true)}
+        />
       )}
 
       {isExpanded && activeWorkout && (

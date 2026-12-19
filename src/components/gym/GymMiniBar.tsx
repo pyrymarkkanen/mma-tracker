@@ -2,6 +2,7 @@ import React from 'react';
 import { ChevronUp, Dumbbell, Timer } from 'lucide-react';
 import { useGymWorkout } from '../../context/GymWorkoutContext';
 import { formatClock } from '../../context/TimerContext';
+import { runViewTransition } from '../../utils/motion';
 
 export const GymMiniBar: React.FC = () => {
   const {
@@ -26,7 +27,7 @@ export const GymMiniBar: React.FC = () => {
       <button
         type="button"
         className="gym-mini-bar-btn"
-        onClick={expand}
+        onClick={() => runViewTransition(expand)}
         aria-label={`Avaa salitreeni ${activeWorkout.name}`}
       >
         <div className="gym-mini-bar-left">

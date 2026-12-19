@@ -8,11 +8,12 @@ import { SegmentedControl } from './SegmentedControl';
 interface AuthModalProps {
   open: boolean;
   onClose: () => void;
+  onAfterClose?: () => void;
 }
 
 type AuthMode = 'signin' | 'signup' | 'reset';
 
-export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
+export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAfterClose }) => {
   const { signIn, signUp, resetPassword } = useAuth();
   const { showToast } = useTraining();
   const titleId = useId();
@@ -97,6 +98,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose }) => {
     <Modal
       open={open}
       onClose={onClose}
+      onAfterClose={onAfterClose}
       labelledBy={titleId}
       initialFocusRef={emailInputRef}
       autoFocusDesktopOnly

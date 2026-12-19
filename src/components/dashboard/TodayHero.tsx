@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, SlidersHorizontal, X } from 'lucide-react';
 import { UserPreferences, WeeklyGoalMode } from '../../types/training';
 import {
@@ -8,7 +8,10 @@ import {
   WeekProgress,
 } from '../../utils/analytics';
 import { triggerHaptic } from '../../utils/haptics';
+import { shouldSkipMotion } from '../../utils/motion';
+import { RollingNumber } from '../RollingNumber';
 import { SegmentedControl } from '../SegmentedControl';
+import { SmoothCollapse } from '../SmoothCollapse';
 import { AcwrCalibratedGauge } from './AcwrCalibratedGauge';
 
 interface TodayHeroProps {
@@ -59,6 +62,23 @@ export const TodayHero: React.FC<TodayHeroProps> = React.memo(
     const rawGoalPercent = goalTarget > 0 ? Math.round((goalCurrent / goalTarget) * 100) : 0;
     const goalProgress = goalTarget > 0 ? Math.min(1, goalCurrent / goalTarget) : 0;
     const goalReached = rawGoalPercent >= 100;
+
+    const prevGoalReachedRef = useRef(goalReached);
+    const [goalJustReached, setGoalJustReached] = useState(false);
+
+    useEffect(() => {
+      const wasReached = prevGoalReachedRef.current;
+      prevGoalReachedRef.current = goalReached;
+      if (!wasReached && goalReached && !shouldSkipMotion()) {
+        setGoalJustReached(true);
+        const tid = window.setTimeout(() => setGoalJustReached(false), 900);
+        return () => window.clearTimeout(tid);
+      }
+      if (!goalReached) {
+        setGoalJustReached(false);
+      }
+      return undefined;
+    }, [goalReached]);
 
     const handleOpenGoalEditor = () => {
       setGoalModeDraft(preferences.weeklyGoalMode);
@@ -111,7 +131,7 @@ export const TodayHero: React.FC<TodayHeroProps> = React.memo(
               {!editingGoal && (
                 <div className="today-goal-readout">
                   <span className="today-goal-value tabular-nums">
-                    {goalCurrent}/{goalTarget}
+                    <RollingNumber value={`${goalCurrent}/${goalTarget}`} />
                   </span>
                   <span className="today-goal-unit">
                     {preferences.weeklyGoalMode === 'sessions' ? 'treeniä' : 'min'}
@@ -142,10 +162,12 @@ export const TodayHero: React.FC<TodayHeroProps> = React.memo(
             </button>
           </div>
 
-          {!editingGoal ? (
+          <SmoothCollapse open={!editingGoal}>
             <>
               <div
-                className={`today-goal-scale ${goalReached ? 'is-reached' : ''}`}
+                className={`today-goal-scale ${goalReached ? 'is-reached is-sheen' : ''} ${
+                  goalJustReached ? 'is-just-reached' : ''
+                }`}
                 role="meter"
                 aria-label="Viikkotavoite"
                 aria-valuemin={0}
@@ -196,7 +218,9 @@ export const TodayHero: React.FC<TodayHeroProps> = React.memo(
                 </span>
               </div>
             </>
-          ) : (
+          </SmoothCollapse>
+
+          <SmoothCollapse open={editingGoal}>
             <form onSubmit={handleSaveGoal} className="stack-sm">
               <div className="pill-group">
                 {(goalModeDraft === 'sessions' ? GOAL_SESSION_PRESETS : GOAL_MINUTE_PRESETS).map(
@@ -250,7 +274,7 @@ export const TodayHero: React.FC<TodayHeroProps> = React.memo(
                 </button>
               </div>
             </form>
-          )}
+          </SmoothCollapse>
         </div>
 
         <div className="today-hero-divider" aria-hidden="true" />

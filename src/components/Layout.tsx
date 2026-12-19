@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertCircle,
@@ -19,6 +19,7 @@ import { useAuth } from '../context/AuthContext';
 import { useGymWorkoutState } from '../context/GymWorkoutContext';
 import { useTimerSessionActive } from '../context/TimerContext';
 import { useSyncStatus, useToast } from '../context/TrainingContext';
+import { useCardSpotlight } from '../hooks/useCardSpotlight';
 import { useElasticOverscroll } from '../hooks/useElasticOverscroll';
 import { triggerHaptic } from '../utils/haptics';
 import { GymMiniBar } from './gym/GymMiniBar';
@@ -127,11 +128,53 @@ export const Layout: React.FC<LayoutProps> = ({
   } = useSyncStatus();
 
   const mainContentRef = useRef<HTMLElement>(null);
+  useCardSpotlight();
   useElasticOverscroll({
     scrollContainer: 'window',
     contentRef: mainContentRef,
     resetKey: activeTab,
   });
+
+  const sidebarNavRef = useRef<HTMLElement>(null);
+  const sidebarBtnRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const [sidebarIndicator, setSidebarIndicator] = useState<{ top: number; height: number } | null>(
+    null
+  );
+  const sidebarHasMeasuredRef = useRef(false);
+
+  const measureSidebarIndicator = useCallback(() => {
+    if (activeTab === 'settings') return;
+    const btn = sidebarBtnRefs.current.get(activeTab);
+    if (!btn) {
+      setSidebarIndicator(null);
+      return;
+    }
+    const next = { top: btn.offsetTop, height: btn.offsetHeight };
+    setSidebarIndicator((prev) =>
+      prev && prev.top === next.top && prev.height === next.height ? prev : next
+    );
+  }, [activeTab]);
+
+  useLayoutEffect(() => {
+    measureSidebarIndicator();
+  }, [measureSidebarIndicator]);
+
+  useLayoutEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return;
+    const nav = sidebarNavRef.current;
+    if (!nav) return;
+    const observer = new ResizeObserver(() => {
+      measureSidebarIndicator();
+    });
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, [measureSidebarIndicator]);
+
+  const hasSidebarIndicator = Boolean(sidebarIndicator && sidebarIndicator.height > 0);
+  const animateSidebarIndicator = sidebarHasMeasuredRef.current;
+  if (hasSidebarIndicator && !sidebarHasMeasuredRef.current) {
+    sidebarHasMeasuredRef.current = true;
+  }
 
   const showTimerBar = (activeTab !== 'timer' || quickLogOpen) && isSessionInProgress;
   const showGymBar = Boolean(activeWorkout && displayMode === 'minimized');
@@ -219,13 +262,33 @@ export const Layout: React.FC<LayoutProps> = ({
               <span>Kirjaa treeni</span>
             </button>
 
-            <nav className="sidebar-nav" aria-label="Päänavigaatio">
+            <nav
+              ref={sidebarNavRef}
+              className={`sidebar-nav ${hasSidebarIndicator ? 'has-indicator' : ''}`}
+              aria-label="Päänavigaatio"
+            >
               <p className="sidebar-nav-section-label">Valikko</p>
+              {hasSidebarIndicator && sidebarIndicator && (
+                <span
+                  className={`sidebar-nav-indicator ${
+                    animateSidebarIndicator ? 'is-animated' : ''
+                  } ${activeTab === 'settings' ? 'is-hidden' : ''}`}
+                  style={{
+                    transform: `translate3d(0, ${sidebarIndicator.top}px, 0)`,
+                    height: sidebarIndicator.height,
+                  }}
+                  aria-hidden="true"
+                />
+              )}
               {PRIMARY_NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 return (
                   <button
                     key={item.id}
+                    ref={(el) => {
+                      if (el) sidebarBtnRefs.current.set(item.id, el);
+                      else sidebarBtnRefs.current.delete(item.id);
+                    }}
                     type="button"
                     onClick={() => onTabChange(item.id)}
                     aria-current={activeTab === item.id ? 'page' : undefined}

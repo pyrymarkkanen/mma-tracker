@@ -1,10 +1,13 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import React from 'react';
+import { act, cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as motion from '../../utils/motion';
 import { AcwrCalibratedGauge } from './AcwrCalibratedGauge';
 
 describe('AcwrCalibratedGauge', () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     cleanup();
   });
 
@@ -47,5 +50,46 @@ describe('AcwrCalibratedGauge', () => {
     expect(screen.getByText('Kerää 2 vko dataa')).toBeInTheDocument();
     expect(container.querySelector('.acwr-needle-stem')).not.toBeInTheDocument();
     expect(container.querySelector('.acwr-needle-glow')).not.toBeInTheDocument();
+  });
+
+  it('calibrates needle from 0,0 to target position under React StrictMode', () => {
+    vi.spyOn(motion, 'shouldSkipMotion').mockReturnValue(false);
+    const rafQueue: FrameRequestCallback[] = [];
+    let nextId = 1;
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      const id = nextId++;
+      rafQueue.push(cb);
+      return id;
+    });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+
+    const { container } = render(
+      <React.StrictMode>
+        <AcwrCalibratedGauge
+          acwr={{
+            ratio: 0.77,
+            acuteLoad: 1757,
+            chronicWeeklyLoad: 2286,
+            status: 'low',
+          }}
+        />
+      </React.StrictMode>
+    );
+
+    const needle = container.querySelector('.acwr-needle-group');
+    expect(needle).toBeInTheDocument();
+    expect(needle).toHaveStyle({ transform: 'translateX(12px)' });
+
+    act(() => {
+      const batch1 = rafQueue.splice(0, rafQueue.length);
+      batch1.forEach((cb) => cb(16));
+    });
+    act(() => {
+      const batch2 = rafQueue.splice(0, rafQueue.length);
+      batch2.forEach((cb) => cb(32));
+    });
+
+    const expectedX = 12 + (0.77 / 2) * (360 - 24);
+    expect(needle).toHaveStyle({ transform: `translateX(${expectedX}px)` });
   });
 });

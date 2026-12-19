@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTraining } from '../../context/TrainingContext';
+import { useTabDirection } from '../../hooks/useTabDirection';
 import { QuickLogPreselect, TimeRange, TrainingSession } from '../../types/training';
 import {
   AcwrResult,
@@ -91,6 +92,7 @@ export const TrendsPanel: React.FC<TrendsPanelProps> = ({
     loadSavedTopicMetric()
   );
   const [category, setCategory] = useState<TrendsCategory>(() => loadSavedTrendsCategory());
+  const categoryDir = useTabDirection(category, ['overview', 'mma', 'strength'] as const);
   const [hasExplicitStrengthRange, setHasExplicitStrengthRange] = useState(false);
 
   const handleChangeRange = (nextRange: TimeRange) => {
@@ -251,71 +253,102 @@ export const TrendsPanel: React.FC<TrendsPanelProps> = ({
       </div>
 
       {category === 'overview' && kpis && (
-        <>
-          <TrendsTelemetryStrip
-            kpis={kpis}
-            kpiDeltas={kpiDeltas}
-            sparringStats={sparringStats}
-            range={range}
-          />
+        <div
+          key="overview"
+          className={`trends-category-stage tab-panel-slide ${
+            categoryDir !== 'none' ? `is-dir-${categoryDir}` : ''
+          }`}
+        >
+          <div className="stagger-item" style={{ '--stagger-i': 0 } as React.CSSProperties}>
+            <TrendsTelemetryStrip
+              kpis={kpis}
+              kpiDeltas={kpiDeltas}
+              sparringStats={sparringStats}
+              range={range}
+            />
+          </div>
 
-          <HeroTrendCard
-            weeklyTrend={weeklyTrend}
-            trendWeeks={trendWeeks}
-            acwr={activeAcwr}
-            acwrTrend={acwrTrend}
-            acwrDays={acwrDays}
-          />
+          <div className="stagger-item" style={{ '--stagger-i': 1 } as React.CSSProperties}>
+            <HeroTrendCard
+              weeklyTrend={weeklyTrend}
+              trendWeeks={trendWeeks}
+              acwr={activeAcwr}
+              acwrTrend={acwrTrend}
+              acwrDays={acwrDays}
+            />
+          </div>
 
-          <ActivityHeatmap
-            sessions={data.sessions}
-            onSelectDayLog={(date) => onQuickLog({ date })}
-            onEditSession={onEditSession}
-          />
-        </>
+          <div className="stagger-item" style={{ '--stagger-i': 2 } as React.CSSProperties}>
+            <ActivityHeatmap
+              sessions={data.sessions}
+              onSelectDayLog={(date) => onQuickLog({ date })}
+              onEditSession={onEditSession}
+            />
+          </div>
+        </div>
       )}
 
       {category === 'mma' && kpis && (
-        <>
-          <TrendsTelemetryStrip
-            kpis={kpis}
-            kpiDeltas={kpiDeltas}
-            sparringStats={sparringStats}
-            range={range}
-          />
+        <div
+          key="mma"
+          className={`trends-category-stage tab-panel-slide ${
+            categoryDir !== 'none' ? `is-dir-${categoryDir}` : ''
+          }`}
+        >
+          <div className="stagger-item" style={{ '--stagger-i': 0 } as React.CSSProperties}>
+            <TrendsTelemetryStrip
+              kpis={kpis}
+              kpiDeltas={kpiDeltas}
+              sparringStats={sparringStats}
+              range={range}
+            />
+          </div>
 
-          <HeroTrendCard
-            weeklyTrend={weeklyTrend}
-            trendWeeks={trendWeeks}
-            acwr={activeAcwr}
-            acwrTrend={acwrTrend}
-            acwrDays={acwrDays}
-          />
+          <div className="stagger-item" style={{ '--stagger-i': 1 } as React.CSSProperties}>
+            <HeroTrendCard
+              weeklyTrend={weeklyTrend}
+              trendWeeks={trendWeeks}
+              acwr={activeAcwr}
+              acwrTrend={acwrTrend}
+              acwrDays={acwrDays}
+            />
+          </div>
 
-          <TrainingDistributionCard
-            topicDist={topicDist}
-            topicMetric={topicMetric}
-            onChangeMetric={setTopicMetric}
-            typeBreakdown={typeBreakdown}
-          />
+          <div className="stagger-item" style={{ '--stagger-i': 2 } as React.CSSProperties}>
+            <TrainingDistributionCard
+              topicDist={topicDist}
+              topicMetric={topicMetric}
+              onChangeMetric={setTopicMetric}
+              typeBreakdown={typeBreakdown}
+            />
+          </div>
 
-          <TechniqueOverviewCard
-            topTechniques={topTechniques}
-            allRustyTechniques={allRustyTechniques}
-            allUnpracticedTechniques={allUnpracticedTechniques}
-            onQuickLog={onQuickLog}
-            onOpenTechniques={onOpenTechniques}
-          />
-        </>
+          <div className="stagger-item" style={{ '--stagger-i': 3 } as React.CSSProperties}>
+            <TechniqueOverviewCard
+              topTechniques={topTechniques}
+              allRustyTechniques={allRustyTechniques}
+              allUnpracticedTechniques={allUnpracticedTechniques}
+              onQuickLog={onQuickLog}
+              onOpenTechniques={onOpenTechniques}
+            />
+          </div>
+        </div>
       )}
 
       {category === 'strength' && (
-        <StrengthTrendsSection
-          sessions={data.sessions}
-          range={range}
-          todayKey={todayKey}
-          onOpenExerciseDetail={onOpenExerciseDetail}
-        />
+        <div
+          key="strength"
+          className={`trends-category-stage tab-panel-slide ${
+            categoryDir !== 'none' ? `is-dir-${categoryDir}` : ''
+          }`}
+        >
+          <StrengthTrendsSection
+            sessions={data.sessions}
+            range={range}
+            todayKey={todayKey}
+            onOpenExerciseDetail={onOpenExerciseDetail}
+          />
+        </div>
       )}
     </div>
   );

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Edit3, PlusCircle, X } from 'lucide-react';
+import { SmoothCollapse } from './SmoothCollapse';
 import { useTraining } from '../context/TrainingContext';
 import { SESSION_TYPE_LABELS, TrainingSession } from '../types/training';
 import {
@@ -56,6 +57,11 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = React.memo(({
     [sessions, todayStr]
   );
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const lastSelectedDateRef = useRef<string | null>(null);
+  if (selectedDate) {
+    lastSelectedDateRef.current = selectedDate;
+  }
+  const previewDate = selectedDate ?? lastSelectedDateRef.current;
   const [focusedDate, setFocusedDate] = useState<string | null>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const cellRefs = useRef<Map<string, HTMLButtonElement | null>>(new Map());
@@ -184,11 +190,11 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = React.memo(({
   }, [weeks]);
 
   const selectedDaySessions = useMemo(() => {
-    if (!selectedDate) return [];
+    if (!previewDate) return [];
     return sessions
-      .filter((s) => s.date === selectedDate)
+      .filter((s) => s.date === previewDate)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }, [sessions, selectedDate]);
+  }, [sessions, previewDate]);
 
   const activeCell = selectedDate ? cellMap.get(selectedDate) ?? null : null;
 
@@ -246,9 +252,9 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = React.memo(({
               ))}
             </div>
 
-            {weeks.map((week) => (
+            {weeks.map((week, wIdx) => (
               <div key={week.weekStart} className="heatmap-week-col" role="row">
-                {week.cells.map((cell) => {
+                {week.cells.map((cell, dIdx) => {
                   const isSelected = selectedDate === cell.date;
                   const isToday = cell.date === todayStr;
                   const countLabel = cell.count === 1 ? '1 treeni' : `${cell.count} treeniä`;
@@ -278,6 +284,7 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = React.memo(({
                       } ${isToday ? 'heatmap-cell-today' : ''} ${
                         isSelected ? 'heatmap-cell-selected' : ''
                       } ${cell.count >= 2 && !cell.isFuture ? 'heatmap-cell-multi' : ''}`}
+                      style={{ '--hm-wave': wIdx * 2 + dIdx } as React.CSSProperties}
                       onKeyDown={(e) => handleCellKeyDown(e, cell.date)}
                       onClick={() => {
                         if (cell.isFuture) return;
@@ -321,11 +328,12 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = React.memo(({
         </div>
       </div>
 
-      {selectedDate && (
+      <SmoothCollapse open={Boolean(selectedDate)} durationMs={220}>
+        {previewDate && (
         <div className="heatmap-day-preview">
           <div className="heatmap-day-preview-header">
             <div className="heatmap-day-preview-title">
-              {formatFinnishDate(selectedDate)} (
+              {formatFinnishDate(previewDate)} (
               {selectedDaySessions.length === 1
                 ? '1 treeni'
                 : `${selectedDaySessions.length} treeniä`}
@@ -336,7 +344,7 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = React.memo(({
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"
-                  onClick={() => onSelectDayLog(selectedDate)}
+                  onClick={() => onSelectDayLog(previewDate)}
                 >
                   <PlusCircle size={14} />
                   Kirjaa treeni tälle päivälle
@@ -414,7 +422,7 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = React.memo(({
                       <button
                         type="button"
                         className="btn btn-ghost btn-sm"
-                        aria-label={`Muokkaa treeniä ${formatFinnishDate(selectedDate)}`}
+                        aria-label={`Muokkaa treeniä ${formatFinnishDate(previewDate)}`}
                         onClick={() => onEditSession(session)}
                       >
                         <Edit3 size={14} />
@@ -431,7 +439,8 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = React.memo(({
             </p>
           )}
         </div>
-      )}
+        )}
+      </SmoothCollapse>
     </div>
   );
 });

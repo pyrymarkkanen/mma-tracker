@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   BookmarkPlus,
@@ -24,11 +24,13 @@ import { ChronographRing, ChronographTone } from '../components/ChronographRing'
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { MobileHeaderActions } from '../components/MobileHeaderActions';
 import { Modal } from '../components/Modal';
+import { RollingNumber } from '../components/RollingNumber';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { formatClock, useTimer } from '../context/TimerContext';
 import { useTraining } from '../context/TrainingContext';
 import { QuickLogPreselect, SessionType, TimerPreset, TimerSoundStyle } from '../types/training';
 import { getActiveFocusNote } from '../utils/analytics';
+import { shouldSkipMotion } from '../utils/motion';
 import {
   playRoundEndSound,
   playRoundStartSound,
@@ -108,6 +110,27 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
     description: string;
     action: () => void;
   } | null>(null);
+
+  const prevPhaseRef = useRef(phase);
+  const [edgeFlashTone, setEdgeFlashTone] = useState<'work' | 'rest' | 'finished' | null>(null);
+
+  useEffect(() => {
+    const prev = prevPhaseRef.current;
+    prevPhaseRef.current = phase;
+    if (prev === phase || shouldSkipMotion()) return undefined;
+    if (
+      (prev === 'prep' && phase === 'work') ||
+      (prev === 'rest' && phase === 'work') ||
+      (prev === 'work' && phase === 'rest') ||
+      (prev === 'work' && phase === 'finished')
+    ) {
+      const tone = phase === 'finished' ? 'finished' : phase === 'rest' ? 'rest' : 'work';
+      setEdgeFlashTone(tone);
+      const tid = window.setTimeout(() => setEdgeFlashTone(null), 500);
+      return () => window.clearTimeout(tid);
+    }
+    return undefined;
+  }, [phase]);
 
   useEffect(() => {
     setRoundsInput(String(rounds));
@@ -324,6 +347,13 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
       </div>
 
       {/* Full-Bleed Chronograph Instrument */}
+      {edgeFlashTone && (
+        <div
+          key={`flash-${phase}-${currentRound}`}
+          className={`timer-edge-flash timer-edge-flash-${edgeFlashTone}`}
+          aria-hidden="true"
+        />
+      )}
       <div
         className={`timer-instrument ${phaseClass} ${
           isWarning ? 'timer-phase-warning' : ''
@@ -356,14 +386,19 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
         <ChronographRing
           progress={ringProgress}
           tone={chronoTone}
+          pulse={isWarning}
+          sweepKey={`${phase}-${currentRound}`}
           className="timer-hero-ring"
           ariaLabel="Eräajastimen edistyminen"
           valueNow={Math.round(phase === 'idle' ? 100 : progressPercent)}
           valueText={`${phaseLabel}, ${displayClock}`}
         >
           <div className="timer-phase-label">{phaseLabel}</div>
-          <div className="timer-clock tabular-nums" aria-live="off">
-            {displayClock}
+          <div
+            className={`timer-clock tabular-nums${isWarning ? ' is-warning-tick' : ''}`}
+            aria-live="off"
+          >
+            <RollingNumber value={displayClock} />
           </div>
           <div className="timer-ring-round-label tabular-nums">
             Erä {currentRound} / {rounds}

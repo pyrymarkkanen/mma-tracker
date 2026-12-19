@@ -8,12 +8,15 @@ import {
 } from '../types/training';
 import { formatFiDate, getSessionLoad, parseISODate } from '../utils/analytics';
 import { calculateWorkoutVolume, countCompletedSets } from '../utils/gymAnalytics';
+import { SmoothCollapse } from './SmoothCollapse';
 
 interface SessionCardProps {
   session: TrainingSession;
   topicMap: Map<string, Topic>;
   techMap: Map<string, { name: string }>;
   isExpanded: boolean;
+  isExiting?: boolean;
+  staggerIndex?: number;
   todayStr: string;
   yesterdayStr: string;
   currentYear: number;
@@ -69,6 +72,8 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(
     topicMap,
     techMap,
     isExpanded,
+    isExiting = false,
+    staggerIndex,
     todayStr,
     yesterdayStr,
     currentYear,
@@ -100,8 +105,18 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(
     const sessionLoad = getSessionLoad(session);
     const intensityTier = getIntensityTier(session.rpe);
 
+    const entryStyle =
+      staggerIndex !== undefined
+        ? ({ '--stagger-i': Math.min(staggerIndex, 10) } as React.CSSProperties)
+        : undefined;
+
     return (
-      <div className="timeline-entry">
+      <div
+        className={`timeline-entry${staggerIndex !== undefined ? ' stagger-item' : ''}${
+          isExiting ? ' is-exiting' : ''
+        }`}
+        style={entryStyle}
+      >
         <article
           data-intensity={intensityTier}
           className={`session-card-mono ${isExpanded ? 'expanded' : ''}`}
@@ -180,7 +195,7 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(
             <p className="session-card-mono-preview">{session.notes}</p>
           )}
 
-          {isExpanded && (
+          <SmoothCollapse open={isExpanded}>
             <div className="session-item-details">
               <div className="session-details-metrics">
                 <span className="session-details-stat">
@@ -265,7 +280,7 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(
                 </button>
               </div>
             </div>
-          )}
+          </SmoothCollapse>
         </article>
       </div>
     );

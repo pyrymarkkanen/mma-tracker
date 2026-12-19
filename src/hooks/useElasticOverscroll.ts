@@ -32,6 +32,8 @@ export interface UseElasticOverscrollOptions {
   disabled?: boolean;
   /** Resets any active overscroll offset immediately when changed (e.g. tab switch). */
   resetKey?: string | number;
+  /** Optional hook invoked when a top pull is released; returning true consumes the gesture without spring-back. */
+  onTopPullRelease?: (offsetPx: number) => boolean;
 }
 
 /**
@@ -150,6 +152,7 @@ export function useElasticOverscroll({
   resistance = DEFAULT_RESISTANCE,
   disabled = false,
   resetKey,
+  onTopPullRelease,
 }: UseElasticOverscrollOptions): void {
   useEffect(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined' || disabled) {
@@ -486,6 +489,10 @@ export function useElasticOverscroll({
         interruptedOffset = 0;
       }
       if (offset !== 0) {
+        if (offset > 0 && onTopPullRelease && onTopPullRelease(offset)) {
+          resetImmediate();
+          return;
+        }
         startSpringBack();
       } else {
         rawPull = 0;
@@ -515,5 +522,5 @@ export function useElasticOverscroll({
       window.removeEventListener('resize', handleResize);
       resetImmediate();
     };
-  }, [scrollContainer, contentRef, mobileMaxWidth, maxPull, resistance, disabled, resetKey]);
+  }, [scrollContainer, contentRef, mobileMaxWidth, maxPull, resistance, disabled, resetKey, onTopPullRelease]);
 }

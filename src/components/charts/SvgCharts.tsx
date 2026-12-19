@@ -375,39 +375,43 @@ export function SvgBarChart<T>({
         )}
 
         {/* Bars */}
-        {data.map((item, idx) => {
-          const val = Math.max(0, getValue(item));
-          const barH = (val / maxVal) * plotH;
-          const x = padLeft + idx * slotW + (slotW - barW) / 2;
-          const y = baselineY - barH;
-          const fill = getBarColor
-            ? getBarColor(item, idx, data.length)
-            : idx === data.length - 1
-              ? CHART_COLORS.accent
-              : CHART_COLORS.barNeutral;
+        <g key={`${data.length}-${data[0] ? getLabel(data[0]) : ''}-${data.length > 0 ? getLabel(data[data.length - 1]) : ''}`}>
+          {data.map((item, idx) => {
+            const val = Math.max(0, getValue(item));
+            const barH = (val / maxVal) * plotH;
+            const x = padLeft + idx * slotW + (slotW - barW) / 2;
+            const y = baselineY - barH;
+            const fill = getBarColor
+              ? getBarColor(item, idx, data.length)
+              : idx === data.length - 1
+                ? CHART_COLORS.accent
+                : CHART_COLORS.barNeutral;
 
-          return (
-            <g
-              key={idx}
-              onPointerEnter={() => setHoverIdx(idx)}
-              onPointerMove={() => setHoverIdx(idx)}
-            >
-              <rect
-                x={padLeft + idx * slotW}
-                y={padTop}
-                width={slotW}
-                height={plotH}
-                fill="transparent"
-              />
-              {barH > 0 && (
-                <path
-                  d={buildRoundedTopRectPath(x, y, barW, barH, barRadius)}
-                  fill={fill}
+            return (
+              <g
+                key={idx}
+                onPointerEnter={() => setHoverIdx(idx)}
+                onPointerMove={() => setHoverIdx(idx)}
+              >
+                <rect
+                  x={padLeft + idx * slotW}
+                  y={padTop}
+                  width={slotW}
+                  height={plotH}
+                  fill="transparent"
                 />
-              )}
-            </g>
-          );
-        })}
+                {barH > 0 && (
+                  <path
+                    d={buildRoundedTopRectPath(x, y, barW, barH, barRadius)}
+                    fill={fill}
+                    className="svg-chart-bar-enter"
+                    style={{ '--bar-idx': idx } as React.CSSProperties}
+                  />
+                )}
+              </g>
+            );
+          })}
+        </g>
 
         {/* Reference line */}
         {referenceLineY !== undefined && referenceLineY > 0 && (
@@ -653,25 +657,38 @@ export function SvgAreaChart<T>({
         )}
 
         {/* Area & Line segments */}
-        {segments.map((seg, idx) => (
-          <g key={idx}>
-            <path
-              d={buildAreaPath(seg, baselineY)}
-              fill={useGradientFill ? `url(#${gradId})` : fillColor}
-              fillOpacity={useGradientFill ? 1 : fillOpacity}
-            />
-            <path
-              d={buildMonotonePath(seg)}
-              fill="none"
-              stroke={strokeColor}
-              strokeWidth={2}
-            />
-            {showDots &&
-              seg.map((pt, pIdx) => (
-                <circle key={pIdx} cx={pt.x} cy={pt.y} r={3} fill={strokeColor} />
-              ))}
-          </g>
-        ))}
+        <g key={`${data.length}-${data[0] ? getLabel(data[0]) : ''}-${data.length > 0 ? getLabel(data[data.length - 1]) : ''}`}>
+          {segments.map((seg, idx) => (
+            <g key={idx}>
+              <path
+                d={buildAreaPath(seg, baselineY)}
+                fill={useGradientFill ? `url(#${gradId})` : fillColor}
+                fillOpacity={useGradientFill ? 1 : fillOpacity}
+                className="svg-chart-area-fade"
+              />
+              <path
+                d={buildMonotonePath(seg)}
+                fill="none"
+                stroke={strokeColor}
+                strokeWidth={2}
+                pathLength={1}
+                className="svg-chart-line-draw"
+              />
+              {showDots &&
+                seg.map((pt, pIdx) => (
+                  <circle
+                    key={pIdx}
+                    cx={pt.x}
+                    cy={pt.y}
+                    r={3}
+                    fill={strokeColor}
+                    className="svg-chart-dot-pop"
+                    style={{ '--dot-idx': pIdx } as React.CSSProperties}
+                  />
+                ))}
+            </g>
+          ))}
+        </g>
 
         {/* Hover cursor & active dot */}
         {hoverIdx !== null && (
@@ -875,42 +892,62 @@ export function SvgComposedBarLineChart<T>({
         )}
 
         {/* Bars */}
-        {data.map((item, idx) => {
-          const val = Math.max(0, getBarValue(item));
-          const barH = (val / leftMax) * plotH;
-          const x = padLeft + idx * slotW + (slotW - barW) / 2;
-          const y = baselineY - barH;
-          return (
-            <g
-              key={idx}
-              onPointerEnter={() => setHoverIdx(idx)}
-              onPointerMove={() => setHoverIdx(idx)}
-            >
-              <rect
-                x={padLeft + idx * slotW}
-                y={padTop}
-                width={slotW}
-                height={plotH}
-                fill="transparent"
-              />
-              {barH > 0 && (
-                <path d={buildRoundedTopRectPath(x, y, barW, barH, 4)} fill={barColor} />
-              )}
-            </g>
-          );
-        })}
+        <g key={`c-${data.length}-${data[0] ? getLabel(data[0]) : ''}-${data.length > 0 ? getLabel(data[data.length - 1]) : ''}`}>
+          {data.map((item, idx) => {
+            const val = Math.max(0, getBarValue(item));
+            const barH = (val / leftMax) * plotH;
+            const x = padLeft + idx * slotW + (slotW - barW) / 2;
+            const y = baselineY - barH;
+            return (
+              <g
+                key={idx}
+                onPointerEnter={() => setHoverIdx(idx)}
+                onPointerMove={() => setHoverIdx(idx)}
+              >
+                <rect
+                  x={padLeft + idx * slotW}
+                  y={padTop}
+                  width={slotW}
+                  height={plotH}
+                  fill="transparent"
+                />
+                {barH > 0 && (
+                  <path
+                    d={buildRoundedTopRectPath(x, y, barW, barH, 4)}
+                    fill={barColor}
+                    className="svg-chart-bar-enter"
+                    style={{ '--bar-idx': idx } as React.CSSProperties}
+                  />
+                )}
+              </g>
+            );
+          })}
+        </g>
 
         {/* Overlay Line */}
         {linePoints.length > 0 && (
-          <g pointerEvents="none">
+          <g
+            key={`l-${data.length}-${data[0] ? getLabel(data[0]) : ''}-${data.length > 0 ? getLabel(data[data.length - 1]) : ''}`}
+            pointerEvents="none"
+          >
             <path
               d={buildMonotonePath(linePoints)}
               fill="none"
               stroke={lineColor}
               strokeWidth={2}
+              pathLength={1}
+              className="svg-chart-line-draw"
             />
             {linePoints.map((pt, idx) => (
-              <circle key={idx} cx={pt.x} cy={pt.y} r={3} fill={lineColor} />
+              <circle
+                key={idx}
+                cx={pt.x}
+                cy={pt.y}
+                r={3}
+                fill={lineColor}
+                className="svg-chart-dot-pop"
+                style={{ '--dot-idx': idx } as React.CSSProperties}
+              />
             ))}
           </g>
         )}
@@ -1069,70 +1106,77 @@ export function SvgStackedBarChart<T>({
         )}
 
         {/* Stacked bars */}
-        {data.map((item, idx) => {
-          const x = padLeft + idx * slotW + (slotW - barW) / 2;
-          const isCurrent = Boolean(isCurrentItem?.(item));
-          const positiveSegments = series
-            .map((s) => ({ key: s.key, color: s.color, value: Math.max(0, s.getValue(item)) }))
-            .filter((seg) => seg.value > 0);
+        <g key={`sb-${data.length}-${series.map((s) => s.key).join(',')}-${data[0] ? getLabel(data[0]) : ''}`}>
+          {data.map((item, idx) => {
+            const x = padLeft + idx * slotW + (slotW - barW) / 2;
+            const isCurrent = Boolean(isCurrentItem?.(item));
+            const positiveSegments = series
+              .map((s) => ({ key: s.key, color: s.color, value: Math.max(0, s.getValue(item)) }))
+              .filter((seg) => seg.value > 0);
 
-          let runningVal = 0;
-          return (
-            <g
-              key={idx}
-              onPointerEnter={() => setHoverIdx(idx)}
-              onPointerMove={() => setHoverIdx(idx)}
-            >
-              <rect
-                x={padLeft + idx * slotW}
-                y={padTop}
-                width={slotW}
-                height={plotH}
-                fill="transparent"
-              />
-              {positiveSegments.map((seg, sIdx) => {
-                const segBottomY = yToPx(runningVal);
-                runningVal += seg.value;
-                const segTopY = yToPx(runningVal);
-                const segH = Math.max(0, segBottomY - segTopY);
-                if (segH <= 0) return null;
-                const isTop = sIdx === positiveSegments.length - 1;
-                const path = buildRoundedTopRectPath(x, segTopY, barW, segH, isTop ? 3 : 0);
+            let runningVal = 0;
+            return (
+              <g
+                key={idx}
+                onPointerEnter={() => setHoverIdx(idx)}
+                onPointerMove={() => setHoverIdx(idx)}
+              >
+                <rect
+                  x={padLeft + idx * slotW}
+                  y={padTop}
+                  width={slotW}
+                  height={plotH}
+                  fill="transparent"
+                />
+                <g
+                  className="svg-chart-bar-enter"
+                  style={{ '--bar-idx': idx } as React.CSSProperties}
+                >
+                  {positiveSegments.map((seg, sIdx) => {
+                    const segBottomY = yToPx(runningVal);
+                    runningVal += seg.value;
+                    const segTopY = yToPx(runningVal);
+                    const segH = Math.max(0, segBottomY - segTopY);
+                    if (segH <= 0) return null;
+                    const isTop = sIdx === positiveSegments.length - 1;
+                    const path = buildRoundedTopRectPath(x, segTopY, barW, segH, isTop ? 3 : 0);
 
-                if (isCurrent) {
-                  return (
-                    <path
-                      key={seg.key}
-                      d={path}
-                      fill={seg.color}
-                      fillOpacity={0.28}
-                      stroke={seg.color}
-                      strokeOpacity={0.78}
-                      strokeWidth={1}
-                      strokeDasharray="3 2"
-                    />
-                  );
-                }
+                    if (isCurrent) {
+                      return (
+                        <path
+                          key={seg.key}
+                          d={path}
+                          fill={seg.color}
+                          fillOpacity={0.28}
+                          stroke={seg.color}
+                          strokeOpacity={0.78}
+                          strokeWidth={1}
+                          strokeDasharray="3 2"
+                        />
+                      );
+                    }
 
-                return (
-                  <g key={seg.key}>
-                    <path d={path} fill={seg.color} fillOpacity={0.86} />
-                    {isTop && (
-                      <line
-                        x1={x + 0.5}
-                        x2={x + barW - 0.5}
-                        y1={segTopY + 0.5}
-                        y2={segTopY + 0.5}
-                        stroke="rgba(255, 255, 255, 0.28)"
-                        strokeWidth={1}
-                      />
-                    )}
-                  </g>
-                );
-              })}
-            </g>
-          );
-        })}
+                    return (
+                      <g key={seg.key}>
+                        <path d={path} fill={seg.color} fillOpacity={0.86} />
+                        {isTop && (
+                          <line
+                            x1={x + 0.5}
+                            x2={x + barW - 0.5}
+                            y1={segTopY + 0.5}
+                            y2={segTopY + 0.5}
+                            stroke="rgba(255, 255, 255, 0.28)"
+                            strokeWidth={1}
+                          />
+                        )}
+                      </g>
+                    );
+                  })}
+                </g>
+              </g>
+            );
+          })}
+        </g>
 
         {/* Average reference line */}
         {referenceLineY !== undefined && referenceLineY > 0 && (
@@ -1327,12 +1371,14 @@ export function SvgRadarChart<T>({
         {/* Data polygon */}
         {count >= 3 && (
           <polygon
+            key={`r-${data.length}`}
             points={polygonPoints}
             stroke={strokeColor}
             strokeWidth={1.75}
             fill={fillColor}
             fillOpacity={fillOpacity}
             pointerEvents="none"
+            className="svg-chart-radar-enter"
           />
         )}
 

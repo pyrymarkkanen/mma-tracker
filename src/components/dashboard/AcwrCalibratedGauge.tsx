@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { AcwrResult, AcwrStatus, formatDecimalFi } from '../../utils/analytics';
+import { shouldSkipMotion } from '../../utils/motion';
+import { RollingNumber } from '../RollingNumber';
 
 interface AcwrCalibratedGaugeProps {
   acwr: AcwrResult;
@@ -50,6 +52,34 @@ export const AcwrCalibratedGauge: React.FC<AcwrCalibratedGaugeProps> = React.mem
   const meta = ACWR_META[acwr.status];
   const ratioFormatted = acwr.ratio !== null ? formatDecimalFi(acwr.ratio, 2) : '—';
   const needleX = acwr.ratio !== null ? ratioToX(acwr.ratio) : null;
+  const skipMotion = shouldSkipMotion();
+  const [calibrated, setCalibrated] = useState(skipMotion);
+  const [isCalibrating, setIsCalibrating] = useState(false);
+
+  useEffect(() => {
+    if (needleX === null || calibrated) return undefined;
+    setIsCalibrating(true);
+    let innerRaf: number | null = null;
+    const outerRaf = window.requestAnimationFrame(() => {
+      innerRaf = window.requestAnimationFrame(() => {
+        setCalibrated(true);
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(outerRaf);
+      if (innerRaf !== null) window.cancelAnimationFrame(innerRaf);
+    };
+  }, [needleX, calibrated]);
+
+  useEffect(() => {
+    if (!isCalibrating) return undefined;
+    const tid = window.setTimeout(() => {
+      setIsCalibrating(false);
+    }, 560);
+    return () => window.clearTimeout(tid);
+  }, [isCalibrating]);
+
+  const displayNeedleX = needleX !== null ? (calibrated ? needleX : PAD_X) : null;
 
   const optStart = ratioToX(0.8);
   const optEnd = ratioToX(1.3);
@@ -63,7 +93,9 @@ export const AcwrCalibratedGauge: React.FC<AcwrCalibratedGaugeProps> = React.mem
           <span className="hero-section-label">Kuormitus (ACWR)</span>
           <span className={`acwr-status-pill ${meta.toneClass}`}>{meta.label}</span>
         </div>
-        <div className="acwr-gauge-readout tabular-nums">{ratioFormatted}</div>
+        <div className="acwr-gauge-readout tabular-nums">
+          <RollingNumber value={ratioFormatted} />
+        </div>
       </div>
 
       <div
@@ -187,10 +219,10 @@ export const AcwrCalibratedGauge: React.FC<AcwrCalibratedGaugeProps> = React.mem
           </text>
 
           {/* Animated indicator needle */}
-          {needleX !== null && (
+          {displayNeedleX !== null && (
             <g
-              className="acwr-needle-group"
-              style={{ transform: `translateX(${needleX}px)` }}
+              className={`acwr-needle-group${isCalibrating ? ' is-calibrating' : ''}`}
+              style={{ transform: `translateX(${displayNeedleX}px)` }}
             >
               <polygon
                 points="-4,2 4,2 0,8"

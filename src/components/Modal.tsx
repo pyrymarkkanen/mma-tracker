@@ -1,7 +1,14 @@
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { triggerHaptic } from '../utils/haptics';
+import { shouldSkipMotion } from '../utils/motion';
 
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+const SHEET_DRAG_HANDLE_SELECTOR =
+  '.quicklog-sheet-header, .sheet-drag-handle, .custom-select-sheet-header';
+
+const EXIT_DURATION_MS = 190;
 
 const openModalStack: string[] = [];
 let savedBodyOverflow: string | null = null;
@@ -9,6 +16,8 @@ let savedBodyOverflow: string | null = null;
 interface ModalProps {
   open: boolean;
   onClose: () => void;
+  onAfterClose?: () => void;
+  swipeDismiss?: boolean;
   labelledBy: string;
   describedBy?: string;
   cardClassName?: string;
@@ -22,6 +31,8 @@ interface ModalProps {
 export const Modal: React.FC<ModalProps> = ({
   open,
   onClose,
+  onAfterClose,
+  swipeDismiss,
   labelledBy,
   describedBy,
   cardClassName,
@@ -32,9 +43,69 @@ export const Modal: React.FC<ModalProps> = ({
   children,
 }) => {
   const modalId = useId();
+  const backdropRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const onAfterCloseRef = useRef(onAfterClose);
+  onAfterCloseRef.current = onAfterClose;
+
+  const [rendered, setRendered] = useState(open);
+  const [isClosing, setIsClosing] = useState(false);
+  const prevOpenRef = useRef(open);
+  const closeTimerRef = useRef<number | null>(null);
+  const dragStateRef = useRef<{
+    pointerId: number;
+    startY: number;
+    lastY: number;
+    lastTime: number;
+    velocityY: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+
+    const wasOpen = prevOpenRef.current;
+    prevOpenRef.current = open;
+
+    if (open) {
+      setRendered(true);
+      setIsClosing(false);
+      return;
+    }
+
+    if (!wasOpen) {
+      setRendered(false);
+      setIsClosing(false);
+      return;
+    }
+
+    if (shouldSkipMotion()) {
+      setRendered(false);
+      setIsClosing(false);
+      onAfterCloseRef.current?.();
+      return;
+    }
+
+    setIsClosing(true);
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      setRendered(false);
+      setIsClosing(false);
+      onAfterCloseRef.current?.();
+    }, EXIT_DURATION_MS);
+  }, [open]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -99,19 +170,121 @@ export const Modal: React.FC<ModalProps> = ({
     };
   }, [open, modalId, initialFocusRef, autoFocusDesktopOnly]);
 
-  if (!open) return null;
+  if (!rendered) return null;
 
   const isSheet = Boolean(cardClassName?.includes('modal-card-sheet'));
+  const enableSwipeDismiss = Boolean((swipeDismiss ?? isSheet) && open && !isClosing);
+
+  const handleCardPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!enableSwipeDismiss || shouldSkipMotion()) return;
+    if (e.pointerType === 'mouse' && (e.button !== 0 || window.innerWidth > 767)) return;
+    const target = e.target as HTMLElement | null;
+    if (!target || !target.closest(SHEET_DRAG_HANDLE_SELECTOR)) return;
+    if (target.closest('button, input, select, textarea, a')) return;
+
+    dragStateRef.current = {
+      pointerId: e.pointerId,
+      startY: e.clientY,
+      lastY: 0,
+      lastTime: performance.now(),
+      velocityY: 0,
+    };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore capture errors
+    }
+    if (dialogRef.current) dialogRef.current.style.transition = 'none';
+    if (backdropRef.current) backdropRef.current.style.transition = 'none';
+  };
+
+  const handleCardPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const state = dragStateRef.current;
+    if (!state || state.pointerId !== e.pointerId) return;
+    const rawDy = e.clientY - state.startY;
+    const dy = rawDy < 0 ? rawDy * 0.08 : rawDy;
+    const now = performance.now();
+    const dt = now - state.lastTime;
+    if (dt > 0) {
+      state.velocityY = ((dy - state.lastY) / dt) * 1000;
+      state.lastTime = now;
+    }
+    state.lastY = dy;
+
+    const progress = Math.min(1, Math.max(0, dy / 300));
+    if (dialogRef.current) {
+      dialogRef.current.style.transform = `translate3d(0, ${dy.toFixed(1)}px, 0)`;
+    }
+    if (backdropRef.current) {
+      backdropRef.current.style.opacity = String(1 - progress * 0.75);
+    }
+  };
+
+  const handleCardPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    const state = dragStateRef.current;
+    if (!state || state.pointerId !== e.pointerId) return;
+    dragStateRef.current = null;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore capture errors
+    }
+
+    if (state.lastY > 90 || state.velocityY > 420) {
+      triggerHaptic('tap');
+      if (dialogRef.current) {
+        dialogRef.current.style.transition = '';
+        dialogRef.current.style.transform = '';
+      }
+      if (backdropRef.current) {
+        backdropRef.current.style.transition = '';
+        backdropRef.current.style.opacity = '';
+      }
+      onCloseRef.current();
+      return;
+    }
+
+    if (dialogRef.current) {
+      dialogRef.current.style.transition = 'transform 240ms var(--ease-out)';
+      dialogRef.current.style.transform = '';
+    }
+    if (backdropRef.current) {
+      backdropRef.current.style.transition = 'opacity 240ms var(--ease-out)';
+      backdropRef.current.style.opacity = '';
+    }
+  };
+
+  const backdropClasses = [
+    'modal-backdrop',
+    isClosing ? 'modal-backdrop-closing' : 'modal-backdrop-animated',
+    backdropClassName ?? '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const cardClasses = [
+    'modal-card',
+    isClosing
+      ? isSheet
+        ? 'modal-sheet-closing'
+        : 'modal-card-closing'
+      : isSheet
+        ? 'modal-sheet-animated'
+        : 'modal-card-animated',
+    cardClassName ?? '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <div
-      className={
-        backdropClassName
-          ? `modal-backdrop modal-backdrop-animated ${backdropClassName}`
-          : 'modal-backdrop modal-backdrop-animated'
-      }
+      ref={backdropRef}
+      className={backdropClasses}
+      aria-hidden={isClosing || undefined}
       onClick={(e) => {
-        if (backdropClose && e.target === e.currentTarget) {
+        if (!isClosing && backdropClose && e.target === e.currentTarget) {
           onClose();
         }
       }}
@@ -119,15 +292,19 @@ export const Modal: React.FC<ModalProps> = ({
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className={
-          cardClassName
-            ? `modal-card ${isSheet ? 'modal-sheet-animated' : 'modal-card-animated'} ${cardClassName}`
-            : 'modal-card modal-card-animated'
-        }
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={labelledBy}
-        aria-describedby={describedBy}
+        className={cardClasses}
+        {...(isClosing
+          ? { 'aria-hidden': true }
+          : {
+              role: 'dialog' as const,
+              'aria-modal': true,
+              'aria-labelledby': labelledBy,
+              'aria-describedby': describedBy,
+            })}
+        onPointerDown={handleCardPointerDown}
+        onPointerMove={handleCardPointerMove}
+        onPointerUp={handleCardPointerEnd}
+        onPointerCancel={handleCardPointerEnd}
       >
         {children}
       </div>
