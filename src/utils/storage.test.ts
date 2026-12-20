@@ -256,4 +256,75 @@ describe('storage JSON export/import', () => {
       'ex-bench-press',
     ]);
   });
+
+  it('rejects impossible calendar dates and sanitizes duration, Infinity, and invalid createdAt', () => {
+    expect(() =>
+      importAppDataJson(
+        JSON.stringify({
+          version: 1,
+          topics: [],
+          techniques: [],
+          sessions: [
+            {
+              id: 's-bad-date',
+              date: '2026-02-31',
+              durationMinutes: 60,
+              rpe: 7,
+              sessionTypes: ['technique'],
+              topicIds: [],
+              techniqueIds: [],
+              notes: '',
+            },
+          ],
+        })
+      )
+    ).toThrow();
+
+    const imported = importAppDataJson(
+      JSON.stringify({
+        version: 1,
+        topics: [],
+        techniques: [
+          {
+            id: 'tech-bad-ts',
+            name: 'Test',
+            topicId: 'topic-boxing',
+            proficiency: 'learning',
+            notes: '',
+            createdAt: 'not-a-timestamp',
+          },
+        ],
+        sessions: [
+          {
+            id: 's-frac',
+            date: '2026-12-10',
+            durationMinutes: 0.4,
+            rpe: 7,
+            sessionTypes: ['technique'],
+            topicIds: [],
+            techniqueIds: [],
+            notes: '',
+            createdAt: '',
+          },
+          {
+            id: 's-inf',
+            date: '2026-12-11',
+            durationMinutes: 1e999, // serialized as null in JSON
+            rpe: 7,
+            sessionTypes: ['technique'],
+            topicIds: [],
+            techniqueIds: [],
+            notes: '',
+            createdAt: 'invalid',
+          },
+        ],
+      })
+    );
+
+    expect(imported.sessions[0].durationMinutes).toBe(1);
+    expect(Number.isNaN(Date.parse(imported.sessions[0].createdAt))).toBe(false);
+    expect(imported.sessions[1].durationMinutes).toBe(60);
+    expect(Number.isNaN(Date.parse(imported.sessions[1].createdAt))).toBe(false);
+    expect(Number.isNaN(Date.parse(imported.techniques[0].createdAt))).toBe(false);
+  });
 });

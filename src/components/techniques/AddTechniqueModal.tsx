@@ -64,16 +64,37 @@ export const AddTechniqueModal: React.FC<AddTechniqueModalProps> = ({
   const [modalStance, setModalStance] = useState<Stance>(initialStance);
   const [stances, setStances] = useState<TechniqueStances>(() => createEmptyStances());
 
+  const prevOpenRef = useRef(false);
+
   useEffect(() => {
-    if (!open) return;
+    const justOpened = open && !prevOpenRef.current;
+    prevOpenRef.current = open;
+    if (!justOpened) return;
+    const validDefault =
+      defaultTopicId && topics.some((t) => t.id === defaultTopicId)
+        ? defaultTopicId
+        : topics[0]?.id ?? '';
     setName('');
-    setTopicId(defaultTopicId || topics[0]?.id || '');
+    setTopicId(validDefault);
     setProficiency('learning');
     setNotes('');
     setStanceAware(false);
     setModalStance(initialStance);
     setStances(createEmptyStances());
   }, [open, defaultTopicId, topics, initialStance]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (!topicId || !topics.some((t) => t.id === topicId)) {
+      const validDefault =
+        defaultTopicId && topics.some((t) => t.id === defaultTopicId)
+          ? defaultTopicId
+          : topics[0]?.id ?? '';
+      if (validDefault !== topicId) {
+        setTopicId(validDefault);
+      }
+    }
+  }, [open, topicId, topics, defaultTopicId]);
 
   const currentProficiency = stanceAware ? stances[modalStance].proficiency : proficiency;
   const currentNotes = stanceAware ? stances[modalStance].notes : notes;

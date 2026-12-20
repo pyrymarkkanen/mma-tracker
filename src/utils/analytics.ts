@@ -700,8 +700,9 @@ export function getAcwrTrend(
     acuteSum += entering;
     chronicSum += entering;
 
-    const chronicLoad = Math.round(chronicSum / 4);
-    const ratio = chronicLoad > 0 ? Math.round((acuteSum / chronicLoad) * 100) / 100 : null;
+    const chronicWeekly = chronicSum / 4;
+    const chronicLoad = Math.round(chronicWeekly);
+    const ratio = chronicWeekly > 0 ? Math.round((acuteSum / chronicWeekly) * 100) / 100 : null;
 
     points[outIdx] = {
       date: dates[outIdx],
@@ -941,12 +942,11 @@ export function getActiveFocusNote(
       diffDays(hit.date, now) <= FOCUS_STALE_DAYS
   );
 
+  const isCustomSuperseded = Boolean(
+    hit && (preferences.customFocusUpdatedAt ?? '') < hit.createdAt
+  );
   const customText = preferences.customFocusNote?.trim() ?? '';
-  if (
-    customText &&
-    (!isSessionFocusActive ||
-      (hit && (preferences.customFocusUpdatedAt ?? '') >= hit.createdAt))
-  ) {
+  if (customText && !isCustomSuperseded) {
     let customDate: string | undefined;
     if (preferences.customFocusUpdatedAt) {
       const parsed = new Date(preferences.customFocusUpdatedAt);

@@ -14,6 +14,7 @@ import {
   RemoteDataset,
   SEED_EPOCH,
   SyncSchemaFallback,
+  syncWithSupabase,
 } from './sync';
 
 const USER_ID = 'user-123';
@@ -796,8 +797,9 @@ describe('sync merge engine', () => {
 
     expect(sessionAttempts).toHaveLength(2);
     expect('gym_workout' in sessionAttempts[1]).toBe(false);
-    expect(prefAttempts).toHaveLength(2);
-    expect('gym_routines' in prefAttempts[1]).toBe(false);
+    expect(prefAttempts).toHaveLength(3);
+    expect('default_duration_minutes' in prefAttempts[1]).toBe(false);
+    expect('gym_routines' in prefAttempts[2]).toBe(false);
   });
 
   it('preserves stanceAware across multiple techniques during delta/full sync when remote DB lacks stance columns', async () => {
@@ -1157,5 +1159,163 @@ describe('sync merge engine', () => {
     expect(warning).toContain('20261213000000_add_technique_stances.sql');
     expect(warning).toContain('20261216000000_add_gym_tracking.sql');
     expect(formatSyncSchemaWarning([])).toBeNull();
+  });
+
+  it('round-trips extended UserPreferences fields and preserves local values on older schema', () => {
+    const t1 = '2026-12-18T10:00:00.000Z';
+    const t2 = '2026-12-18T11:00:00.000Z';
+    const localPrefs = {
+      ...createDefaultPreferences(),
+      defaultDurationMinutes: 90,
+      defaultRpe: 8,
+      customFocusNote: 'Pidä kädet ylhäällä',
+      customFocusUpdatedAt: t1,
+      dismissedFocusSessionId: 's-old',
+    };
+    const localData: AppData = { version: 1, topics: [], techniques: [], sessions: [] };
+    const localMeta = createEmptySyncMeta();
+    localMeta.preferencesUpdatedAt = t1;
+
+    // Push includes all 5 extended preference columns
+    const pushMerged = mergeAppDataWithRemote(
+      localData,
+      localMeta,
+      { topics: [], techniques: [], sessions: [], preferences: null },
+      USER_ID,
+      t1,
+      localPrefs
+    );
+    expect(pushMerged.pushPlan.preferencesToUpsert?.default_duration_minutes).toBe(90);
+    expect(pushMerged.pushPlan.preferencesToUpsert?.default_rpe).toBe(8);
+    expect(pushMerged.pushPlan.preferencesToUpsert?.custom_focus_note).toBe('Pidä kädet ylhäällä');
+    expect(pushMerged.pushPlan.preferencesToUpsert?.custom_focus_updated_at).toBe(t1);
+    expect(pushMerged.pushPlan.preferencesToUpsert?.dismissed_focus_session_id).toBe('s-old');
+
+    // Pull from older remote schema omitting the 5 columns preserves local values
+    const pullMerged = mergeAppDataWithRemote(
+      localData,
+      localMeta,
+      {
+        topics: [],
+        techniques: [],
+        sessions: [],
+        preferences: {
+          user_id: USER_ID,
+          weekly_goal_mode: 'sessions',
+          weekly_goal_sessions: 4,
+          weekly_goal_minutes: 180,
+          focus_technique_ids: [],
+          templates: [],
+          custom_timer_presets: [],
+          dismissed_proficiency_nudges: {},
+          updated_at: t2,
+        },
+      },
+      USER_ID,
+      t2,
+      localPrefs
+    );
+    expect(pullMerged.preferences?.weeklyGoalSessions).toBe(4);
+    expect(pullMerged.preferences?.defaultDurationMinutes).toBe(90);
+    expect(pullMerged.preferences?.defaultRpe).toBe(8);
+    expect(pullMerged.preferences?.customFocusNote).toBe('Pidä kädet ylhäällä');
+    expect(pullMerged.preferences?.customFocusUpdatedAt).toBe(t1);
+    expect(pullMerged.preferences?.dismissedFocusSessionId).toBe('s-old');
+  });
+
+  it('does not swallow CHECK, NOT NULL, or permission errors in pushSyncPlan', async () => {
+    const plan = {
+      topicsToUpsert: [],
+      techniquesToUpsert: [],
+      sessionsToUpsert: [],
+      topicsToSoftDelete: [],
+      techniquesToSoftDelete: [],
+      sessionsToSoftDelete: [],
+      preferencesToUpsert: {
+        user_id: USER_ID,
+        weekly_goal_mode: 'sessions',
+        weekly_goal_sessions: 3,
+        weekly_goal_minutes: 180,
+        focus_technique_ids: [],
+        templates: [],
+        custom_timer_presets: [],
+        dismissed_proficiency_nudges: {},
+        updated_at: '2026-12-20T10:00:00.000Z',
+      },
+    };
+
+    for (const err of [
+      { code: '23514', message: 'new row for relation "user_preferences" violates check constraint' },
+      { code: '23502', message: 'null value in column "weekly_goal_mode" of relation "user_preferences" violates not-null constraint' },
+      { code: '42501', message: 'permission denied for relation user_preferences' },
+    ]) {
+      const client = {
+        from: () => ({
+          upsert: () => Promise.resolve({ error: err }),
+        }),
+      } as unknown as SupabaseClient;
+
+      await expect(pushSyncPlan(client, USER_ID, plan)).rejects.toThrow(/Asetusten tallennus epäonnistui/);
+    }
+  });
+
+  it('maps session_learning and preferences_extended warnings and marks delta schema unverified when only preferences return', async () => {
+    const warning = formatSyncSchemaWarning(['session_learning', 'preferences_extended']);
+    expect(warning).toContain('20261209000000_learning_loop_and_preferences.sql');
+    expect(warning).toContain('20261220000000_extend_user_preferences_fields.sql');
+
+    const meta = createEmptySyncMeta();
+    meta.lastSyncedAt = '2026-12-20T09:00:00.000Z';
+    meta.lastSyncedUserId = USER_ID;
+    const prefsRow = {
+      user_id: USER_ID,
+      weekly_goal_mode: 'sessions',
+      weekly_goal_sessions: 3,
+      weekly_goal_minutes: 180,
+      focus_technique_ids: [],
+      templates: [],
+      custom_timer_presets: [],
+      dismissed_proficiency_nudges: {},
+      gym_routines: [],
+      custom_gym_exercises: [],
+      gym_exercise_notes: {},
+      pinned_gym_exercise_ids: [],
+      default_duration_minutes: 60,
+      default_rpe: 7,
+      custom_focus_note: null,
+      custom_focus_updated_at: null,
+      dismissed_focus_session_id: null,
+      updated_at: '2026-12-20T09:00:00.000Z',
+    };
+
+    const deltaClient = {
+      from: (table: string) => ({
+        select: () => ({
+          eq: () => ({
+            gte: () => ({
+              order: () => ({
+                range: () => Promise.resolve({ data: [], error: null }),
+              }),
+            }),
+            order: () => ({
+              range: () =>
+                Promise.resolve({
+                  data: table === 'user_preferences' ? [prefsRow] : [],
+                  error: null,
+                }),
+            }),
+          }),
+        }),
+      }),
+    } as unknown as SupabaseClient;
+
+    const result = await syncWithSupabase(
+      deltaClient,
+      USER_ID,
+      { version: 1, topics: [], techniques: [], sessions: [] },
+      meta,
+      createDefaultPreferences()
+    );
+    expect(result.didVerifySchema).toBe(false);
   });
 });

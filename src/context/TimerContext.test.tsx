@@ -641,4 +641,170 @@ describe('TimerContext 10s warning clapper', () => {
     });
     expect(timerAudio.stopAllTimerAudio).toHaveBeenCalledTimes(1);
   });
+
+  it('does not kill round end sound on final round finish or round start sound on 0s prep start', () => {
+    const harness = setupTimerHarness();
+
+    act(() => {
+      harness.timer.setRounds(1);
+      harness.timer.setWorkSeconds(10);
+      harness.timer.setPrepSeconds(0);
+    });
+    vi.clearAllMocks();
+
+    act(() => {
+      harness.timer.startOrPause();
+    });
+    expect(timerAudio.playRoundStartSound).toHaveBeenCalledTimes(1);
+    expect(timerAudio.stopAllTimerAudio).not.toHaveBeenCalled();
+
+    vi.clearAllMocks();
+    act(() => {
+      vi.advanceTimersByTime(10000);
+    });
+    expect(harness.timer.phase).toBe('finished');
+    expect(timerAudio.playRoundEndSound).toHaveBeenCalledTimes(1);
+    // Only the pre-transition cleanup inside advancePhase runs, NOT a post-cue effect stop
+    const endOrder = (timerAudio.playRoundEndSound as ReturnType<typeof vi.fn>).mock.invocationCallOrder[0];
+    const stopOrders = (timerAudio.stopAllTimerAudio as ReturnType<typeof vi.fn>).mock.invocationCallOrder;
+    expect(stopOrders.every((o) => o < endOrder)).toBe(true);
+  });
+
+  it('catches up across multiple elapsed phases after background throttling', () => {
+    const harness = setupTimerHarness();
+
+    act(() => {
+      harness.timer.setRounds(3);
+      harness.timer.setPrepSeconds(5);
+      harness.timer.setWorkSeconds(60);
+      harness.timer.setRestSeconds(60);
+    });
+
+    act(() => {
+      harness.timer.startOrPause();
+    });
+    expect(harness.timer.phase).toBe('prep');
+
+    // Jump system clock forward 135s: 5s prep + 60s work (R1) + 60s rest (R1) + 10s into R2 work -> 50s left
+    vi.clearAllMocks();
+    act(() => {
+      vi.setSystemTime(baseTime + 135_000);
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    expect(harness.timer.phase).toBe('work');
+    expect(harness.timer.currentRound).toBe(2);
+    expect(harness.timer.remainingSeconds).toBe(50);
+    expect(harness.timer.completedRounds).toBe(1);
+    expect(timerAudio.playRoundStartSound).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts only completed rounds when earlier rounds are skipped', () => {
+    const harness = setupTimerHarness();
+
+    act(() => {
+      harness.timer.setRounds(4);
+      harness.timer.setPrepSeconds(0);
+      harness.timer.setWorkSeconds(10);
+      harness.timer.setRestSeconds(0);
+    });
+
+    act(() => {
+      harness.timer.startOrPause();
+    });
+
+    // Skip rounds 1, 2, 3 without counting as completed
+    act(() => {
+      harness.timer.advancePhase(false, false);
+      harness.timer.advancePhase(false, false);
+      harness.timer.advancePhase(false, false);
+    });
+    expect(harness.timer.currentRound).toBe(4);
+    expect(harness.timer.completedRounds).toBe(0);
+
+    // Let round 4 finish naturally -> only 1 completed round
+    act(() => {
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(harness.timer.phase).toBe('finished');
+    expect(harness.timer.completedRounds).toBe(1);
+  });
+
+  it('re-acquires wake lock after sentinel release and releases immediately if paused mid-request', async () => {
+    const releaseFns: Array<ReturnType<typeof vi.fn>> = [];
+    const listeners: Array<() => void> = [];
+    let resolvePending: ((s: unknown) => void) | null = null;
+    let callCount = 0;
+
+    Object.defineProperty(navigator, 'wakeLock', {
+      configurable: true,
+      value: {
+        request: vi.fn(() => {
+          callCount += 1;
+          if (callCount === 1) {
+            const release = vi.fn(() => Promise.resolve());
+            releaseFns.push(release);
+            return Promise.resolve({
+              released: false,
+              release,
+              addEventListener: (_type: string, cb: () => void) => listeners.push(cb),
+            });
+          }
+          if (callCount === 2) {
+            const release = vi.fn(() => Promise.resolve());
+            releaseFns.push(release);
+            return Promise.resolve({
+              released: false,
+              release,
+              addEventListener: (_type: string, cb: () => void) => listeners.push(cb),
+            });
+          }
+          return new Promise((resolve) => {
+            resolvePending = resolve;
+          });
+        }),
+      },
+    });
+
+    const harness = setupTimerHarness();
+    await act(async () => {
+      harness.timer.startOrPause();
+      await Promise.resolve();
+    });
+    expect(harness.timer.wakeLockActive).toBe(true);
+
+    // Browser releases wake lock when backgrounded
+    act(() => {
+      listeners.forEach((cb) => cb());
+    });
+    expect(harness.timer.wakeLockActive).toBe(false);
+
+    // Returning to visible re-acquires wake lock
+    await act(async () => {
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+    expect(callCount).toBe(2);
+    expect(harness.timer.wakeLockActive).toBe(true);
+
+    // Pause -> resume (starts pending request #3) -> pause before request resolves
+    act(() => {
+      harness.timer.startOrPause(); // pause
+    });
+    act(() => {
+      harness.timer.startOrPause(); // resume -> starts request #3
+    });
+    act(() => {
+      harness.timer.startOrPause(); // pause immediately before promise resolves
+    });
+    const staleRelease = vi.fn(() => Promise.resolve());
+    await act(async () => {
+      resolvePending?.({ released: false, release: staleRelease, addEventListener: vi.fn() });
+      await Promise.resolve();
+    });
+    expect(staleRelease).toHaveBeenCalledTimes(1);
+    expect(harness.timer.wakeLockActive).toBe(false);
+  });
 });

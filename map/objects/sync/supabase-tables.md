@@ -3,8 +3,8 @@ type: object
 cluster: sync
 universe: live
 status: verified
-verified_at: 2026-12-16
-verified_ref: gym-tracking-v1
+verified_at: 2026-12-20
+verified_ref: bugfix-audit-2026-12-20
 description: Supabase Postgres -taulut (topics, techniques, training_sessions), komposiittiavaimet ja RLS
 entity: supabase/migrations/20261206000000_create_reflexion_sync_tables.sql
 ---
@@ -22,10 +22,10 @@ Pääavain on komposiitti `(user_id, id)` eikä pelkkä `id`, koska oletusaiheil
 - `public.topics`: PK `(user_id, id)`, `name`, `color`, `category` (`'mma' | 'other'`), `sort_order`, `updated_at`, `deleted_at`
 - `public.techniques`: PK `(user_id, id)`, `name`, `topic_id`, `proficiency`, `notes`, `video_url`, `position_tag`, `related_technique_ids[]`, `stance_aware`, `stances` (`jsonb`), `created_at`, `updated_at`, `deleted_at`
 - `public.training_sessions`: PK `(user_id, id)`, `date`, `duration_minutes > 0`, `rpe` (1..10), `session_types[]`, `topic_ids[]`, `technique_ids[]`, `notes`, `next_focus`, `sparring_rounds`, `round_duration_minutes`, `gym_workout` (`jsonb`), `created_at`, `updated_at`, `deleted_at`
-- `public.user_preferences`: PK `user_id`, `weekly_goal_mode`, `weekly_goal_sessions`, `weekly_goal_minutes`, `focus_technique_ids[]`, `templates` (`jsonb`), `custom_timer_presets` (`jsonb`), `dismissed_proficiency_nudges` (`jsonb`), `gym_routines` (`jsonb`), `custom_gym_exercises` (`jsonb`), `gym_exercise_notes` (`jsonb`), `pinned_gym_exercise_ids` (`text[]`), `updated_at`
+- `public.user_preferences`: PK `user_id`, `weekly_goal_mode`, `weekly_goal_sessions`, `weekly_goal_minutes`, `focus_technique_ids[]`, `templates` (`jsonb`), `custom_timer_presets` (`jsonb`), `dismissed_proficiency_nudges` (`jsonb`), `gym_routines` (`jsonb`), `custom_gym_exercises` (`jsonb`), `gym_exercise_notes` (`jsonb`), `pinned_gym_exercise_ids` (`text[]`), `default_duration_minutes`, `default_rpe`, `custom_focus_note`, `custom_focus_updated_at`, `dismissed_focus_session_id`, `updated_at`
 - RLS: `select/insert/update/delete` vain `authenticated`-roolille ehdolla `(select auth.uid()) = user_id`
 
-Citations: `supabase/migrations/20261206000000_create_reflexion_sync_tables.sql:4-43`, `supabase/migrations/20261206000000_create_reflexion_sync_tables.sql:52-113`, `supabase/migrations/20261207000000_extend_techniques_and_sessions.sql`, `supabase/migrations/20261209000000_learning_loop_and_preferences.sql`, `supabase/migrations/20261213000000_add_technique_stances.sql`, `supabase/migrations/20261216000000_add_gym_tracking.sql`
+Citations: `supabase/migrations/20261206000000_create_reflexion_sync_tables.sql:4-43`, `supabase/migrations/20261206000000_create_reflexion_sync_tables.sql:52-113`, `supabase/migrations/20261207000000_extend_techniques_and_sessions.sql`, `supabase/migrations/20261209000000_learning_loop_and_preferences.sql`, `supabase/migrations/20261213000000_add_technique_stances.sql`, `supabase/migrations/20261216000000_add_gym_tracking.sql`, `supabase/migrations/20261220000000_extend_user_preferences_fields.sql`
 
 ## Connected to
 

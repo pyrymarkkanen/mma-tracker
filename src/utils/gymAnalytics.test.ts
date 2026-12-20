@@ -588,4 +588,87 @@ describe('gymAnalytics', () => {
     expect(lowerItem?.hardSets).toBe(3);
     expect(lowerItem?.percentage).toBe(60);
   });
+
+  it('ignores warmup-only sessions as PR/plateau baselines, groups duplicate workout blocks, and classifies custom names accurately', () => {
+    const now = new Date(2026, 11, 20);
+    const map = buildGymExerciseMap();
+    const squat = map.get('ex-back-squat')!;
+
+    const warmupOnly = makeGymSession('w1', '2026-12-10', {
+      name: 'Lämmittely',
+      exercises: [
+        {
+          id: 'e1',
+          exerciseId: 'ex-back-squat',
+          exerciseName: 'Back Squat',
+          restSeconds: 180,
+          sets: [{ id: 'ws1', weightKg: 40, reps: 10, type: 'warmup', completed: true }],
+        },
+      ],
+    });
+    const firstWorking = makeGymSession('w2', '2026-12-15', {
+      name: 'Kyykky',
+      exercises: [
+        {
+          id: 'e2',
+          exerciseId: 'ex-back-squat',
+          exerciseName: 'Back Squat',
+          restSeconds: 180,
+          sets: [{ id: 's1', weightKg: 80, reps: 5, type: 'normal', completed: true }],
+        },
+      ],
+    });
+
+    const row = getExerciseOverloadRow([warmupOnly, firstWorking], squat, now);
+    expect(row.delta?.label).toBe('Uusi');
+    expect(row.status.kind).toBe('none');
+    expect(detectWorkoutPRs(firstWorking.gymWorkout!, [warmupOnly])).toEqual([]);
+
+    // Warmup-only session AFTER a working session must not trigger a bogus plateau
+    const warmupAfter = makeGymSession('w3', '2026-12-18', {
+      name: 'Lämmittely 2',
+      exercises: [
+        {
+          id: 'e3',
+          exerciseId: 'ex-back-squat',
+          exerciseName: 'Back Squat',
+          restSeconds: 180,
+          sets: [{ id: 'ws2', weightKg: 40, reps: 10, type: 'warmup', completed: true }],
+        },
+      ],
+    });
+    const rowAfter = getExerciseOverloadRow([firstWorking, warmupAfter], squat, now);
+    expect(rowAfter.topSet?.weightKg).toBe(80);
+    expect(rowAfter.status.kind).not.toBe('plateau');
+
+    // Duplicate exercise blocks in one workout are grouped (no duplicate PRs, combined volume PR works)
+    const duplicateBlocks = {
+      name: 'Penkki + backoff',
+      exercises: [
+        {
+          id: 'b1',
+          exerciseId: 'ex-back-squat',
+          exerciseName: 'Back Squat',
+          restSeconds: 180,
+          sets: [{ id: 'ds1', weightKg: 90, reps: 5, type: 'normal' as const, completed: true }],
+        },
+        {
+          id: 'b2',
+          exerciseId: 'ex-back-squat',
+          exerciseName: 'Back Squat',
+          restSeconds: 180,
+          sets: [{ id: 'ds2', weightKg: 95, reps: 5, type: 'normal' as const, completed: true }],
+        },
+      ],
+    };
+    const dupPrs = detectWorkoutPRs(duplicateBlocks, [firstWorking]);
+    expect(dupPrs).toHaveLength(1);
+    expect(dupPrs[0].exerciseId).toBe('ex-back-squat');
+
+    // Custom exercise regex classification order
+    expect(classifyMovementPattern('ex-custom-pallof', 'Pallof Press (kuminauha)')).toBe('core');
+    expect(classifyMovementPattern('ex-custom-rear', 'Rear Delt Fly (kone)')).toBe('pull');
+    expect(classifyMovementPattern('ex-custom-psoutu', 'Penkkisoutu')).toBe('pull');
+    expect(classifyMovementPattern('ex-custom-brow', 'Bench Row')).toBe('pull');
+  });
 });

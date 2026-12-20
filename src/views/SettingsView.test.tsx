@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultPreferences } from '../utils/preferences';
+import { THEME_STORAGE_KEY } from '../utils/theme';
 import { SettingsView } from './SettingsView';
 
 const mockUseAuth = vi.fn();
@@ -34,13 +35,42 @@ function buildTrainingMock(overrides: Record<string, unknown> = {}) {
   };
 }
 
+function createMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.get(key) ?? null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, String(value));
+    },
+  };
+}
+
 describe('SettingsView sign-out confirmation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    const ls = createMemoryStorage();
+    Object.defineProperty(window, 'localStorage', { value: ls, configurable: true });
+    Object.defineProperty(globalThis, 'localStorage', { value: ls, configurable: true });
+    document.documentElement.removeAttribute('data-theme');
   });
 
   afterEach(() => {
     cleanup();
+    document.documentElement.removeAttribute('data-theme');
   });
 
   it('requires confirmation before signing out and cancels cleanly on Peruuta', async () => {
@@ -114,5 +144,44 @@ describe('SettingsView sign-out confirmation', () => {
     await waitFor(() => {
       expect(signOut).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('toggles between Grafiitti and AMOLED themes and updates DOM & meta theme-color', () => {
+    const themeMeta = document.createElement('meta');
+    themeMeta.setAttribute('name', 'theme-color');
+    themeMeta.setAttribute('content', '#131315');
+    document.head.appendChild(themeMeta);
+
+    try {
+      mockUseAuth.mockReturnValue({
+        user: null,
+        isConfigured: false,
+        signOut: vi.fn(),
+      });
+      mockUseTraining.mockReturnValue(buildTrainingMock());
+
+      render(<SettingsView onOpenAuth={vi.fn()} />);
+
+      const appearanceSection = screen.getByRole('region', { name: 'Ulkoasu' });
+      const graphiteBtn = within(appearanceSection).getByRole('button', { name: 'Grafiitti' });
+      const amoledBtn = within(appearanceSection).getByRole('button', { name: 'AMOLED' });
+
+      expect(graphiteBtn).toHaveAttribute('aria-pressed', 'true');
+      expect(amoledBtn).toHaveAttribute('aria-pressed', 'false');
+
+      fireEvent.click(amoledBtn);
+      expect(amoledBtn).toHaveAttribute('aria-pressed', 'true');
+      expect(document.documentElement.getAttribute('data-theme')).toBe('amoled');
+      expect(themeMeta.getAttribute('content')).toBe('#000000');
+      expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('amoled');
+
+      fireEvent.click(graphiteBtn);
+      expect(graphiteBtn).toHaveAttribute('aria-pressed', 'true');
+      expect(document.documentElement.getAttribute('data-theme')).toBeNull();
+      expect(themeMeta.getAttribute('content')).toBe('#131315');
+      expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('default');
+    } finally {
+      themeMeta.remove();
+    }
   });
 });

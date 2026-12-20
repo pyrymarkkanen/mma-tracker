@@ -201,7 +201,7 @@ export const TechniqueRow: React.FC<TechniqueRowProps> = React.memo(
       }
     };
 
-    const finishDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const finishDrag = (e: React.PointerEvent<HTMLDivElement>, cancelled = false) => {
       const state = dragStateRef.current;
       if (!state || state.pointerId !== e.pointerId) return;
       dragStateRef.current = null;
@@ -219,15 +219,17 @@ export const TechniqueRow: React.FC<TechniqueRowProps> = React.memo(
       const finalDx = state.lastX;
       resetDragVisuals(true);
 
-      if (finalDx <= -SWIPE_THRESHOLD) {
-        triggerHaptic('swipeAction');
-        onQuickLog({
-          topicId: technique.topicId,
-          techniqueId: technique.id,
-        });
-      } else if (finalDx >= SWIPE_THRESHOLD) {
-        triggerHaptic('swipeAction');
-        onToggleFocus(technique.id);
+      if (!cancelled) {
+        if (finalDx <= -SWIPE_THRESHOLD) {
+          triggerHaptic('swipeAction');
+          onQuickLog({
+            topicId: technique.topicId,
+            techniqueId: technique.id,
+          });
+        } else if (finalDx >= SWIPE_THRESHOLD) {
+          triggerHaptic('swipeAction');
+          onToggleFocus(technique.id);
+        }
       }
 
       window.setTimeout(() => {
@@ -254,8 +256,8 @@ export const TechniqueRow: React.FC<TechniqueRowProps> = React.memo(
           className="tech-row-surface"
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
-          onPointerUp={finishDrag}
-          onPointerCancel={finishDrag}
+          onPointerUp={(e) => finishDrag(e, false)}
+          onPointerCancel={(e) => finishDrag(e, true)}
           onClick={(e) => {
             if (didDragRef.current) return;
             if ((e.target as HTMLElement).closest('button, a')) return;

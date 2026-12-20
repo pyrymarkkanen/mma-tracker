@@ -180,4 +180,38 @@ describe('TodayHero & WeekRhythmStrip', () => {
     fireEvent.click(todayBtn);
     expect(onQuickLog).toHaveBeenCalledWith({ date: '2026-12-17' });
   });
+
+  it('does not show goal reached at 299/300 min and clamps aria-valuenow when exceeding goal', () => {
+    const { rerender } = render(
+      <TodayHero
+        preferences={{ ...BASE_PREFS, weeklyGoalMode: 'minutes', weeklyGoalMinutes: 300 }}
+        weekProgress={{ weekStart: '2026-12-14', sessions: 3, minutes: 299, load: 1800 }}
+        weekDays={SAMPLE_WEEK_DAYS}
+        acwr={{ ratio: 1, acuteLoad: 1800, chronicWeeklyLoad: 1800, status: 'optimal' }}
+        onSavePreferences={vi.fn()}
+        onNotify={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByText(/Viikkotavoite täynnä/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('meter', { name: 'Viikkotavoite' })).toHaveAttribute(
+      'aria-valuenow',
+      '99'
+    );
+
+    rerender(
+      <TodayHero
+        preferences={{ ...BASE_PREFS, weeklyGoalMode: 'sessions', weeklyGoalSessions: 3 }}
+        weekProgress={{ weekStart: '2026-12-14', sessions: 4, minutes: 240, load: 1800 }}
+        weekDays={SAMPLE_WEEK_DAYS}
+        acwr={{ ratio: 1, acuteLoad: 1800, chronicWeeklyLoad: 1800, status: 'optimal' }}
+        onSavePreferences={vi.fn()}
+        onNotify={vi.fn()}
+      />
+    );
+    expect(screen.getByRole('meter', { name: 'Viikkotavoite' })).toHaveAttribute(
+      'aria-valuenow',
+      '100'
+    );
+  });
 });

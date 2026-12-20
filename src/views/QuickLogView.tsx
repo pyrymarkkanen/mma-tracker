@@ -23,6 +23,7 @@ import {
   TrainingTemplate,
 } from '../types/training';
 import { addDays, getActiveFocusNote, parseISODate, toISODate } from '../utils/analytics';
+import { isMmaSession } from '../utils/gymAnalytics';
 import { triggerHaptic } from '../utils/haptics';
 import { DEFAULT_SESSION_DURATION, DEFAULT_SESSION_RPE } from '../utils/preferences';
 
@@ -127,6 +128,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
     saveTemplate,
     deleteTemplate,
     showToast,
+    dismissToast,
   } = useTraining();
 
   const defaultDuration = preferences.defaultDurationMinutes ?? DEFAULT_SESSION_DURATION;
@@ -213,6 +215,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
   const syncedSourceKeyRef = useRef<string | null>(null);
   const sheetBodyRef = useRef<HTMLDivElement>(null);
   const sheetContentRef = useRef<HTMLDivElement>(null);
+  const submittedRef = useRef(false);
   useElasticOverscroll({
     scrollContainer: sheetBodyRef,
     contentRef: sheetContentRef,
@@ -298,7 +301,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
   }, [notes, nextFocus]);
 
   useEffect(() => {
-    if (editingSession || preselect) return;
+    if (editingSession || preselect || submittedRef.current) return;
     try {
       const draft: StoredDraft = {
         date,
@@ -457,15 +460,18 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
   };
 
   const handleCopyPrevious = () => {
-    const latest = [...data.sessions].sort((a, b) =>
-      b.date !== a.date ? b.date.localeCompare(a.date) : b.createdAt.localeCompare(a.createdAt)
-    )[0];
+    const latest = [...data.sessions]
+      .filter(isMmaSession)
+      .sort((a, b) =>
+        b.date !== a.date ? b.date.localeCompare(a.date) : b.createdAt.localeCompare(a.createdAt)
+      )[0];
     if (!latest) return;
     const nextTechIds = latest.techniqueIds.filter((id) => techMap.has(id));
+    const filteredTypes = latest.sessionTypes.filter((st) => st !== 'gym');
     setDurationInput(String(latest.durationMinutes));
     setDurationClampedNote(null);
     setRpe(latest.rpe);
-    setSessionTypes(latest.sessionTypes);
+    setSessionTypes(filteredTypes.length > 0 ? filteredTypes : ['technique']);
     setTopicIds(latest.topicIds.filter((id) => topicMap.has(id)));
     setTechniqueIds(nextTechIds);
     setSparringRoundsInput(
@@ -475,7 +481,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
       latest.roundDurationMinutes !== undefined ? String(latest.roundDurationMinutes) : ''
     );
     setRoundsExpanded(
-      latest.sessionTypes.includes('sparring') || latest.sparringRounds !== undefined
+      filteredTypes.includes('sparring') || latest.sparringRounds !== undefined
     );
     if (nextTechIds.length > 0) setTechniquesExpanded(true);
     showToast('Edellisen treenin tiedot kopioitu.', 'info');
@@ -543,6 +549,15 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
       showToast('Lomake tyhjennetty.', 'info', {
         label: 'Kumoa',
         onAction: () => {
+          try {
+            const restoredDraft: StoredDraft = {
+              ...snapshot,
+              updatedAt: Date.now(),
+            };
+            window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(restoredDraft));
+          } catch {
+            // Ignore storage errors
+          }
           setDate(snapshot.date);
           setDurationInput(snapshot.durationInput);
           setRpe(snapshot.rpe);
@@ -559,6 +574,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
           );
           setTechniquesExpanded(snapshot.techniqueIds.length > 0);
           setNotesExpanded(snapshot.notes.trim() !== '' || snapshot.nextFocus.trim() !== '');
+          dismissToast();
         },
       });
     } else {
@@ -672,6 +688,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
       roundDurationMinutes,
     };
 
+    submittedRef.current = true;
     if (editingSession) {
       updateSession(editingSession.id, payload);
     } else {
@@ -774,7 +791,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
         {!editingSession && (
           <TemplateBar
             templates={preferences.templates}
-            hasSessions={data.sessions.length > 0}
+            hasSessions={data.sessions.some(isMmaSession)}
             onApplyTemplate={applyTemplate}
             onDeleteTemplate={deleteTemplate}
             onCopyPrevious={handleCopyPrevious}

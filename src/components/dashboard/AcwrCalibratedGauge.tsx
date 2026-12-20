@@ -104,7 +104,7 @@ export const AcwrCalibratedGauge: React.FC<AcwrCalibratedGaugeProps> = React.mem
         aria-label="Kuormitustasapaino ACWR"
         aria-valuemin={0}
         aria-valuemax={200}
-        aria-valuenow={acwr.ratio !== null ? Math.round(acwr.ratio * 100) : 0}
+        aria-valuenow={acwr.ratio !== null ? Math.min(200, Math.max(0, Math.round(acwr.ratio * 100))) : 0}
         aria-valuetext={`${ratioFormatted} (${meta.label})`}
       >
         <svg

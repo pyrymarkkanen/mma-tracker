@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Bell,
   BookmarkPlus,
@@ -84,6 +85,7 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
     advancePhase,
     reset,
     applyPreset,
+    selectPresetIdWithoutReset,
     setRounds,
     setWorkSeconds,
     setRestSeconds,
@@ -150,13 +152,14 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
     if (!focusMode) return;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (pendingConfirm || presetToDelete || showCustomize) return;
         e.preventDefault();
         setFocusMode(false);
       }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [focusMode]);
+  }, [focusMode, pendingConfirm, presetToDelete, showCustomize]);
 
   useEffect(() => {
     const handleSpace = (e: KeyboardEvent) => {
@@ -233,7 +236,11 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
       suggestedTopicId: isConditioning ? 'topic-conditioning' : 'topic-boxing',
       soundStyle,
     });
-    applyPreset(created);
+    if (isSessionInProgress) {
+      selectPresetIdWithoutReset(created.id);
+    } else {
+      applyPreset(created);
+    }
     setPresetLabelDraft('');
     setShowSavePreset(false);
   };
@@ -278,87 +285,27 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
 
   const displayClock =
     phase === 'idle' ? formatClock(workSeconds) : formatClock(remainingSeconds);
-  const ringProgress = phase === 'idle' ? 1 : progressPercent / 100;
+  const ringProgress =
+    phase === 'idle'
+      ? 1
+      : phase === 'finished'
+        ? 0
+        : Math.max(0, Math.min(1, 1 - progressPercent / 100));
 
-  return (
-    <div className="page-narrow stack-sm">
-      <div className="page-header page-header-tight">
-        <div>
-          <h1 className="page-title">Eräajastin</h1>
-        </div>
+  const edgeFlash = edgeFlashTone ? (
+    <div
+      key={`flash-${phase}-${currentRound}`}
+      className={`timer-edge-flash timer-edge-flash-${edgeFlashTone}`}
+      aria-hidden="true"
+    />
+  ) : null;
 
-        <div className="page-header-actions">
-          <MobileHeaderActions />
-        </div>
-      </div>
-
-      {/* Presets */}
-      <div
-        className="pill-group pill-row-scroll timer-presets-row"
-        role="group"
-        aria-label="Ajastimen esiasetukset"
-      >
-        {allPresets.map((preset) => {
-          const isMatched =
-            activePresetId === preset.id ||
-            (activePresetId !== 'custom' &&
-              rounds === preset.rounds &&
-              workSeconds === preset.workSeconds &&
-              restSeconds === preset.restSeconds);
-          if (preset.isCustom) {
-            return (
-              <div
-                key={preset.id}
-                className={`timer-preset-custom ${isMatched ? 'active' : ''}`}
-              >
-                <button
-                  type="button"
-                  aria-pressed={isMatched}
-                  className="timer-preset-apply"
-                  onClick={() => handleRequestPreset(preset)}
-                >
-                  <TimerIcon size={14} />
-                  <span>{preset.label}</span>
-                </button>
-                <button
-                  type="button"
-                  className="timer-preset-remove"
-                  aria-label={`Poista ajastinpohja ${preset.label}`}
-                  onClick={() => setPresetToDelete(preset)}
-                >
-                  &times;
-                </button>
-              </div>
-            );
-          }
-          return (
-            <button
-              key={preset.id}
-              type="button"
-              aria-pressed={isMatched}
-              className={`pill-btn timer-preset-btn ${isMatched ? 'active' : ''}`}
-              onClick={() => handleRequestPreset(preset)}
-            >
-              <TimerIcon size={14} />
-              <span>{preset.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Full-Bleed Chronograph Instrument */}
-      {edgeFlashTone && (
-        <div
-          key={`flash-${phase}-${currentRound}`}
-          className={`timer-edge-flash timer-edge-flash-${edgeFlashTone}`}
-          aria-hidden="true"
-        />
-      )}
-      <div
-        className={`timer-instrument ${phaseClass} ${
-          isWarning ? 'timer-phase-warning' : ''
-        } ${focusMode ? 'timer-focus-mode' : ''}`}
-      >
+  const timerInstrument = (
+    <div
+      className={`timer-instrument ${phaseClass} ${
+        isWarning ? 'timer-phase-warning' : ''
+      } ${focusMode ? 'timer-focus-mode' : ''}`}
+    >
         {focusMode && (
           <div className="timer-focus-top-controls">
             <button
@@ -390,7 +337,7 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
           sweepKey={`${phase}-${currentRound}`}
           className="timer-hero-ring"
           ariaLabel="Eräajastimen edistyminen"
-          valueNow={Math.round(phase === 'idle' ? 100 : progressPercent)}
+          valueNow={Math.round(ringProgress * 100)}
           valueText={`${phaseLabel}, ${displayClock}`}
         >
           <div className="timer-phase-label">{phaseLabel}</div>
@@ -572,6 +519,80 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
           </div>
         )}
       </div>
+  );
+
+  return (
+    <div className="page-narrow stack-sm">
+      <div className="page-header page-header-tight">
+        <div>
+          <h1 className="page-title">Eräajastin</h1>
+        </div>
+
+        <div className="page-header-actions">
+          <MobileHeaderActions />
+        </div>
+      </div>
+
+      {/* Presets */}
+      <div
+        className="pill-group pill-row-scroll timer-presets-row"
+        role="group"
+        aria-label="Ajastimen esiasetukset"
+      >
+        {allPresets.map((preset) => {
+          const isMatched =
+            activePresetId === preset.id ||
+            (activePresetId !== 'custom' &&
+              rounds === preset.rounds &&
+              workSeconds === preset.workSeconds &&
+              restSeconds === preset.restSeconds);
+          if (preset.isCustom) {
+            return (
+              <div
+                key={preset.id}
+                className={`timer-preset-custom ${isMatched ? 'active' : ''}`}
+              >
+                <button
+                  type="button"
+                  aria-pressed={isMatched}
+                  className="timer-preset-apply"
+                  onClick={() => handleRequestPreset(preset)}
+                >
+                  <TimerIcon size={14} />
+                  <span>{preset.label}</span>
+                </button>
+                <button
+                  type="button"
+                  className="timer-preset-remove"
+                  aria-label={`Poista ajastinpohja ${preset.label}`}
+                  onClick={() => setPresetToDelete(preset)}
+                >
+                  &times;
+                </button>
+              </div>
+            );
+          }
+          return (
+            <button
+              key={preset.id}
+              type="button"
+              aria-pressed={isMatched}
+              className={`pill-btn timer-preset-btn ${isMatched ? 'active' : ''}`}
+              onClick={() => handleRequestPreset(preset)}
+            >
+              <TimerIcon size={14} />
+              <span>{preset.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Full-Bleed Chronograph Instrument */}
+      {edgeFlash &&
+        (typeof document !== 'undefined' ? createPortal(edgeFlash, document.body) : edgeFlash)}
+      {focusMode && typeof document !== 'undefined'
+        ? createPortal(timerInstrument, document.body)
+        : timerInstrument}
 
       {/* Custom Parameters Sheet Drawer */}
       <Modal
@@ -645,7 +666,7 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  disabled={running || rounds <= 1}
+                  disabled={isSessionInProgress || rounds <= 1}
                   aria-label="Vähennä erää"
                   onClick={() => setRounds(rounds - 1)}
                 >
@@ -658,7 +679,7 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
                   min={1}
                   max={30}
                   className="input tabular-nums"
-                  disabled={running}
+                  disabled={isSessionInProgress}
                   value={roundsInput}
                   onChange={(e) => {
                     setRoundsInput(e.target.value);
@@ -672,7 +693,7 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  disabled={running || rounds >= 30}
+                  disabled={isSessionInProgress || rounds >= 30}
                   aria-label="Lisää erä"
                   onClick={() => setRounds(rounds + 1)}
                 >
@@ -688,7 +709,7 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
                   <button
                     key={sec}
                     type="button"
-                    disabled={running}
+                    disabled={isSessionInProgress}
                     aria-pressed={prepSeconds === sec}
                     aria-label={sec === 0 ? 'Ei valmistautumista (0 s)' : `${sec} sekuntia`}
                     className={`pill-btn pill-btn-compact tabular-nums ${prepSeconds === sec ? 'active' : ''}`}
@@ -708,7 +729,7 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  disabled={running || workSeconds <= 5}
+                  disabled={isSessionInProgress || workSeconds <= 5}
                   aria-label="Vähennä 15 sekuntia"
                   onClick={() => setWorkSeconds(workSeconds - 15)}
                 >
@@ -723,13 +744,15 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
                     max={15}
                     aria-label="Erän kesto minuutteina"
                     className="input tabular-nums timer-minsec-input"
-                    disabled={running}
+                    disabled={isSessionInProgress}
                     value={workMinsInput}
-                    onChange={(e) => {
-                      setWorkMinsInput(e.target.value);
-                      commitWorkMinSec(e.target.value, workSecsInput);
-                    }}
+                    onChange={(e) => setWorkMinsInput(e.target.value)}
                     onBlur={() => commitWorkMinSec(workMinsInput, workSecsInput)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        commitWorkMinSec(workMinsInput, workSecsInput);
+                      }
+                    }}
                   />
                   <span className="timer-minsec-sep">:</span>
                   <input
@@ -740,19 +763,21 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
                     max={59}
                     aria-label="Erän kesto sekunteina"
                     className="input tabular-nums timer-minsec-input"
-                    disabled={running}
+                    disabled={isSessionInProgress}
                     value={workSecsInput}
-                    onChange={(e) => {
-                      setWorkSecsInput(e.target.value);
-                      commitWorkMinSec(workMinsInput, e.target.value);
-                    }}
+                    onChange={(e) => setWorkSecsInput(e.target.value)}
                     onBlur={() => commitWorkMinSec(workMinsInput, workSecsInput)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        commitWorkMinSec(workMinsInput, workSecsInput);
+                      }
+                    }}
                   />
                 </div>
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  disabled={running || workSeconds >= 900}
+                  disabled={isSessionInProgress || workSeconds >= 900}
                   aria-label="Lisää 15 sekuntia"
                   onClick={() => setWorkSeconds(workSeconds + 15)}
                 >
@@ -764,7 +789,7 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
                   <button
                     key={p.seconds}
                     type="button"
-                    disabled={running}
+                    disabled={isSessionInProgress}
                     aria-pressed={workSeconds === p.seconds}
                     className={`pill-btn pill-btn-compact ${
                       workSeconds === p.seconds ? 'active' : ''
@@ -785,7 +810,7 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  disabled={running || restSeconds <= 0}
+                  disabled={isSessionInProgress || restSeconds <= 0}
                   aria-label="Vähennä 10 sekuntia"
                   onClick={() => setRestSeconds(restSeconds - 10)}
                 >
@@ -800,13 +825,15 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
                     max={5}
                     aria-label="Lepoaika minuutteina"
                     className="input tabular-nums timer-minsec-input"
-                    disabled={running}
+                    disabled={isSessionInProgress}
                     value={restMinsInput}
-                    onChange={(e) => {
-                      setRestMinsInput(e.target.value);
-                      commitRestMinSec(e.target.value, restSecsInput);
-                    }}
+                    onChange={(e) => setRestMinsInput(e.target.value)}
                     onBlur={() => commitRestMinSec(restMinsInput, restSecsInput)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        commitRestMinSec(restMinsInput, restSecsInput);
+                      }
+                    }}
                   />
                   <span className="timer-minsec-sep">:</span>
                   <input
@@ -817,19 +844,21 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
                     max={59}
                     aria-label="Lepoaika sekunteina"
                     className="input tabular-nums timer-minsec-input"
-                    disabled={running}
+                    disabled={isSessionInProgress}
                     value={restSecsInput}
-                    onChange={(e) => {
-                      setRestSecsInput(e.target.value);
-                      commitRestMinSec(restMinsInput, e.target.value);
-                    }}
+                    onChange={(e) => setRestSecsInput(e.target.value)}
                     onBlur={() => commitRestMinSec(restMinsInput, restSecsInput)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        commitRestMinSec(restMinsInput, restSecsInput);
+                      }
+                    }}
                   />
                 </div>
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  disabled={running || restSeconds >= 300}
+                  disabled={isSessionInProgress || restSeconds >= 300}
                   aria-label="Lisää 10 sekuntia"
                   onClick={() => setRestSeconds(restSeconds + 10)}
                 >
@@ -841,7 +870,7 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
                   <button
                     key={p.seconds}
                     type="button"
-                    disabled={running}
+                    disabled={isSessionInProgress}
                     aria-pressed={restSeconds === p.seconds}
                     className={`pill-btn pill-btn-compact ${
                       restSeconds === p.seconds ? 'active' : ''

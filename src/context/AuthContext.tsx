@@ -67,27 +67,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return;
         }
 
-        client.auth
-          .getSession()
-          .then(({ data }) => {
-            if (!mounted) return;
-            setSession(data.session ?? null);
-            setAuthLoading(false);
-          })
-          .catch(() => {
-            if (!mounted) return;
-            setSession(null);
-            setAuthLoading(false);
-          });
+        let hasAuthEvent = false;
 
         const {
           data: { subscription },
         } = client.auth.onAuthStateChange((_event, nextSession) => {
           if (!mounted) return;
+          hasAuthEvent = true;
           setSession(nextSession);
           setAuthLoading(false);
         });
         unsubscribe = () => subscription.unsubscribe();
+
+        client.auth
+          .getSession()
+          .then(({ data }) => {
+            if (!mounted || hasAuthEvent) return;
+            setSession(data.session ?? null);
+            setAuthLoading(false);
+          })
+          .catch(() => {
+            if (!mounted || hasAuthEvent) return;
+            setSession(null);
+            setAuthLoading(false);
+          });
       })
       .catch(() => {
         if (!mounted) return;
@@ -102,61 +105,89 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const signIn = useCallback(async (email: string, password: string): Promise<AuthResult> => {
-    const client = await getSupabase();
-    if (!client) {
-      return { error: 'Supabase-yhteyttä ei ole määritetty.' };
+    try {
+      const client = await getSupabase();
+      if (!client) {
+        return { error: 'Supabase-yhteyttä ei ole määritetty.' };
+      }
+      const { error } = await client.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (error) {
+        return { error: translateAuthError(error.message) };
+      }
+      return { error: null };
+    } catch (err) {
+      return {
+        error: translateAuthError(
+          err instanceof Error ? err.message : 'Verkkovirhe. Tarkista internetyhteytesi.'
+        ),
+      };
     }
-    const { error } = await client.auth.signInWithPassword({
-      email: email.trim(),
-      password,
-    });
-    if (error) {
-      return { error: translateAuthError(error.message) };
-    }
-    return { error: null };
   }, []);
 
   const signUp = useCallback(async (email: string, password: string): Promise<AuthResult> => {
-    const client = await getSupabase();
-    if (!client) {
-      return { error: 'Supabase-yhteyttä ei ole määritetty.' };
+    try {
+      const client = await getSupabase();
+      if (!client) {
+        return { error: 'Supabase-yhteyttä ei ole määritetty.' };
+      }
+      const base = import.meta.env.BASE_URL || '/';
+      const emailRedirectTo = new URL(base, window.location.origin).toString();
+      const { data, error } = await client.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          emailRedirectTo,
+        },
+      });
+      if (error) {
+        return { error: translateAuthError(error.message) };
+      }
+      const needsEmailConfirmation = !data.session;
+      return { error: null, needsEmailConfirmation };
+    } catch (err) {
+      return {
+        error: translateAuthError(
+          err instanceof Error ? err.message : 'Verkkovirhe. Tarkista internetyhteytesi.'
+        ),
+      };
     }
-    const base = import.meta.env.BASE_URL || '/';
-    const emailRedirectTo = new URL(base, window.location.origin).toString();
-    const { data, error } = await client.auth.signUp({
-      email: email.trim(),
-      password,
-      options: {
-        emailRedirectTo,
-      },
-    });
-    if (error) {
-      return { error: translateAuthError(error.message) };
-    }
-    const needsEmailConfirmation = !data.session;
-    return { error: null, needsEmailConfirmation };
   }, []);
 
   const resetPassword = useCallback(async (email: string): Promise<AuthResult> => {
-    const client = await getSupabase();
-    if (!client) {
-      return { error: 'Supabase-yhteyttä ei ole määritetty.' };
+    try {
+      const client = await getSupabase();
+      if (!client) {
+        return { error: 'Supabase-yhteyttä ei ole määritetty.' };
+      }
+      const base = import.meta.env.BASE_URL || '/';
+      const redirectTo = new URL(base, window.location.origin).toString();
+      const { error } = await client.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo,
+      });
+      if (error) {
+        return { error: translateAuthError(error.message) };
+      }
+      return { error: null };
+    } catch (err) {
+      return {
+        error: translateAuthError(
+          err instanceof Error ? err.message : 'Verkkovirhe. Tarkista internetyhteytesi.'
+        ),
+      };
     }
-    const base = import.meta.env.BASE_URL || '/';
-    const redirectTo = new URL(base, window.location.origin).toString();
-    const { error } = await client.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo,
-    });
-    if (error) {
-      return { error: translateAuthError(error.message) };
-    }
-    return { error: null };
   }, []);
 
   const signOut = useCallback(async (): Promise<void> => {
-    const client = await getSupabase();
-    if (!client) return;
-    await client.auth.signOut();
+    try {
+      const client = await getSupabase();
+      if (!client) return;
+      await client.auth.signOut();
+    } catch {
+      // Allow local sign-out flow to proceed even if network/chunk loading fails
+    }
   }, []);
 
   const value = useMemo<AuthContextValue>(

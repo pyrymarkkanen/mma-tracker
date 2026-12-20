@@ -260,6 +260,7 @@ export const GymWorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       const activeRest = restTimerRef.current;
       if (activeRest && current >= activeRest.endsAtMs) {
+        restTimerRef.current = null;
         setRestTimer(null);
         setRestRemainingSeconds(0);
         playRestCompleteCue();
@@ -577,22 +578,25 @@ export const GymWorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   );
 
   const adjustRestTimer = useCallback((deltaSeconds: number) => {
+    const prev = restTimerRef.current;
+    if (!prev) return;
     const now = Date.now();
-    setRestTimer((prev) => {
-      if (!prev) return prev;
-      const nextEnds = prev.endsAtMs + deltaSeconds * 1000;
-      if (nextEnds <= now) {
-        setRestRemainingSeconds(0);
-        return null;
-      }
-      const nextRemaining = Math.ceil((nextEnds - now) / 1000);
-      setRestRemainingSeconds(nextRemaining);
-      return {
-        ...prev,
-        endsAtMs: nextEnds,
-        totalSeconds: Math.max(prev.totalSeconds, nextRemaining),
-      };
-    });
+    const nextEnds = prev.endsAtMs + deltaSeconds * 1000;
+    if (nextEnds <= now) {
+      restTimerRef.current = null;
+      setRestTimer(null);
+      setRestRemainingSeconds(0);
+      return;
+    }
+    const nextRemaining = Math.ceil((nextEnds - now) / 1000);
+    const nextTimer: GymRestTimer = {
+      ...prev,
+      endsAtMs: nextEnds,
+      totalSeconds: Math.max(prev.totalSeconds, nextRemaining),
+    };
+    restTimerRef.current = nextTimer;
+    setRestTimer(nextTimer);
+    setRestRemainingSeconds(nextRemaining);
   }, []);
 
   const skipRestTimer = useCallback(() => {
@@ -675,6 +679,10 @@ export function useGymWorkoutState(): GymWorkoutStateContextValue {
     throw new Error('useGymWorkoutState must be used within GymWorkoutProvider');
   }
   return ctx;
+}
+
+export function useOptionalGymWorkoutState(): GymWorkoutStateContextValue | null {
+  return useContext(GymWorkoutStateContext);
 }
 
 export function useGymWorkoutClock(): GymWorkoutClockContextValue {

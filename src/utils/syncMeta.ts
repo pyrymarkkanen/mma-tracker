@@ -9,7 +9,9 @@ export type SyncSchemaFallback =
   | 'technique_stances'
   | 'technique_extended'
   | 'session_gym'
+  | 'session_learning'
   | 'session_extended'
+  | 'preferences_extended'
   | 'preferences_gym'
   | 'preferences_table';
 

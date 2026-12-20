@@ -59,9 +59,14 @@ export const TodayHero: React.FC<TodayHeroProps> = React.memo(
         : preferences.weeklyGoalMinutes;
     const goalCurrent =
       preferences.weeklyGoalMode === 'sessions' ? weekProgress.sessions : weekProgress.minutes;
-    const rawGoalPercent = goalTarget > 0 ? Math.round((goalCurrent / goalTarget) * 100) : 0;
+    const goalReached = goalTarget > 0 && goalCurrent >= goalTarget;
+    const rawGoalPercent =
+      goalTarget > 0
+        ? goalCurrent < goalTarget
+          ? Math.min(99, Math.round((goalCurrent / goalTarget) * 100))
+          : Math.round((goalCurrent / goalTarget) * 100)
+        : 0;
     const goalProgress = goalTarget > 0 ? Math.min(1, goalCurrent / goalTarget) : 0;
-    const goalReached = rawGoalPercent >= 100;
 
     const prevGoalReachedRef = useRef(goalReached);
     const [goalJustReached, setGoalJustReached] = useState(false);
@@ -172,7 +177,7 @@ export const TodayHero: React.FC<TodayHeroProps> = React.memo(
                 aria-label="Viikkotavoite"
                 aria-valuemin={0}
                 aria-valuemax={100}
-                aria-valuenow={rawGoalPercent}
+                aria-valuenow={Math.min(100, rawGoalPercent)}
                 aria-valuetext={
                   preferences.weeklyGoalMode === 'sessions'
                     ? `${goalCurrent} / ${goalTarget} treeniä (${rawGoalPercent} %)`

@@ -68,10 +68,15 @@ export const FocusBriefCard: React.FC<FocusBriefCardProps> = React.memo(
         .filter((g) => g.items.length > 0);
     }, [allTechniques, focusTechniques, topics]);
 
+    const activePickerTopicId =
+      pickerTopicId !== 'all' && groupedCandidates.some((g) => g.topic.id === pickerTopicId)
+        ? pickerTopicId
+        : 'all';
+
     const filteredPickerGroups = useMemo(() => {
       const q = normalizeSearchText(pickerSearch.trim());
       return groupedCandidates
-        .filter((g) => pickerTopicId === 'all' || g.topic.id === pickerTopicId)
+        .filter((g) => activePickerTopicId === 'all' || g.topic.id === activePickerTopicId)
         .map((g) => ({
           topic: g.topic,
           items: q
@@ -84,7 +89,7 @@ export const FocusBriefCard: React.FC<FocusBriefCardProps> = React.memo(
             : g.items,
         }))
         .filter((g) => g.items.length > 0);
-    }, [groupedCandidates, pickerSearch, pickerTopicId]);
+    }, [groupedCandidates, pickerSearch, activePickerTopicId]);
 
     const hasCandidates = groupedCandidates.length > 0;
 
@@ -312,8 +317,8 @@ export const FocusBriefCard: React.FC<FocusBriefCardProps> = React.memo(
               <div className="focus-picker-topics" role="group" aria-label="Suodata aihealueen mukaan">
                 <button
                   type="button"
-                  aria-pressed={pickerTopicId === 'all'}
-                  className={`pill-btn pill-btn-compact ${pickerTopicId === 'all' ? 'active' : ''}`}
+                  aria-pressed={activePickerTopicId === 'all'}
+                  className={`pill-btn pill-btn-compact ${activePickerTopicId === 'all' ? 'active' : ''}`}
                   onClick={() => setPickerTopicId('all')}
                 >
                   Kaikki
@@ -322,9 +327,9 @@ export const FocusBriefCard: React.FC<FocusBriefCardProps> = React.memo(
                   <button
                     key={topic.id}
                     type="button"
-                    aria-pressed={pickerTopicId === topic.id}
+                    aria-pressed={activePickerTopicId === topic.id}
                     className={`pill-btn pill-btn-compact pill-btn-topic ${
-                      pickerTopicId === topic.id ? 'active' : ''
+                      activePickerTopicId === topic.id ? 'active' : ''
                     }`}
                     style={{ '--pill-color': topic.color } as React.CSSProperties}
                     onClick={() =>

@@ -46,7 +46,21 @@ function isNonEmptyString(value: unknown): value is string {
 }
 
 function isISODateString(value: unknown): value is string {
-  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const [y, m, d] = value.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d
+  );
+}
+
+function sanitizeCreatedAt(raw: unknown): string {
+  if (typeof raw === 'string' && raw.trim().length > 0 && !Number.isNaN(Date.parse(raw))) {
+    return raw;
+  }
+  return new Date().toISOString();
 }
 
 export function sanitizeSafeUrl(raw: unknown): string | undefined {
@@ -206,7 +220,7 @@ export function validateAppData(raw: unknown): AppData {
       topicId: item.topicId,
       proficiency,
       notes,
-      createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString(),
+      createdAt: sanitizeCreatedAt(item.createdAt),
       ...(videoUrl ? { videoUrl } : {}),
       ...(positionTag ? { positionTag } : {}),
       ...(relatedTechniqueIds ? { relatedTechniqueIds } : {}),
@@ -219,11 +233,16 @@ export function validateAppData(raw: unknown): AppData {
       throw new Error(`Virheellinen treenimerkintä indeksissä ${idx}.`);
     }
     const durationMinutes =
-      typeof item.durationMinutes === 'number' && item.durationMinutes > 0
-        ? Math.round(item.durationMinutes)
+      typeof item.durationMinutes === 'number' &&
+      Number.isFinite(item.durationMinutes) &&
+      item.durationMinutes > 0
+        ? Math.max(1, Math.round(item.durationMinutes))
         : 60;
     const rpe =
-      typeof item.rpe === 'number' && item.rpe >= 1 && item.rpe <= 10
+      typeof item.rpe === 'number' &&
+      Number.isFinite(item.rpe) &&
+      item.rpe >= 1 &&
+      item.rpe <= 10
         ? Math.round(item.rpe)
         : 5;
 
@@ -253,7 +272,7 @@ export function validateAppData(raw: unknown): AppData {
         : [],
       notes: typeof item.notes === 'string' ? item.notes : '',
       ...(nextFocus ? { nextFocus } : {}),
-      createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString(),
+      createdAt: sanitizeCreatedAt(item.createdAt),
       ...(sparringRounds !== undefined ? { sparringRounds } : {}),
       ...(roundDurationMinutes !== undefined ? { roundDurationMinutes } : {}),
       ...(gymWorkout ? { gymWorkout } : {}),

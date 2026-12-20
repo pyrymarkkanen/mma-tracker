@@ -3,8 +3,8 @@ type: object
 cluster: sync
 universe: live
 status: verified
-verified_at: 2026-12-13
-verified_ref: redesign/oura-whoop
+verified_at: 2026-12-20
+verified_ref: bugfix-audit-2026-12-20
 description: Paikallinen synkronointimetadata (SyncMeta), aikaleimat ja tombstone-poistot
 entity: src/utils/sync.ts
 ---
@@ -24,8 +24,9 @@ Paikallisesti `localStorage`-avaimella `reflexion_sync_meta_v1` säilytettävä 
 - `deletedTopics`, `deletedTechniques`, `deletedSessions`: `Record<string, string>`
 - `preferencesUpdatedAt: string | null`, `hasPendingChanges: boolean`, `lastSyncedAt: string | null`, `lastSyncedUserId: string | null`
 - `SyncStatus`: `'local' | 'syncing' | 'synced' | 'offline' | 'error'`
+- `SyncSchemaFallback` (`src/utils/syncMeta.ts`): `'technique_stances' | 'technique_extended' | 'session_gym' | 'session_learning' | 'session_extended' | 'preferences_extended' | 'preferences_gym' | 'preferences_table'`
 
-Citations: `src/utils/sync.ts:15-31`, `src/utils/sync.ts:133-220`
+Citations: `src/utils/syncMeta.ts:1-27`, `src/utils/sync.ts:42-68`
 
 ## Connected to
 

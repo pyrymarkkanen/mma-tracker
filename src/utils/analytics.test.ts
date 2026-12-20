@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDemoAppData, DEFAULT_TECHNIQUES, DEFAULT_TOPICS } from '../data/defaultSeed';
 import { TrainingSession } from '../types/training';
+import { createDefaultPreferences } from './preferences';
 import {
   calculateAcwr,
   calculateKpiDeltas,
@@ -471,5 +472,35 @@ describe('analytics', () => {
     expect(trend[2].avgRpe).toBeNull();
     expect(trend[3].sessions).toBe(3);
     expect(trend[3].avgRpe).toBe(7.3);
+  });
+
+  it('does not resurrect superseded customFocusNote after newer nextFocus expires', () => {
+    const prefs = {
+      ...createDefaultPreferences(),
+      customFocusNote: 'Vanha muistiinpano',
+      customFocusUpdatedAt: '2026-11-01T10:00:00.000Z',
+    };
+    const sessions = [
+      makeSession({
+        id: 'stale-focus',
+        date: '2026-11-10', // > 14 days before 2026-12-06
+        nextFocus: 'Uudempi focus',
+        createdAt: '2026-11-10T18:00:00.000Z',
+      }),
+    ];
+    expect(getActiveFocusNote(sessions, prefs, now)).toBeNull();
+  });
+
+  it('matches calculateAcwr ratio when chronicSum is not divisible by 4', () => {
+    const sessions = [
+      makeSession({ id: 'a1', date: '2026-12-05', durationMinutes: 16, rpe: 5 }), // 80
+      makeSession({ id: 'c1', date: '2026-11-26', durationMinutes: 20, rpe: 5 }), // 100
+      makeSession({ id: 'c2', date: '2026-11-20', durationMinutes: 20, rpe: 6 }), // 120
+      makeSession({ id: 'c3', date: '2026-11-15', durationMinutes: 17, rpe: 6 }), // 102 -> total 402
+    ];
+    const acwr = calculateAcwr(sessions, now);
+    const trend = getAcwrTrend(sessions, 7, now);
+    expect(acwr.ratio).not.toBeNull();
+    expect(trend[trend.length - 1].ratio).toBe(acwr.ratio);
   });
 });

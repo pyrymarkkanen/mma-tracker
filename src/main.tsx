@@ -1,7 +1,10 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import { initTheme } from './utils/theme';
 import './index.css';
+
+initTheme();
 
 // Prevent pinch-zoom on iOS Safari (which ignores user-scalable=no)
 if (typeof document !== 'undefined') {

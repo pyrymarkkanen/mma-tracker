@@ -8,6 +8,7 @@ import React, {
   useState,
 } from 'react';
 import { createInitialAppData } from '../data/defaultSeed';
+import { BUILTIN_GYM_EXERCISES } from '../data/gymExercises';
 import { getSupabase, isSupabaseConfigured } from '../lib/supabase';
 import {
   AppData,
@@ -208,6 +209,8 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const mutationVersionRef = useRef(0);
   const syncInFlightRef = useRef(false);
   const resyncQueuedRef = useRef(false);
+  const queuedForceFullRef = useRef(false);
+  const queuedSyncWaitersRef = useRef<Array<(ok: boolean) => void>>([]);
   const lastSyncCompletedAtRef = useRef(0);
 
   const didMountDataRef = useRef(false);
@@ -320,7 +323,12 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     if (syncInFlightRef.current) {
       resyncQueuedRef.current = true;
-      return false;
+      if (opts?.forceFull) {
+        queuedForceFullRef.current = true;
+      }
+      return new Promise<boolean>((resolve) => {
+        queuedSyncWaitersRef.current.push(resolve);
+      });
     }
 
     syncInFlightRef.current = true;
@@ -330,6 +338,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const activeUserId = activeUser.id;
     const startedVersion = mutationVersionRef.current;
     let succeeded = false;
+    let followUpPromise: Promise<boolean> | null = null;
 
     try {
       const [supabaseClient, syncMod] = await Promise.all([
@@ -338,6 +347,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       ]);
       if (!supabaseClient) {
         setSyncStatus('local');
+        succeeded = true;
         return true;
       }
 
@@ -356,6 +366,9 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       if (mutationVersionRef.current !== startedVersion) {
         resyncQueuedRef.current = true;
+        if (opts?.forceFull) {
+          queuedForceFullRef.current = true;
+        }
       } else {
         dataRef.current = result.data;
         metaRef.current = result.meta;
@@ -386,10 +399,30 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     } finally {
       syncInFlightRef.current = false;
-      if (resyncQueuedRef.current && userRef.current?.id === activeUserId) {
+      if (resyncQueuedRef.current && Boolean(userRef.current)) {
         resyncQueuedRef.current = false;
-        void syncNow();
+        const nextForceFull = queuedForceFullRef.current;
+        queuedForceFullRef.current = false;
+        const waiters = queuedSyncWaitersRef.current.splice(0);
+        followUpPromise = syncNow(nextForceFull ? { forceFull: true } : undefined);
+        void followUpPromise.then((followUpOk) => {
+          for (const resolve of waiters) {
+            resolve(followUpOk);
+          }
+        });
+      } else if (!resyncQueuedRef.current && queuedSyncWaitersRef.current.length > 0) {
+        const waiters = queuedSyncWaitersRef.current.splice(0);
+        const resultToResolve = userRef.current ? succeeded : true;
+        for (const resolve of waiters) {
+          resolve(resultToResolve);
+        }
+      } else if (!userRef.current) {
+        resyncQueuedRef.current = false;
+        queuedForceFullRef.current = false;
       }
+    }
+    if (followUpPromise) {
+      return followUpPromise;
     }
     return succeeded;
   }, []);
@@ -641,7 +674,15 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const updateTopic = useCallback(
     (id: string, patch: Partial<Pick<Topic, 'name' | 'color' | 'category'>>) => {
+      if (!dataRef.current.topics.some((t) => t.id === id)) {
+        return;
+      }
+      let didUpdate = false;
       commitLocalUpdate((prevData, prevMeta, now) => {
+        if (!prevData.topics.some((t) => t.id === id)) {
+          return { data: prevData, meta: prevMeta };
+        }
+        didUpdate = true;
         const nextDeletedTopics = { ...prevMeta.deletedTopics };
         delete nextDeletedTopics[id];
         return {
@@ -664,13 +705,16 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           },
         };
       });
-      showToast('Aihealue päivitetty.', 'info');
+      if (didUpdate) {
+        showToast('Aihealue päivitetty.', 'info');
+      }
     },
     [commitLocalUpdate, showToast]
   );
 
   const deleteTopic = useCallback(
     (id: string, reassignToTopicId?: string) => {
+      let didReassign = false;
       commitLocalUpdate((prevData, prevMeta, now, prevPrefs) => {
         const nextTopicUpdatedAt = { ...prevMeta.topicUpdatedAt };
         delete nextTopicUpdatedAt[id];
@@ -681,6 +725,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           prevData.topics.some((t) => t.id === reassignToTopicId)
             ? reassignToTopicId
             : undefined;
+        didReassign = Boolean(validTargetTopic);
 
         const nextTechUpdatedAt = { ...prevMeta.techniqueUpdatedAt };
         const nextDeletedTechs = { ...prevMeta.deletedTechniques };
@@ -702,27 +747,109 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               nextDeletedTechs[tech.id] = now;
             }
           }
-          nextTechniques = prevData.techniques.filter((tech) => tech.topicId !== id);
+          nextTechniques = prevData.techniques
+            .filter((tech) => tech.topicId !== id)
+            .map((tech) => {
+              if (removedTechIds.size === 0) return tech;
+              let current = tech;
+              let changed = false;
+              for (const removedId of removedTechIds) {
+                const res = removeRelatedTechniqueId(current, removedId);
+                if (res.changed) {
+                  current = res.tech;
+                  changed = true;
+                }
+              }
+              if (changed) {
+                nextTechUpdatedAt[tech.id] = now;
+              }
+              return current;
+            });
         }
 
         const nextSessionUpdatedAt = { ...prevMeta.sessionUpdatedAt };
         const nextSessions = prevData.sessions.map((s) => {
-          if (!s.topicIds.includes(id)) return s;
+          const hasTopic = s.topicIds.includes(id);
+          const hasRemovedTech =
+            removedTechIds.size > 0 && s.techniqueIds.some((tid) => removedTechIds.has(tid));
+          if (!hasTopic && !hasRemovedTech) return s;
           nextSessionUpdatedAt[s.id] = now;
-          const replaced = validTargetTopic
-            ? Array.from(new Set(s.topicIds.map((tid) => (tid === id ? validTargetTopic : tid))))
-            : s.topicIds.filter((tid) => tid !== id);
-          return { ...s, topicIds: replaced };
+          const nextTopicIds = hasTopic
+            ? validTargetTopic
+              ? Array.from(new Set(s.topicIds.map((tid) => (tid === id ? validTargetTopic : tid))))
+              : s.topicIds.filter((tid) => tid !== id)
+            : s.topicIds;
+          const nextTechniqueIds = hasRemovedTech
+            ? s.techniqueIds.filter((tid) => !removedTechIds.has(tid))
+            : s.techniqueIds;
+          return { ...s, topicIds: nextTopicIds, techniqueIds: nextTechniqueIds };
         });
 
         let nextPrefs = prevPrefs;
         let prefsChanged = false;
+
         if (removedTechIds.size > 0) {
-          const nextFocus = prevPrefs.focusTechniqueIds.filter((tid) => !removedTechIds.has(tid));
-          if (nextFocus.length !== prevPrefs.focusTechniqueIds.length) {
+          const nextFocus = nextPrefs.focusTechniqueIds.filter((tid) => !removedTechIds.has(tid));
+          if (nextFocus.length !== nextPrefs.focusTechniqueIds.length) {
             nextPrefs = { ...nextPrefs, focusTechniqueIds: nextFocus };
             prefsChanged = true;
           }
+          const nextDismissed = { ...nextPrefs.dismissedProficiencyNudges };
+          let dismissedChanged = false;
+          for (const removedId of removedTechIds) {
+            if (removedId in nextDismissed) {
+              delete nextDismissed[removedId];
+              dismissedChanged = true;
+            }
+          }
+          if (dismissedChanged) {
+            nextPrefs = { ...nextPrefs, dismissedProficiencyNudges: nextDismissed };
+            prefsChanged = true;
+          }
+        }
+
+        let templatesChanged = false;
+        const nextTemplates = nextPrefs.templates.map((tpl) => {
+          const hasTopic = tpl.topicIds.includes(id);
+          const hasRemovedTech =
+            removedTechIds.size > 0 &&
+            Boolean(tpl.techniqueIds?.some((tid) => removedTechIds.has(tid)));
+          if (!hasTopic && !hasRemovedTech) return tpl;
+          templatesChanged = true;
+          const copy = { ...tpl };
+          if (hasTopic) {
+            copy.topicIds = validTargetTopic
+              ? Array.from(
+                  new Set(tpl.topicIds.map((tid) => (tid === id ? validTargetTopic : tid)))
+                )
+              : tpl.topicIds.filter((tid) => tid !== id);
+          }
+          if (hasRemovedTech && tpl.techniqueIds) {
+            const remaining = tpl.techniqueIds.filter((tid) => !removedTechIds.has(tid));
+            if (remaining.length > 0) copy.techniqueIds = remaining;
+            else delete copy.techniqueIds;
+          }
+          return copy;
+        });
+        if (templatesChanged) {
+          nextPrefs = { ...nextPrefs, templates: nextTemplates };
+          prefsChanged = true;
+        }
+
+        let timerPresetsChanged = false;
+        const nextTimerPresets = nextPrefs.customTimerPresets.map((preset) => {
+          if (preset.suggestedTopicId !== id) return preset;
+          timerPresetsChanged = true;
+          if (validTargetTopic) {
+            return { ...preset, suggestedTopicId: validTargetTopic };
+          }
+          const copy = { ...preset };
+          delete copy.suggestedTopicId;
+          return copy;
+        });
+        if (timerPresetsChanged) {
+          nextPrefs = { ...nextPrefs, customTimerPresets: nextTimerPresets };
+          prefsChanged = true;
         }
 
         return {
@@ -746,7 +873,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         };
       });
       showToast(
-        reassignToTopicId ? 'Aihealue poistettu ja tekniikat siirretty.' : 'Aihealue poistettu.',
+        didReassign ? 'Aihealue poistettu ja tekniikat siirretty.' : 'Aihealue poistettu.',
         'info'
       );
     },
@@ -859,6 +986,19 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const affectedSessionIds = dataRef.current.sessions
         .filter((s) => s.techniqueIds.includes(id))
         .map((s) => s.id);
+      const affectedRelatedTechs = dataRef.current.techniques
+        .filter((t) => t.id !== id)
+        .map((t) => ({
+          techId: t.id,
+          inRoot: Boolean(t.relatedTechniqueIds?.includes(id)),
+          inOrthodox: Boolean(t.stances?.orthodox.relatedTechniqueIds?.includes(id)),
+          inSouthpaw: Boolean(t.stances?.southpaw.relatedTechniqueIds?.includes(id)),
+        }))
+        .filter((entry) => entry.inRoot || entry.inOrthodox || entry.inSouthpaw);
+      const affectedTemplateIds = prefsRef.current.templates
+        .filter((tpl) => Boolean(tpl.techniqueIds?.includes(id)))
+        .map((tpl) => tpl.id);
+      const previousDismissedNudge = prefsRef.current.dismissedProficiencyNudges[id];
       const wasFocused = prefsRef.current.focusTechniqueIds.includes(id);
 
       commitLocalUpdate((prevData, prevMeta, now, prevPrefs) => {
@@ -950,28 +1090,111 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               return { ...s, techniqueIds: [...s.techniqueIds, removed.id] };
             });
 
+            const relatedByTechId = new Map(affectedRelatedTechs.map((entry) => [entry.techId, entry]));
+            const nextTechUpdatedAt = { ...prevMeta.techniqueUpdatedAt, [removed.id]: now };
+            const restoredOtherTechniques = prevData.techniques.map((tech) => {
+              const entry = relatedByTechId.get(tech.id);
+              if (!entry) return tech;
+              let nextTech = tech;
+              let changed = false;
+              if (entry.inRoot && !tech.relatedTechniqueIds?.includes(removed.id)) {
+                nextTech = {
+                  ...nextTech,
+                  relatedTechniqueIds: [...(nextTech.relatedTechniqueIds ?? []), removed.id],
+                };
+                changed = true;
+              }
+              if (nextTech.stances && (entry.inOrthodox || entry.inSouthpaw)) {
+                let stancesChanged = false;
+                const nextOrth =
+                  entry.inOrthodox &&
+                  !nextTech.stances.orthodox.relatedTechniqueIds?.includes(removed.id)
+                    ? ((stancesChanged = true),
+                      {
+                        ...nextTech.stances.orthodox,
+                        relatedTechniqueIds: [
+                          ...(nextTech.stances.orthodox.relatedTechniqueIds ?? []),
+                          removed.id,
+                        ],
+                      })
+                    : nextTech.stances.orthodox;
+                const nextSouth =
+                  entry.inSouthpaw &&
+                  !nextTech.stances.southpaw.relatedTechniqueIds?.includes(removed.id)
+                    ? ((stancesChanged = true),
+                      {
+                        ...nextTech.stances.southpaw,
+                        relatedTechniqueIds: [
+                          ...(nextTech.stances.southpaw.relatedTechniqueIds ?? []),
+                          removed.id,
+                        ],
+                      })
+                    : nextTech.stances.southpaw;
+                if (stancesChanged) {
+                  nextTech = {
+                    ...nextTech,
+                    stances: { orthodox: nextOrth, southpaw: nextSouth },
+                  };
+                  changed = true;
+                }
+              }
+              if (changed) {
+                nextTechUpdatedAt[tech.id] = now;
+              }
+              return nextTech;
+            });
+
+            const existingTechIds = new Set(prevData.techniques.map((t) => t.id));
+            const validFocusIds = prevPrefs.focusTechniqueIds.filter((fid) =>
+              existingTechIds.has(fid)
+            );
             const restoreFocus =
               wasFocused &&
-              !prevPrefs.focusTechniqueIds.includes(removed.id) &&
-              prevPrefs.focusTechniqueIds.length < MAX_FOCUS_TECHNIQUES;
+              !validFocusIds.includes(removed.id) &&
+              validFocusIds.length < MAX_FOCUS_TECHNIQUES;
 
-            const nextPrefs = restoreFocus
+            const templateIdSet = new Set(affectedTemplateIds);
+            let templatesRestored = false;
+            const restoredTemplates = prevPrefs.templates.map((tpl) => {
+              if (!templateIdSet.has(tpl.id) || tpl.techniqueIds?.includes(removed.id)) return tpl;
+              templatesRestored = true;
+              return {
+                ...tpl,
+                techniqueIds: [...(tpl.techniqueIds ?? []), removed.id],
+              };
+            });
+
+            const restoreDismissed =
+              previousDismissedNudge !== undefined &&
+              !(removed.id in prevPrefs.dismissedProficiencyNudges);
+
+            const prefsUpdated = restoreFocus || templatesRestored || restoreDismissed;
+            const nextPrefs = prefsUpdated
               ? {
                   ...prevPrefs,
-                  focusTechniqueIds: [...prevPrefs.focusTechniqueIds, removed.id],
+                  focusTechniqueIds: restoreFocus
+                    ? [...validFocusIds, removed.id]
+                    : prevPrefs.focusTechniqueIds,
+                  templates: templatesRestored ? restoredTemplates : prevPrefs.templates,
+                  dismissedProficiencyNudges: restoreDismissed
+                    ? {
+                        ...prevPrefs.dismissedProficiencyNudges,
+                        [removed.id]: previousDismissedNudge,
+                      }
+                    : prevPrefs.dismissedProficiencyNudges,
                 }
               : undefined;
 
             return {
               data: {
                 ...prevData,
-                techniques: [removed, ...prevData.techniques],
+                techniques: [removed, ...restoredOtherTechniques],
                 sessions: restoredSessions,
               },
               ...(nextPrefs ? { prefs: nextPrefs } : {}),
               meta: {
                 ...prevMeta,
-                techniqueUpdatedAt: { ...prevMeta.techniqueUpdatedAt, [removed.id]: now },
+                techniqueUpdatedAt: nextTechUpdatedAt,
                 sessionUpdatedAt: nextSessionUpdatedAt,
                 deletedTechniques: nextDeletedTechs,
                 ...(nextPrefs ? { preferencesUpdatedAt: now } : {}),
@@ -1003,9 +1226,12 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const toggleFocusTechnique = useCallback(
     (techId: string) => {
-      const current = prefsRef.current.focusTechniqueIds;
-      const isFocused = current.includes(techId);
-      if (!isFocused && current.length >= MAX_FOCUS_TECHNIQUES) {
+      const existingTechIds = new Set(dataRef.current.techniques.map((t) => t.id));
+      const validCurrent = prefsRef.current.focusTechniqueIds.filter((id) =>
+        existingTechIds.has(id)
+      );
+      const isFocused = validCurrent.includes(techId);
+      if (!isFocused && validCurrent.length >= MAX_FOCUS_TECHNIQUES) {
         showToast(
           `Enintään ${MAX_FOCUS_TECHNIQUES} focustekniikkaa kerrallaan — poista yksi ensin.`,
           'info'
@@ -1015,10 +1241,12 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       const techName = dataRef.current.techniques.find((t) => t.id === techId)?.name ?? 'Tekniikka';
       commitLocalUpdate((prevData, prevMeta, now, prevPrefs) => {
-        const exists = prevPrefs.focusTechniqueIds.includes(techId);
+        const currentTechIds = new Set(prevData.techniques.map((t) => t.id));
+        const pruned = prevPrefs.focusTechniqueIds.filter((id) => currentTechIds.has(id));
+        const exists = pruned.includes(techId);
         const nextIds = exists
-          ? prevPrefs.focusTechniqueIds.filter((id) => id !== techId)
-          : [...prevPrefs.focusTechniqueIds, techId].slice(0, MAX_FOCUS_TECHNIQUES);
+          ? pruned.filter((id) => id !== techId)
+          : [...pruned, techId].slice(0, MAX_FOCUS_TECHNIQUES);
         return {
           data: prevData,
           prefs: { ...prevPrefs, focusTechniqueIds: nextIds },
@@ -1088,9 +1316,9 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const deleteTemplate = useCallback(
     (id: string) => {
-      const removed = prefsRef.current.templates.find((t) => t.id === id);
-      if (!removed) return;
-      const prevTemplatesSnapshot = prefsRef.current.templates;
+      const removedIndex = prefsRef.current.templates.findIndex((t) => t.id === id);
+      if (removedIndex === -1) return;
+      const removed = prefsRef.current.templates[removedIndex];
 
       commitLocalUpdate((prevData, prevMeta, now, prevPrefs) => ({
         data: prevData,
@@ -1108,18 +1336,25 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       showToast(`Pohja "${removed.name}" poistettu.`, 'info', {
         label: 'Kumoa',
         onAction: () => {
-          commitLocalUpdate((prevData, prevMeta, now, prevPrefs) => ({
-            data: prevData,
-            prefs: {
-              ...prevPrefs,
-              templates: prevTemplatesSnapshot,
-            },
-            meta: {
-              ...prevMeta,
-              preferencesUpdatedAt: now,
-              hasPendingChanges: true,
-            },
-          }));
+          commitLocalUpdate((prevData, prevMeta, now, prevPrefs) => {
+            if (prevPrefs.templates.some((t) => t.id === removed.id)) {
+              return { data: prevData, meta: prevMeta };
+            }
+            const nextTemplates = [...prevPrefs.templates];
+            nextTemplates.splice(Math.min(removedIndex, nextTemplates.length), 0, removed);
+            return {
+              data: prevData,
+              prefs: {
+                ...prevPrefs,
+                templates: nextTemplates,
+              },
+              meta: {
+                ...prevMeta,
+                preferencesUpdatedAt: now,
+                hasPendingChanges: true,
+              },
+            };
+          });
           setToast(null);
         },
       });
@@ -1155,9 +1390,9 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const deleteTimerPreset = useCallback(
     (id: string) => {
-      const removed = prefsRef.current.customTimerPresets.find((p) => p.id === id);
-      if (!removed) return;
-      const prevPresetsSnapshot = prefsRef.current.customTimerPresets;
+      const removedIndex = prefsRef.current.customTimerPresets.findIndex((p) => p.id === id);
+      if (removedIndex === -1) return;
+      const removed = prefsRef.current.customTimerPresets[removedIndex];
 
       commitLocalUpdate((prevData, prevMeta, now, prevPrefs) => ({
         data: prevData,
@@ -1175,18 +1410,25 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       showToast(`Ajastinpohja "${removed.label}" poistettu.`, 'info', {
         label: 'Kumoa',
         onAction: () => {
-          commitLocalUpdate((prevData, prevMeta, now, prevPrefs) => ({
-            data: prevData,
-            prefs: {
-              ...prevPrefs,
-              customTimerPresets: prevPresetsSnapshot,
-            },
-            meta: {
-              ...prevMeta,
-              preferencesUpdatedAt: now,
-              hasPendingChanges: true,
-            },
-          }));
+          commitLocalUpdate((prevData, prevMeta, now, prevPrefs) => {
+            if (prevPrefs.customTimerPresets.some((p) => p.id === removed.id)) {
+              return { data: prevData, meta: prevMeta };
+            }
+            const nextPresets = [...prevPrefs.customTimerPresets];
+            nextPresets.splice(Math.min(removedIndex, nextPresets.length), 0, removed);
+            return {
+              data: prevData,
+              prefs: {
+                ...prevPrefs,
+                customTimerPresets: nextPresets,
+              },
+              meta: {
+                ...prevMeta,
+                preferencesUpdatedAt: now,
+                hasPendingChanges: true,
+              },
+            };
+          });
           setToast(null);
         },
       });
@@ -1237,9 +1479,9 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const deleteGymRoutine = useCallback(
     (id: string) => {
       const existing = prefsRef.current.gymRoutines ?? [];
-      const removed = existing.find((r) => r.id === id);
-      if (!removed) return;
-      const snapshot = existing;
+      const removedIndex = existing.findIndex((r) => r.id === id);
+      if (removedIndex === -1) return;
+      const removed = existing[removedIndex];
       commitLocalUpdate((prevData, prevMeta, now, prevPrefs) => ({
         data: prevData,
         prefs: sanitizePreferences({
@@ -1255,18 +1497,26 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       showToast(`Rutiini "${removed.name}" poistettu.`, 'info', {
         label: 'Kumoa',
         onAction: () => {
-          commitLocalUpdate((prevData, prevMeta, now, prevPrefs) => ({
-            data: prevData,
-            prefs: sanitizePreferences({
-              ...prevPrefs,
-              gymRoutines: snapshot,
-            }),
-            meta: {
-              ...prevMeta,
-              preferencesUpdatedAt: now,
-              hasPendingChanges: true,
-            },
-          }));
+          commitLocalUpdate((prevData, prevMeta, now, prevPrefs) => {
+            const current = prevPrefs.gymRoutines ?? [];
+            if (current.some((r) => r.id === removed.id)) {
+              return { data: prevData, meta: prevMeta };
+            }
+            const nextRoutines = [...current];
+            nextRoutines.splice(Math.min(removedIndex, nextRoutines.length), 0, removed);
+            return {
+              data: prevData,
+              prefs: sanitizePreferences({
+                ...prevPrefs,
+                gymRoutines: nextRoutines,
+              }),
+              meta: {
+                ...prevMeta,
+                preferencesUpdatedAt: now,
+                hasPendingChanges: true,
+              },
+            };
+          });
           setToast(null);
         },
       });
@@ -1374,12 +1624,20 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const deleteCustomGymExercise = useCallback(
     (id: string) => {
       const prevCustomExercises = prefsRef.current.customGymExercises ?? [];
-      const removed = prevCustomExercises.find((ex) => ex.id === id);
-      if (!removed) return;
+      const removedIndex = prevCustomExercises.findIndex((ex) => ex.id === id);
+      if (removedIndex === -1) return;
+      const removed = prevCustomExercises[removedIndex];
 
-      const prevPinnedIds = prefsRef.current.pinnedGymExerciseIds ?? [];
+      const wasPinned = (prefsRef.current.pinnedGymExerciseIds ?? []).includes(id);
       const prevNote = prefsRef.current.gymExerciseNotes?.[id];
-      const prevRoutines = prefsRef.current.gymRoutines ?? [];
+      const removedRoutineEntries = (prefsRef.current.gymRoutines ?? [])
+        .map((routine) => ({
+          routineId: routine.id,
+          entries: routine.exercises
+            .map((entry, index) => ({ entry, index }))
+            .filter(({ entry }) => entry.exerciseId === id),
+        }))
+        .filter((item) => item.entries.length > 0);
 
       commitLocalUpdate((prevData, prevMeta, now, prevPrefs) => {
         const nextNotes = { ...(prevPrefs.gymExerciseNotes ?? {}) };
@@ -1418,18 +1676,61 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         label: 'Kumoa',
         onAction: () => {
           commitLocalUpdate((prevData, prevMeta, now, prevPrefs) => {
+            const currentCustom = prevPrefs.customGymExercises ?? [];
+            const nextCustom = currentCustom.some((ex) => ex.id === removed.id)
+              ? currentCustom
+              : (() => {
+                  const copy = [...currentCustom];
+                  copy.splice(Math.min(removedIndex, copy.length), 0, removed);
+                  return copy;
+                })();
+
+            const validExIds = new Set<string>([
+              ...BUILTIN_GYM_EXERCISES.map((ex) => ex.id),
+              ...nextCustom.map((ex) => ex.id),
+            ]);
+            const currentPinned = (prevPrefs.pinnedGymExerciseIds ?? []).filter((pid) =>
+              validExIds.has(pid)
+            );
+            const nextPinned =
+              wasPinned &&
+              !currentPinned.includes(id) &&
+              currentPinned.length < MAX_PINNED_GYM_EXERCISES
+                ? [...currentPinned, id]
+                : currentPinned;
+
             const nextNotes = { ...(prevPrefs.gymExerciseNotes ?? {}) };
-            if (prevNote) {
+            if (prevNote && !nextNotes[id]) {
               nextNotes[id] = prevNote;
             }
+
+            const restoredByRoutine = new Map(
+              removedRoutineEntries.map((item) => [item.routineId, item.entries])
+            );
+            const nextRoutines = (prevPrefs.gymRoutines ?? []).map((routine) => {
+              const entries = restoredByRoutine.get(routine.id);
+              if (!entries || routine.exercises.some((ex) => ex.exerciseId === id)) {
+                return routine;
+              }
+              const nextExercises = [...routine.exercises];
+              for (const { entry, index } of entries) {
+                nextExercises.splice(Math.min(index, nextExercises.length), 0, entry);
+              }
+              return {
+                ...routine,
+                exercises: nextExercises,
+                updatedAt: now,
+              };
+            });
+
             return {
               data: prevData,
               prefs: sanitizePreferences({
                 ...prevPrefs,
-                customGymExercises: prevCustomExercises,
-                pinnedGymExerciseIds: prevPinnedIds,
+                customGymExercises: nextCustom,
+                pinnedGymExerciseIds: nextPinned,
                 gymExerciseNotes: nextNotes,
-                gymRoutines: prevRoutines,
+                gymRoutines: nextRoutines,
               }),
               meta: {
                 ...prevMeta,
@@ -1474,30 +1775,46 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const togglePinnedGymExercise = useCallback(
     (exerciseId: string) => {
-      const current = prefsRef.current.pinnedGymExerciseIds ?? [];
-      const isPinned = current.includes(exerciseId);
-      if (!isPinned && current.length >= MAX_PINNED_GYM_EXERCISES) {
+      const validExIds = new Set<string>([
+        ...BUILTIN_GYM_EXERCISES.map((ex) => ex.id),
+        ...(prefsRef.current.customGymExercises ?? []).map((ex) => ex.id),
+      ]);
+      const validCurrent = (prefsRef.current.pinnedGymExerciseIds ?? []).filter((id) =>
+        validExIds.has(id)
+      );
+      const isPinned = validCurrent.includes(exerciseId);
+      if (!isPinned && validCurrent.length >= MAX_PINNED_GYM_EXERCISES) {
         showToast(
           `Voit kiinnittää enintään ${MAX_PINNED_GYM_EXERCISES} pääliikettä Trendeihin.`,
           'info'
         );
         return;
       }
-      const next = isPinned
-        ? current.filter((id) => id !== exerciseId)
-        : [...current, exerciseId];
-      commitLocalUpdate((prevData, prevMeta, now, prevPrefs) => ({
-        data: prevData,
-        prefs: sanitizePreferences({
-          ...prevPrefs,
-          pinnedGymExerciseIds: next,
-        }),
-        meta: {
-          ...prevMeta,
-          preferencesUpdatedAt: now,
-          hasPendingChanges: true,
-        },
-      }));
+      commitLocalUpdate((prevData, prevMeta, now, prevPrefs) => {
+        const currentValidExIds = new Set<string>([
+          ...BUILTIN_GYM_EXERCISES.map((ex) => ex.id),
+          ...(prevPrefs.customGymExercises ?? []).map((ex) => ex.id),
+        ]);
+        const pruned = (prevPrefs.pinnedGymExerciseIds ?? []).filter((id) =>
+          currentValidExIds.has(id)
+        );
+        const exists = pruned.includes(exerciseId);
+        const next = exists
+          ? pruned.filter((id) => id !== exerciseId)
+          : [...pruned, exerciseId].slice(0, MAX_PINNED_GYM_EXERCISES);
+        return {
+          data: prevData,
+          prefs: sanitizePreferences({
+            ...prevPrefs,
+            pinnedGymExerciseIds: next,
+          }),
+          meta: {
+            ...prevMeta,
+            preferencesUpdatedAt: now,
+            hasPendingChanges: true,
+          },
+        };
+      });
       showToast(isPinned ? 'Kiinnitys poistettu.' : 'Liike kiinnitetty Trendeihin.', 'info');
     },
     [commitLocalUpdate, showToast]
@@ -1506,10 +1823,19 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const loadDemoData = useCallback(() => {
     void import('../data/demoSeed').then(({ createDemoAppData }) => {
       const nextData = createDemoAppData(new Date());
-      commitLocalUpdate((prevData, prevMeta, now) => ({
-        data: nextData,
-        meta: buildMetaAfterFullReplace(prevData, prevMeta, nextData, now),
-      }));
+      commitLocalUpdate((prevData, prevMeta, now, prevPrefs) => {
+        const nextTechIds = new Set(nextData.techniques.map((t) => t.id));
+        const prunedFocus = prevPrefs.focusTechniqueIds.filter((id) => nextTechIds.has(id));
+        const prefsChanged = prunedFocus.length !== prevPrefs.focusTechniqueIds.length;
+        const baseMeta = buildMetaAfterFullReplace(prevData, prevMeta, nextData, now);
+        return {
+          data: nextData,
+          ...(prefsChanged
+            ? { prefs: { ...prevPrefs, focusTechniqueIds: prunedFocus } }
+            : {}),
+          meta: prefsChanged ? { ...baseMeta, preferencesUpdatedAt: now } : baseMeta,
+        };
+      });
       showToast(`Esimerkkitreenit ladattu (${nextData.sessions.length} harjoitusta).`);
     });
   }, [commitLocalUpdate, showToast]);
@@ -1524,11 +1850,35 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           techniques: validated.techniques,
           sessions: validated.sessions,
         };
-        commitLocalUpdate((prevData, prevMeta, now) => ({
-          data: cleanData,
-          ...(validated.preferences ? { prefs: validated.preferences } : {}),
-          meta: buildMetaAfterFullReplace(prevData, prevMeta, validated, now),
-        }));
+        commitLocalUpdate((prevData, prevMeta, now, prevPrefs) => {
+          const nextTechIds = new Set(validated.techniques.map((t) => t.id));
+          const sourcePrefs = validated.preferences ?? prevPrefs;
+          const validExIds = new Set<string>([
+            ...BUILTIN_GYM_EXERCISES.map((ex) => ex.id),
+            ...(sourcePrefs.customGymExercises ?? []).map((ex) => ex.id),
+          ]);
+          const prunedFocus = sourcePrefs.focusTechniqueIds.filter((id) => nextTechIds.has(id));
+          const prunedPinned = (sourcePrefs.pinnedGymExerciseIds ?? []).filter((id) =>
+            validExIds.has(id)
+          );
+          const needsPrune =
+            prunedFocus.length !== sourcePrefs.focusTechniqueIds.length ||
+            prunedPinned.length !== (sourcePrefs.pinnedGymExerciseIds ?? []).length;
+          const nextPrefs =
+            validated.preferences || needsPrune
+              ? sanitizePreferences({
+                  ...sourcePrefs,
+                  focusTechniqueIds: prunedFocus,
+                  pinnedGymExerciseIds: prunedPinned,
+                })
+              : undefined;
+          const baseMeta = buildMetaAfterFullReplace(prevData, prevMeta, validated, now);
+          return {
+            data: cleanData,
+            ...(nextPrefs ? { prefs: nextPrefs } : {}),
+            meta: nextPrefs ? { ...baseMeta, preferencesUpdatedAt: now } : baseMeta,
+          };
+        });
         showToast(`Varmuuskopio tuotu (${validated.sessions.length} treeniä).`);
         return;
       }
@@ -1595,10 +1945,25 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             ...(prevPrefs.pinnedGymExerciseIds ?? []),
             ...(validated.preferences.pinnedGymExerciseIds ?? []),
           ]);
+          const defaultDurationMinutes =
+            validated.preferences.defaultDurationMinutes ?? prevPrefs.defaultDurationMinutes;
+          const defaultRpe = validated.preferences.defaultRpe ?? prevPrefs.defaultRpe;
+          const customFocusNote =
+            validated.preferences.customFocusNote ?? prevPrefs.customFocusNote;
+          const customFocusUpdatedAt =
+            validated.preferences.customFocusUpdatedAt ?? prevPrefs.customFocusUpdatedAt;
+          const dismissedFocusSessionId =
+            validated.preferences.dismissedFocusSessionId ?? prevPrefs.dismissedFocusSessionId;
+
           mergedPrefs = sanitizePreferences({
             weeklyGoalMode: validated.preferences.weeklyGoalMode,
             weeklyGoalSessions: validated.preferences.weeklyGoalSessions,
             weeklyGoalMinutes: validated.preferences.weeklyGoalMinutes,
+            ...(defaultDurationMinutes !== undefined ? { defaultDurationMinutes } : {}),
+            ...(defaultRpe !== undefined ? { defaultRpe } : {}),
+            ...(customFocusNote !== undefined ? { customFocusNote } : {}),
+            ...(customFocusUpdatedAt !== undefined ? { customFocusUpdatedAt } : {}),
+            ...(dismissedFocusSessionId !== undefined ? { dismissedFocusSessionId } : {}),
             templates: Array.from(tplMap.values()),
             customTimerPresets: Array.from(presetMap.values()),
             focusTechniqueIds: Array.from(focusSet).slice(0, MAX_FOCUS_TECHNIQUES),

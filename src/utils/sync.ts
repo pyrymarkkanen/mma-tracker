@@ -48,7 +48,7 @@ export function formatSyncSchemaWarning(fallbacks: readonly SyncSchemaFallback[]
   if (set.has('technique_extended') || set.has('session_extended')) {
     migrations.push('20261207000000_extend_techniques_and_sessions.sql');
   }
-  if (set.has('preferences_table')) {
+  if (set.has('preferences_table') || set.has('session_learning')) {
     migrations.push('20261209000000_learning_loop_and_preferences.sql');
   }
   if (set.has('technique_stances')) {
@@ -56,6 +56,11 @@ export function formatSyncSchemaWarning(fallbacks: readonly SyncSchemaFallback[]
   }
   if (set.has('session_gym') || set.has('preferences_gym')) {
     migrations.push('20261216000000_add_gym_tracking.sql (kuntosaliseuranta)');
+  }
+  if (set.has('preferences_extended')) {
+    migrations.push(
+      '20261220000000_extend_user_preferences_fields.sql (oletusasetukset ja fokusteksti)'
+    );
   }
 
   return `Pilvitietokannasta puuttuu uusia sarakkeita — asetukset säilyvät tällä laitteella, mutta eivät synkronoidu muihin laitteisiin ennen Supabase-migraation ajoa (${migrations.join(', ')}).`;
@@ -121,6 +126,11 @@ export interface RemotePreferencesRow {
   custom_gym_exercises?: unknown;
   gym_exercise_notes?: unknown;
   pinned_gym_exercise_ids?: string[];
+  default_duration_minutes?: number | null;
+  default_rpe?: number | null;
+  custom_focus_note?: string | null;
+  custom_focus_updated_at?: string | null;
+  dismissed_focus_session_id?: string | null;
   updated_at: string;
 }
 
@@ -346,6 +356,24 @@ function sanitizePreferencesFromRemote(
     row.pinned_gym_exercise_ids !== undefined
       ? row.pinned_gym_exercise_ids
       : localPrefs?.pinnedGymExerciseIds;
+  const defaultDurationMinutes =
+    row.default_duration_minutes !== undefined
+      ? row.default_duration_minutes ?? undefined
+      : localPrefs?.defaultDurationMinutes;
+  const defaultRpe =
+    row.default_rpe !== undefined ? row.default_rpe ?? undefined : localPrefs?.defaultRpe;
+  const customFocusNote =
+    row.custom_focus_note !== undefined
+      ? row.custom_focus_note ?? undefined
+      : localPrefs?.customFocusNote;
+  const customFocusUpdatedAt =
+    row.custom_focus_updated_at !== undefined
+      ? row.custom_focus_updated_at ?? undefined
+      : localPrefs?.customFocusUpdatedAt;
+  const dismissedFocusSessionId =
+    row.dismissed_focus_session_id !== undefined
+      ? row.dismissed_focus_session_id ?? undefined
+      : localPrefs?.dismissedFocusSessionId;
 
   return sanitizePreferences({
     weeklyGoalMode: row.weekly_goal_mode,
@@ -359,6 +387,11 @@ function sanitizePreferencesFromRemote(
     ...(customGymExercises !== undefined ? { customGymExercises } : {}),
     ...(gymExerciseNotes !== undefined ? { gymExerciseNotes } : {}),
     ...(pinnedGymExerciseIds !== undefined ? { pinnedGymExerciseIds } : {}),
+    ...(defaultDurationMinutes !== undefined ? { defaultDurationMinutes } : {}),
+    ...(defaultRpe !== undefined ? { defaultRpe } : {}),
+    ...(customFocusNote !== undefined ? { customFocusNote } : {}),
+    ...(customFocusUpdatedAt !== undefined ? { customFocusUpdatedAt } : {}),
+    ...(dismissedFocusSessionId !== undefined ? { dismissedFocusSessionId } : {}),
   });
 }
 
@@ -380,6 +413,11 @@ function toRemotePreferences(
     custom_gym_exercises: prefs.customGymExercises ?? [],
     gym_exercise_notes: prefs.gymExerciseNotes ?? {},
     pinned_gym_exercise_ids: prefs.pinnedGymExerciseIds ?? [],
+    default_duration_minutes: prefs.defaultDurationMinutes ?? null,
+    default_rpe: prefs.defaultRpe ?? null,
+    custom_focus_note: prefs.customFocusNote ?? null,
+    custom_focus_updated_at: prefs.customFocusUpdatedAt ?? null,
+    dismissed_focus_session_id: prefs.dismissedFocusSessionId ?? null,
     updated_at: updatedAt,
   };
 }
@@ -742,12 +780,16 @@ const SOFT_DELETE_CHUNK_SIZE = 200;
 const DELTA_CLOCK_SKEW_MS = 60_000;
 
 function isMissingTableOrColumnError(error: { code?: string; message?: string }): boolean {
-  return (
+  if (
     error.code === 'PGRST204' ||
     error.code === 'PGRST205' ||
     error.code === '42703' ||
-    error.code === '42P01' ||
-    /column|relation|schema cache/i.test(error.message ?? '')
+    error.code === '42P01'
+  ) {
+    return true;
+  }
+  return /could not find .* (column|table)|column .* does not exist|relation .* does not exist|schema cache/i.test(
+    error.message ?? ''
   );
 }
 
@@ -996,40 +1038,70 @@ export async function pushSyncPlan(
     if (succeededWithStrip.includes('gym_workout')) {
       options?.onSchemaFallback?.('session_gym');
     }
-    if (
-      succeededWithStrip.includes('next_focus') ||
-      succeededWithStrip.includes('sparring_rounds')
-    ) {
+    if (succeededWithStrip.includes('next_focus')) {
+      options?.onSchemaFallback?.('session_learning');
+    }
+    if (succeededWithStrip.includes('sparring_rounds')) {
       options?.onSchemaFallback?.('session_extended');
     }
   }
 
   if (plan.preferencesToUpsert) {
-    const { error } = await client
-      .from('user_preferences')
-      .upsert(plan.preferencesToUpsert, { onConflict: 'user_id' });
-    if (error) {
-      if (isMissingTableOrColumnError(error)) {
-        const {
-          gym_routines: _gr,
-          custom_gym_exercises: _cge,
-          gym_exercise_notes: _gen,
-          pinned_gym_exercise_ids: _pge,
-          ...legacyPrefs
-        } = plan.preferencesToUpsert;
-        const retryLegacyPrefs = await client
-          .from('user_preferences')
-          .upsert(legacyPrefs, { onConflict: 'user_id' });
-        if (retryLegacyPrefs.error) {
-          if (!isMissingTableOrColumnError(retryLegacyPrefs.error)) {
-            throw new Error(`Asetusten tallennus epäonnistui: ${retryLegacyPrefs.error.message}`);
-          }
-          options?.onSchemaFallback?.('preferences_table');
-        } else {
-          options?.onSchemaFallback?.('preferences_gym');
-        }
-      } else {
-        throw new Error(`Asetusten tallennus epäonnistui: ${error.message}`);
+    const extKeys: Array<keyof RemotePreferencesRow> = [
+      'default_duration_minutes',
+      'default_rpe',
+      'custom_focus_note',
+      'custom_focus_updated_at',
+      'dismissed_focus_session_id',
+    ];
+    const gymKeys: Array<keyof RemotePreferencesRow> = [
+      'gym_routines',
+      'custom_gym_exercises',
+      'gym_exercise_notes',
+      'pinned_gym_exercise_ids',
+    ];
+    const prefStripSteps: Array<Array<keyof RemotePreferencesRow>> = [
+      [],
+      extKeys,
+      [...extKeys, ...gymKeys],
+    ];
+
+    let lastPrefError: { code?: string; message?: string } | null = null;
+    let succeededPrefStrip: Array<keyof RemotePreferencesRow> | null = null;
+
+    for (const keysToStrip of prefStripSteps) {
+      const stripSet = new Set<string>(keysToStrip);
+      const payload =
+        keysToStrip.length === 0
+          ? plan.preferencesToUpsert
+          : Object.fromEntries(
+              Object.entries(plan.preferencesToUpsert).filter(([k]) => !stripSet.has(k))
+            );
+      const { error } = await client
+        .from('user_preferences')
+        .upsert(payload, { onConflict: 'user_id' });
+      if (!error) {
+        lastPrefError = null;
+        succeededPrefStrip = keysToStrip;
+        break;
+      }
+      lastPrefError = error;
+      if (!isMissingTableOrColumnError(error)) {
+        break;
+      }
+    }
+
+    if (lastPrefError) {
+      if (!isMissingTableOrColumnError(lastPrefError)) {
+        throw new Error(`Asetusten tallennus epäonnistui: ${lastPrefError.message}`);
+      }
+      options?.onSchemaFallback?.('preferences_table');
+    } else if (succeededPrefStrip) {
+      if (succeededPrefStrip.includes('default_duration_minutes')) {
+        options?.onSchemaFallback?.('preferences_extended');
+      }
+      if (succeededPrefStrip.includes('gym_routines')) {
+        options?.onSchemaFallback?.('preferences_gym');
       }
     }
   }
@@ -1088,24 +1160,33 @@ export async function syncWithSupabase(
       fallbacks.add('session_gym');
     }
     if (sampleSession.next_focus === undefined) {
+      fallbacks.add('session_learning');
+    }
+    if (sampleSession.sparring_rounds === undefined) {
       fallbacks.add('session_extended');
     }
   }
-  if (remote.preferences && remote.preferences.gym_routines === undefined) {
-    fallbacks.add('preferences_gym');
+  if (remote.preferences) {
+    if (remote.preferences.gym_routines === undefined) {
+      fallbacks.add('preferences_gym');
+    }
+    if (remote.preferences.default_duration_minutes === undefined) {
+      fallbacks.add('preferences_extended');
+    }
   }
 
   await pushSyncPlan(client, userId, merged.pushPlan, {
     onSchemaFallback: (fallback) => fallbacks.add(fallback),
   });
 
+  const verifiedTechniques =
+    remote.techniques.length > 0 || merged.pushPlan.techniquesToUpsert.length > 0;
+  const verifiedSessions =
+    remote.sessions.length > 0 || merged.pushPlan.sessionsToUpsert.length > 0;
+  const verifiedPreferences = Boolean(remote.preferences || merged.pushPlan.preferencesToUpsert);
+
   const didVerifySchema =
-    !useDelta ||
-    remote.techniques.length > 0 ||
-    merged.pushPlan.techniquesToUpsert.length > 0 ||
-    remote.sessions.length > 0 ||
-    merged.pushPlan.sessionsToUpsert.length > 0 ||
-    Boolean(remote.preferences || merged.pushPlan.preferencesToUpsert);
+    !useDelta || (verifiedTechniques && verifiedSessions && verifiedPreferences);
 
   return {
     data: merged.data,

@@ -47,6 +47,7 @@ interface TimerContextValue {
   advancePhase: (playAudio?: boolean, countAsCompleted?: boolean) => void;
   reset: () => void;
   applyPreset: (preset: TimerPreset) => void;
+  selectPresetIdWithoutReset: (presetId: string) => void;
   setRounds: (val: number) => void;
   setWorkSeconds: (val: number) => void;
   setRestSeconds: (val: number) => void;
@@ -77,7 +78,12 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [completedRounds, setCompletedRounds] = useState(0);
   const [wakeLockActive, setWakeLockActive] = useState(false);
 
-  const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
+  const wakeLockRef = useRef<{
+    released?: boolean;
+    release: () => Promise<void>;
+    addEventListener?: (type: 'release', listener: () => void) => void;
+  } | null>(null);
+  const isMountedRef = useRef(true);
   const soundEnabledRef = useRef(soundEnabled);
   soundEnabledRef.current = soundEnabled;
   const soundStyleRef = useRef<TimerSoundStyle>(soundStyle);
@@ -104,27 +110,53 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const acquireWakeLock = useCallback(async () => {
     try {
       const nav = navigator as unknown as {
-        wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
+        wakeLock?: {
+          request: (type: 'screen') => Promise<{
+            released?: boolean;
+            release: () => Promise<void>;
+            addEventListener?: (type: 'release', listener: () => void) => void;
+          }>;
+        };
       };
-      if (nav.wakeLock && !wakeLockRef.current) {
-        wakeLockRef.current = await nav.wakeLock.request('screen');
-        setWakeLockActive(true);
+      if (!nav.wakeLock) return;
+      if (wakeLockRef.current && !wakeLockRef.current.released) return;
+
+      const sentinel = await nav.wakeLock.request('screen');
+      if (!runningRef.current || !isMountedRef.current) {
+        void sentinel.release().catch(() => {});
+        return;
       }
+
+      wakeLockRef.current = sentinel;
+      sentinel.addEventListener?.('release', () => {
+        if (wakeLockRef.current === sentinel) {
+          wakeLockRef.current = null;
+          if (isMountedRef.current) {
+            setWakeLockActive(false);
+          }
+        }
+      });
+      setWakeLockActive(true);
     } catch {
-      setWakeLockActive(false);
+      if (isMountedRef.current) {
+        setWakeLockActive(false);
+      }
     }
   }, []);
 
   const releaseWakeLock = useCallback(() => {
     try {
-      if (wakeLockRef.current) {
-        void wakeLockRef.current.release();
-        wakeLockRef.current = null;
+      const sentinel = wakeLockRef.current;
+      wakeLockRef.current = null;
+      if (sentinel) {
+        void sentinel.release().catch(() => {});
       }
     } catch {
       wakeLockRef.current = null;
     } finally {
-      setWakeLockActive(false);
+      if (isMountedRef.current) {
+        setWakeLockActive(false);
+      }
     }
   }, []);
 
@@ -137,46 +169,47 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [running, acquireWakeLock, releaseWakeLock]);
 
   useEffect(() => {
+    isMountedRef.current = true;
     const handleVisibility = () => {
-      if (document.visibilityState === 'visible' && running) {
+      if (document.visibilityState === 'visible' && runningRef.current) {
         void acquireWakeLock();
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
     return () => {
+      isMountedRef.current = false;
       document.removeEventListener('visibilitychange', handleVisibility);
       releaseWakeLock();
       stopAllTimerAudio();
     };
-  }, [running, acquireWakeLock, releaseWakeLock]);
+  }, [acquireWakeLock, releaseWakeLock]);
 
-  const advancePhase = useCallback(
-    (playAudio: boolean = false, countAsCompleted: boolean = true) => {
-      stopAllTimerAudio();
+  const advanceSinglePhase = useCallback(
+    (
+      countAsCompleted: boolean,
+      anchorMs: number
+    ): 'roundStart' | 'roundEnd' | null => {
       const curPhase = phaseRef.current;
       const curRound = roundRef.current;
       lastCueSecondRef.current = null;
       warningClapPlayedRef.current = false;
 
       const scheduleNext = (seconds: number) => {
+        phaseEndTimeRef.current = runningRef.current ? anchorMs + seconds * 1000 : null;
         setRemainingSeconds(seconds);
-        phaseEndTimeRef.current = runningRef.current ? Date.now() + seconds * 1000 : null;
       };
 
       if (curPhase === 'prep') {
         phaseRef.current = 'work';
         setPhase('work');
         scheduleNext(workSeconds);
-        triggerHaptic('roundStart');
-        if (playAudio && soundEnabledRef.current) playRoundStartSound(soundStyleRef.current);
-        return;
+        return 'roundStart';
       }
 
       if (curPhase === 'work') {
         if (countAsCompleted) {
-          setCompletedRounds((prev) => Math.max(prev, curRound));
+          setCompletedRounds((prev) => Math.min(rounds, prev + 1));
         }
-        triggerHaptic('roundEnd');
         if (curRound >= rounds) {
           phaseRef.current = 'finished';
           phaseEndTimeRef.current = null;
@@ -184,36 +217,66 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           setPhase('finished');
           setRemainingSeconds(0);
           setRunning(false);
-          if (playAudio && soundEnabledRef.current) playRoundEndSound(soundStyleRef.current);
-          return;
+          return 'roundEnd';
         }
         if (restSeconds > 0) {
           phaseRef.current = 'rest';
           setPhase('rest');
           scheduleNext(restSeconds);
-          if (playAudio && soundEnabledRef.current) playRoundEndSound(soundStyleRef.current);
-        } else {
-          roundRef.current = curRound + 1;
-          phaseRef.current = 'work';
-          setCurrentRound(curRound + 1);
-          setPhase('work');
-          scheduleNext(workSeconds);
-          if (playAudio && soundEnabledRef.current) playRoundEndSound(soundStyleRef.current);
+          return 'roundEnd';
         }
-        return;
-      }
-
-      if (curPhase === 'rest') {
         roundRef.current = curRound + 1;
         phaseRef.current = 'work';
         setCurrentRound(curRound + 1);
         setPhase('work');
         scheduleNext(workSeconds);
-        triggerHaptic('roundStart');
-        if (playAudio && soundEnabledRef.current) playRoundStartSound(soundStyleRef.current);
+        return 'roundEnd';
       }
+
+      if (curPhase === 'rest') {
+        if (curRound >= rounds) {
+          phaseRef.current = 'finished';
+          phaseEndTimeRef.current = null;
+          runningRef.current = false;
+          setPhase('finished');
+          setRemainingSeconds(0);
+          setRunning(false);
+          return 'roundEnd';
+        }
+        roundRef.current = curRound + 1;
+        phaseRef.current = 'work';
+        setCurrentRound(curRound + 1);
+        setPhase('work');
+        scheduleNext(workSeconds);
+        return 'roundStart';
+      }
+
+      return null;
     },
     [rounds, workSeconds, restSeconds]
+  );
+
+  const playTransitionCue = useCallback(
+    (cue: 'roundStart' | 'roundEnd' | null, playAudio: boolean) => {
+      if (!cue) return;
+      triggerHaptic(cue);
+      if (!playAudio || !soundEnabledRef.current) return;
+      if (cue === 'roundStart') {
+        playRoundStartSound(soundStyleRef.current);
+      } else {
+        playRoundEndSound(soundStyleRef.current);
+      }
+    },
+    []
+  );
+
+  const advancePhase = useCallback(
+    (playAudio: boolean = false, countAsCompleted: boolean = true) => {
+      stopAllTimerAudio();
+      const cue = advanceSinglePhase(countAsCompleted, Date.now());
+      playTransitionCue(cue, playAudio);
+    },
+    [advanceSinglePhase, playTransitionCue]
   );
 
   useEffect(() => {
@@ -222,13 +285,34 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const tick = () => {
       const end = phaseEndTimeRef.current;
       if (end === null) return;
-      const msLeft = end - Date.now();
-      const secsLeft = Math.max(0, Math.ceil(msLeft / 1000));
+      const now = Date.now();
 
-      if (secsLeft <= 0) {
-        advancePhase(true, true);
+      if (end <= now) {
+        stopAllTimerAudio();
+        let lastCue: 'roundStart' | 'roundEnd' | null = null;
+        let guard = 0;
+        while (
+          phaseEndTimeRef.current !== null &&
+          phaseEndTimeRef.current <= now &&
+          phaseRef.current !== 'finished' &&
+          guard < 200
+        ) {
+          const expiredEnd = phaseEndTimeRef.current;
+          const cue = advanceSinglePhase(true, expiredEnd);
+          if (cue) lastCue = cue;
+          guard += 1;
+        }
+        playTransitionCue(lastCue, true);
+
+        if (phaseEndTimeRef.current !== null && phaseRef.current !== 'finished') {
+          const landedSecs = Math.max(1, Math.ceil((phaseEndTimeRef.current - now) / 1000));
+          setRemainingSeconds((prev) => (prev === landedSecs ? prev : landedSecs));
+        }
         return;
       }
+
+      const msLeft = end - now;
+      const secsLeft = Math.max(0, Math.ceil(msLeft / 1000));
 
       setRemainingSeconds((prev) => (prev === secsLeft ? prev : secsLeft));
 
@@ -265,7 +349,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [running, advancePhase, workSeconds]);
+  }, [running, advanceSinglePhase, playTransitionCue, workSeconds]);
 
   const startOrPause = useCallback(() => {
     if (soundEnabledRef.current) {
@@ -518,9 +602,12 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       : phase === 'finished'
         ? 100
         : phaseTotalSeconds > 0
-          ? Math.min(
-              100,
-              Math.round(((phaseTotalSeconds - remainingSeconds) / phaseTotalSeconds) * 100)
+          ? Math.max(
+              0,
+              Math.min(
+                100,
+                Math.round(((phaseTotalSeconds - remainingSeconds) / phaseTotalSeconds) * 100)
+              )
             )
           : 0;
 
@@ -548,6 +635,10 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             ? 'timer-phase-finished'
             : '';
 
+  const selectPresetIdWithoutReset = useCallback((presetId: string) => {
+    setActivePresetId(presetId);
+  }, []);
+
   const value = useMemo<TimerContextValue>(
     () => ({
       allPresets,
@@ -574,6 +665,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       advancePhase,
       reset,
       applyPreset,
+      selectPresetIdWithoutReset,
       setRounds,
       setWorkSeconds,
       setRestSeconds,
@@ -607,6 +699,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       advancePhase,
       reset,
       applyPreset,
+      selectPresetIdWithoutReset,
       setRounds,
       setWorkSeconds,
       setRestSeconds,

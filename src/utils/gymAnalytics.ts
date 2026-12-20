@@ -370,14 +370,31 @@ export function detectWorkoutPRs(
   const prs: WorkoutPR[] = [];
   const otherSessions = sessions.filter((s) => s.id !== excludeSessionId);
 
+  // Group duplicate exercise blocks within the same workout by exerciseId
+  const grouped = new Map<string, { exerciseId: string; exerciseName: string; sets: GymSet[] }>();
   for (const exercise of workout.exercises) {
+    const existing = grouped.get(exercise.exerciseId);
+    if (existing) {
+      existing.sets.push(...exercise.sets);
+    } else {
+      grouped.set(exercise.exerciseId, {
+        exerciseId: exercise.exerciseId,
+        exerciseName: exercise.exerciseName,
+        sets: [...exercise.sets],
+      });
+    }
+  }
+
+  for (const exercise of grouped.values()) {
     const workingSets = exercise.sets.filter(
       (s) => s.completed && s.type !== 'warmup' && (s.weightKg ?? 0) > 0 && (s.reps ?? 0) > 0
     );
     if (workingSets.length === 0) continue;
 
-    const prevHistory = getExerciseHistory(otherSessions, exercise.exerciseId);
-    if (prevHistory.length === 0) continue; // Only highlight PRs when beating an existing baseline
+    const prevHistory = getExerciseHistory(otherSessions, exercise.exerciseId).filter(
+      (entry) => entry.topSet !== null
+    );
+    if (prevHistory.length === 0) continue; // Only highlight PRs when beating an existing working-set baseline
 
     const prevRecords = getExerciseRecords(prevHistory);
 
@@ -584,9 +601,9 @@ export function classifyMovementPattern(
 
   const trimmedName = exerciseName.trim();
   if (LOWER_NAME_RE.test(trimmedName)) return 'lower';
-  if (PUSH_NAME_RE.test(trimmedName)) return 'push';
-  if (PULL_NAME_RE.test(trimmedName)) return 'pull';
   if (CORE_NAME_RE.test(trimmedName)) return 'core';
+  if (PULL_NAME_RE.test(trimmedName)) return 'pull';
+  if (PUSH_NAME_RE.test(trimmedName)) return 'push';
 
   const mg = exerciseMap?.get(exerciseId)?.muscleGroup;
   if (mg === 'legs') return 'lower';
@@ -947,13 +964,14 @@ function didBeatPriorAllTime(
   latest: ExerciseHistoryEntry,
   priorEntries: ExerciseHistoryEntry[]
 ): boolean {
-  if (priorEntries.length === 0) return false;
+  const workingPrior = priorEntries.filter((entry) => entry.topSet !== null);
+  if (workingPrior.length === 0) return false;
 
   let priorBest1RM = 0;
   let priorHeaviest = 0;
   const priorRepsAtWeight = new Map<number, number>();
 
-  for (const entry of priorEntries) {
+  for (const entry of workingPrior) {
     if (entry.bestEstimated1RM > priorBest1RM) priorBest1RM = entry.bestEstimated1RM;
     if (entry.heaviestWeight > priorHeaviest) priorHeaviest = entry.heaviestWeight;
     for (const set of entry.sets) {
@@ -986,14 +1004,37 @@ export function getExerciseOverloadRow(
   exercise: GymExercise,
   now: Date = new Date()
 ): ExerciseOverloadRow {
-  const history = getExerciseHistory(allGymSessions, exercise.id);
+  const allHistory = getExerciseHistory(allGymSessions, exercise.id);
+  const history = allHistory.filter((entry) => entry.topSet !== null);
   if (history.length === 0) {
+    if (allHistory.length === 0) {
+      return {
+        exercise,
+        historyCount: 0,
+        latestDate: null,
+        daysSince: null,
+        relativeDateLabel: 'Ei kirjauksia',
+        topSet: null,
+        delta: null,
+        status: { kind: 'none', label: '' },
+      };
+    }
+    const latestWarmup = allHistory[allHistory.length - 1];
+    const warmupDaysSince = Math.max(0, diffDays(latestWarmup.date, now));
+    const warmupRelDate =
+      warmupDaysSince === 0
+        ? 'Tänään'
+        : warmupDaysSince === 1
+          ? 'Eilen'
+          : warmupDaysSince <= 29
+            ? `${warmupDaysSince} pv sitten`
+            : `${parseISODate(latestWarmup.date).getDate()}.${parseISODate(latestWarmup.date).getMonth() + 1}.`;
     return {
       exercise,
-      historyCount: 0,
-      latestDate: null,
-      daysSince: null,
-      relativeDateLabel: 'Ei kirjauksia',
+      historyCount: allHistory.length,
+      latestDate: latestWarmup.date,
+      daysSince: warmupDaysSince,
+      relativeDateLabel: warmupRelDate,
       topSet: null,
       delta: null,
       status: { kind: 'none', label: '' },

@@ -40,6 +40,12 @@ export const ManageTopicsModal: React.FC<ManageTopicsModalProps> = ({
     setEditingTopic(null);
   }, [open]);
 
+  useEffect(() => {
+    if (editingTopic && !topics.some((t) => t.id === editingTopic.id)) {
+      setEditingTopic(null);
+    }
+  }, [editingTopic, topics]);
+
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) return;

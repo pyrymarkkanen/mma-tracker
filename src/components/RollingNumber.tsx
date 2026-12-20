@@ -28,7 +28,8 @@ export const RollingNumber: React.FC<RollingNumberProps> = React.memo(
 
     if (!skipMotion && prevValueRef.current !== value) {
       const prev = prevValueRef.current;
-      const nextStates = new Map(digitStatesRef.current);
+      const prevStates = digitStatesRef.current;
+      const nextStates = new Map<number, DigitState>();
 
       const prevChars = Array.from(prev);
       const nextChars = Array.from(value);
@@ -47,15 +48,21 @@ export const RollingNumber: React.FC<RollingNumberProps> = React.memo(
           else if (oldNum === 0 && newNum === 9) dir = 'down';
           else dir = newNum > oldNum ? 'up' : 'down';
 
-          const existing = nextStates.get(i);
+          const existing = prevStates.get(prevIdx);
           nextStates.set(i, {
             tick: (existing?.tick ?? 0) + 1,
             prevChar: oldCh,
             dir,
           });
+        } else if (DIGIT_RE.test(ch) && oldCh === ch) {
+          const existing = prevStates.get(prevIdx);
+          if (existing) {
+            nextStates.set(i, existing);
+          }
         }
       }
       digitStatesRef.current = nextStates;
+      prevValueRef.current = value;
     }
 
     useEffect(() => {

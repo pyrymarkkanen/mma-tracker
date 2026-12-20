@@ -462,4 +462,33 @@ describe('useElasticOverscroll', () => {
     expect(content.style.transform).toBe('');
     expect(content.style.willChange).toBe('');
   });
+
+  it('does not invoke onTopPullRelease on touchcancel', () => {
+    const onTopPullRelease = vi.fn(() => true);
+    const RefHarness: React.FC = () => {
+      const scrollRef = useRef<HTMLDivElement>(null);
+      const contentRef = useRef<HTMLDivElement>(null);
+      useElasticOverscroll({
+        scrollContainer: scrollRef,
+        contentRef,
+        onTopPullRelease,
+      });
+      return (
+        <div ref={scrollRef} data-testid="scroll-container">
+          <div ref={contentRef} data-testid="scroll-content" />
+        </div>
+      );
+    };
+    render(<RefHarness />);
+    const container = screen.getByTestId('scroll-container');
+    const content = screen.getByTestId('scroll-content');
+    setElementScroll(container, 0, 900, 400);
+
+    fireEvent.touchStart(content, { touches: [{ clientX: 80, clientY: 100 }] });
+    fireEvent.touchMove(content, { touches: [{ clientX: 80, clientY: 220 }] });
+    expect(parseTranslateY(content)).toBeGreaterThan(20);
+    fireEvent.touchCancel(content);
+
+    expect(onTopPullRelease).not.toHaveBeenCalled();
+  });
 });

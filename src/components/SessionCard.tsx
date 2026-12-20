@@ -38,11 +38,17 @@ function summarizeGymExercise(ex: GymWorkoutExercise): string {
   for (const s of pool) {
     const score = (s.weightKg ?? 0) * (s.reps ?? 0);
     const bestScore = (best.weightKg ?? 0) * (best.reps ?? 0);
-    if (score > bestScore || (score === bestScore && (s.weightKg ?? 0) > (best.weightKg ?? 0))) {
+    const w = s.weightKg ?? 0;
+    const bw = best.weightKg ?? 0;
+    if (
+      score > bestScore ||
+      (score === bestScore && w > bw) ||
+      (score === bestScore && w === bw && (s.reps ?? 0) > (best.reps ?? 0))
+    ) {
       best = s;
     }
   }
-  const weightStr = best.weightKg !== null ? `${best.weightKg} kg` : 'BW';
+  const weightStr = (best.weightKg ?? 0) > 0 ? `${best.weightKg} kg` : 'BW';
   return `${pool.length} sarjaa · paras ${weightStr} × ${best.reps ?? 0}`;
 }
 

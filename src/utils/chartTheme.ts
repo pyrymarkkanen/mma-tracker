@@ -2,7 +2,7 @@ import type React from 'react';
 
 export const CHART_COLORS = {
   accent: '#D99A2E',
-  barNeutral: '#3A3A40',
+  barNeutral: 'var(--bar-neutral)',
   barActive: '#EFEEE9',
   gold: '#D99A2E',
   success: '#4CC38A',
@@ -16,7 +16,7 @@ export const CHART_COLORS = {
   labelText: '#EFEEE9',
   gridStroke: 'rgba(239, 238, 233, 0.06)',
   polarGridStroke: 'rgba(239, 238, 233, 0.09)',
-  tooltipBg: '#1A1A1D',
+  tooltipBg: 'var(--bg-surface)',
   tooltipText: '#EFEEE9',
   tooltipLabel: '#A1A09A',
 } as const;

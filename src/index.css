@@ -4,6 +4,12 @@
   --bg-surface: #1a1a1d;
   --bg-elevated: #222226;
   --bg-hover: #2a2a2f;
+  --bg-row-hover: #0c0c0f;
+  --bg-bottom-nav: rgba(10, 10, 12, 0.86);
+  --bg-floating: rgba(18, 18, 20, 0.94);
+  --bg-overlay-bar: rgba(12, 12, 14, 0.94);
+  --bg-modal-backdrop: rgba(0, 0, 0, 0.78);
+  --bar-neutral: #3a3a40;
   --border-subtle: rgba(239, 238, 233, 0.06);
   --border-default: rgba(239, 238, 233, 0.10);
   --border-strong: rgba(239, 238, 233, 0.16);
@@ -76,6 +82,24 @@
   --font-display: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-data: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+:root[data-theme='amoled'] {
+  --bg-sidebar: #000000;
+  --bg-base: #000000;
+  --bg-surface: #0a0a0b;
+  --bg-elevated: #141416;
+  --bg-hover: #1e1e22;
+  --bg-row-hover: #0e0e11;
+  --bg-bottom-nav: rgba(0, 0, 0, 0.90);
+  --bg-floating: rgba(10, 10, 11, 0.96);
+  --bg-overlay-bar: rgba(0, 0, 0, 0.94);
+  --bg-modal-backdrop: rgba(0, 0, 0, 0.86);
+  --border-subtle: rgba(239, 238, 233, 0.09);
+  --border-default: rgba(239, 238, 233, 0.14);
+  --border-strong: rgba(239, 238, 233, 0.22);
+  --card-top-highlight: rgba(239, 238, 233, 0.08);
+  --bar-neutral: #2c2c32;
 }
 
 * {
@@ -403,10 +427,10 @@ button {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   align-items: center;
-  background: rgba(10, 10, 12, 0.86);
+  background: var(--bg-bottom-nav);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid var(--border-default);
   padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
 }
 
@@ -2240,7 +2264,7 @@ body.keyboard-open .sticky-action-bar {
   position: fixed;
   inset: 0;
   z-index: 85;
-  background: rgba(0, 0, 0, 0.78);
+  background: var(--bg-modal-backdrop);
   backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
@@ -4834,7 +4858,7 @@ body.keyboard-open .sticky-action-bar {
   gap: 10px;
   padding: 8px 12px;
   border-radius: var(--radius-md);
-  background: rgba(18, 18, 20, 0.94);
+  background: var(--bg-floating);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   border: 1px solid var(--border-default);
@@ -5840,7 +5864,7 @@ body.keyboard-open .sticky-action-bar {
 }
 
 .hero-legend-swatch-sapphire {
-  background: #3a3a40;
+  background: var(--bar-neutral);
   border: 1px solid var(--border-default);
 }
 
@@ -5876,7 +5900,7 @@ body.keyboard-open .sticky-action-bar {
 }
 
 .trends-tooltip {
-  background: rgba(18, 18, 20, 0.94);
+  background: var(--bg-floating);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   border: 1px solid var(--border-default);
@@ -6669,7 +6693,7 @@ body.keyboard-open .sticky-action-bar {
 }
 
 .tech-row-surface:hover {
-  background: #0c0c0f;
+  background: var(--bg-row-hover);
 }
 
 .tech-row-main {
@@ -7636,21 +7660,35 @@ body.keyboard-open .sticky-action-bar {
 .timer-instrument.timer-focus-mode {
   position: fixed;
   inset: 0;
-  z-index: 70;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  z-index: 84;
   background: var(--bg-base);
-  padding: calc(20px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
+  justify-content: safe center;
+  padding: calc(64px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
   overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+body:has(> .timer-focus-mode) {
+  overflow: hidden;
 }
 
 .timer-focus-top-controls {
-  position: absolute;
+  position: fixed;
   top: calc(16px + env(safe-area-inset-top));
   left: 16px;
   right: 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  pointer-events: none;
   z-index: 2;
+}
+
+.timer-focus-top-controls > * {
+  pointer-events: auto;
 }
 
 .chronograph-ring {
@@ -7666,8 +7704,11 @@ body.keyboard-open .sticky-action-bar {
 }
 
 .timer-instrument.timer-focus-mode .chronograph-ring {
-  width: clamp(292px, 80vw, 400px);
-  height: clamp(292px, 80vw, 400px);
+  width: clamp(240px, min(80vw, 48vh), 420px);
+  height: clamp(240px, min(80vw, 48vh), 420px);
+  width: clamp(240px, min(80vw, 48dvh), 420px);
+  height: clamp(240px, min(80vw, 48dvh), 420px);
+  flex-shrink: 0;
 }
 
 .chronograph-svg {
@@ -7756,7 +7797,8 @@ body.keyboard-open .sticky-action-bar {
 }
 
 .timer-instrument.timer-focus-mode .timer-clock {
-  font-size: clamp(60px, 15vw, 88px);
+  font-size: clamp(48px, min(15vw, 10vh), 88px);
+  font-size: clamp(48px, min(15vw, 10dvh), 88px);
 }
 
 .round-dashes {
@@ -8027,7 +8069,7 @@ body.keyboard-open .sticky-action-bar {
 .gym-mini-bar {
   width: 100%;
   border-radius: var(--radius-md);
-  background: rgba(18, 18, 20, 0.95);
+  background: var(--bg-floating);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   border: 1px solid var(--border-default);
@@ -8196,7 +8238,7 @@ body.keyboard-open .sticky-action-bar {
 
 .gym-overlay-top {
   flex-shrink: 0;
-  background: rgba(12, 12, 14, 0.94);
+  background: var(--bg-overlay-bar);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border-subtle);
@@ -9222,7 +9264,7 @@ body.keyboard-open .sticky-action-bar {
 }
 
 .gym-lib-row-surface:hover {
-  background: #0c0c0f;
+  background: var(--bg-row-hover);
 }
 
 .gym-lib-row-main {
@@ -10266,12 +10308,12 @@ body.keyboard-open .sticky-action-bar {
 
 .tab-panel-slide.is-dir-right,
 .tab-view-stage.is-dir-right {
-  animation: tabSlideFromRight 240ms var(--ease-out) both;
+  animation: tabSlideFromRight 240ms var(--ease-out) backwards;
 }
 
 .tab-panel-slide.is-dir-left,
 .tab-view-stage.is-dir-left {
-  animation: tabSlideFromLeft 240ms var(--ease-out) both;
+  animation: tabSlideFromLeft 240ms var(--ease-out) backwards;
 }
 
 .trends-category-stage {

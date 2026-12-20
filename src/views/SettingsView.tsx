@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CloudOff,
   Database,
@@ -18,8 +18,10 @@ import { useAuth } from '../context/AuthContext';
 import { useTraining } from '../context/TrainingContext';
 import { AppData, WeeklyGoalMode } from '../types/training';
 import { toISODate } from '../utils/analytics';
+import { triggerHaptic } from '../utils/haptics';
 import { DEFAULT_SESSION_DURATION, DEFAULT_SESSION_RPE } from '../utils/preferences';
 import { exportAppDataJson, exportSessionsCsv, importAppDataJson } from '../utils/storage';
+import { AppTheme, useTheme } from '../utils/theme';
 
 interface SettingsViewProps {
   onOpenAuth: () => void;
@@ -36,6 +38,7 @@ function formatSyncTimestamp(iso: string): string {
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
+  const [theme, setTheme] = useTheme();
   const { user, isConfigured, signOut } = useAuth();
   const {
     data,
@@ -68,6 +71,49 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
 
   const defaultDuration = preferences.defaultDurationMinutes ?? DEFAULT_SESSION_DURATION;
   const defaultRpe = preferences.defaultRpe ?? DEFAULT_SESSION_RPE;
+
+  const [goalInput, setGoalInput] = useState<string>(() =>
+    String(
+      preferences.weeklyGoalMode === 'sessions'
+        ? preferences.weeklyGoalSessions
+        : preferences.weeklyGoalMinutes
+    )
+  );
+
+  useEffect(() => {
+    setGoalInput(
+      String(
+        preferences.weeklyGoalMode === 'sessions'
+          ? preferences.weeklyGoalSessions
+          : preferences.weeklyGoalMinutes
+      )
+    );
+  }, [
+    preferences.weeklyGoalMode,
+    preferences.weeklyGoalSessions,
+    preferences.weeklyGoalMinutes,
+  ]);
+
+  const commitGoalInput = () => {
+    const isSessions = preferences.weeklyGoalMode === 'sessions';
+    const min = isSessions ? 1 : 15;
+    const max = isSessions ? 21 : 2400;
+    const fallback = isSessions ? preferences.weeklyGoalSessions : preferences.weeklyGoalMinutes;
+    const trimmed = goalInput.trim();
+    const parsed = Number(trimmed);
+    const clamped =
+      trimmed !== '' && Number.isFinite(parsed)
+        ? Math.max(min, Math.min(max, Math.round(parsed)))
+        : fallback;
+    setGoalInput(String(clamped));
+    if (isSessions) {
+      if (clamped !== preferences.weeklyGoalSessions) {
+        updatePreferences({ weeklyGoalSessions: clamped });
+      }
+    } else if (clamped !== preferences.weeklyGoalMinutes) {
+      updatePreferences({ weeklyGoalMinutes: clamped });
+    }
+  };
 
   const importDiffSummary = useMemo(() => {
     if (!pendingImport) return null;
@@ -176,7 +222,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
       <div className="page-header page-header-tight">
         <div>
           <h1 className="page-title">Asetukset</h1>
-          <p className="page-subtitle">Synkronointi, harjoitusoletukset ja datan hallinta</p>
+          <p className="page-subtitle">Synkronointi, ulkoasu, harjoitusoletukset ja datan hallinta</p>
         </div>
         <div className="page-header-actions">
           <MobileHeaderActions hideSettings />
@@ -313,6 +359,37 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
         </div>
       </section>
 
+      {/* Appearance Group */}
+      <section className="settings-section" aria-label="Ulkoasu">
+        <h2 className="settings-section-label">Ulkoasu</h2>
+        <div className="settings-group">
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <div className="settings-row-title">Teema</div>
+              <div className="settings-row-desc">
+                AMOLED käyttää täysin mustaa taustaa OLED-näytöille
+              </div>
+            </div>
+            <div className="settings-row-control">
+              <SegmentedControl<AppTheme>
+                role="group"
+                size="sm"
+                ariaLabel="Teema"
+                value={theme}
+                onChange={(nextTheme) => {
+                  triggerHaptic('tap');
+                  setTheme(nextTheme);
+                }}
+                options={[
+                  { value: 'default', label: 'Grafiitti' },
+                  { value: 'amoled', label: 'AMOLED' },
+                ]}
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* Training Preferences Group */}
       <section className="settings-section" aria-label="Harjoitusasetukset">
         <h2 className="settings-section-label">Harjoitusasetukset</h2>
@@ -344,18 +421,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
                 className="input tabular-nums goal-value-input"
                 min={preferences.weeklyGoalMode === 'sessions' ? 1 : 15}
                 max={preferences.weeklyGoalMode === 'sessions' ? 21 : 2400}
-                value={
-                  preferences.weeklyGoalMode === 'sessions'
-                    ? preferences.weeklyGoalSessions
-                    : preferences.weeklyGoalMinutes
-                }
-                onChange={(e) => {
-                  const val = Number(e.target.value);
-                  if (!Number.isFinite(val)) return;
-                  if (preferences.weeklyGoalMode === 'sessions') {
-                    updatePreferences({ weeklyGoalSessions: Math.max(1, Math.min(21, val)) });
-                  } else {
-                    updatePreferences({ weeklyGoalMinutes: Math.max(15, Math.min(2400, val)) });
+                value={goalInput}
+                onChange={(e) => setGoalInput(e.target.value)}
+                onBlur={commitGoalInput}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    commitGoalInput();
                   }
                 }}
               />

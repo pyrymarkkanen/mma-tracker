@@ -85,13 +85,21 @@ export function SegmentedControl<T extends string>({
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
     if (options.length < 2) return;
+    let nextIdx: number | null = null;
     if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      onChange(options[(idx + 1) % options.length].value);
+      nextIdx = (idx + 1) % options.length;
     } else if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      onChange(options[(idx - 1 + options.length) % options.length].value);
+      nextIdx = (idx - 1 + options.length) % options.length;
+    } else if (e.key === 'Home') {
+      nextIdx = 0;
+    } else if (e.key === 'End') {
+      nextIdx = options.length - 1;
     }
+    if (nextIdx === null) return;
+    e.preventDefault();
+    const nextValue = options[nextIdx].value;
+    onChange(nextValue);
+    btnRefs.current.get(nextValue)?.focus();
   };
 
   const hasIndicator = Boolean(indicatorRect && indicatorRect.width > 0 && indicatorRect.height > 0);

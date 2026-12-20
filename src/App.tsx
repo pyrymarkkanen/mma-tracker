@@ -1,4 +1,5 @@
 import React, { Component, Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { ConfirmDialog } from './components/ConfirmDialog';
 import { Layout, NavTab } from './components/Layout';
 import { Modal } from './components/Modal';
 import { GymStartSheet } from './components/gym/GymStartSheet';
@@ -123,8 +124,11 @@ function parseRouteFromHash(currentTab: NavTab = 'today'): ParsedRoute {
     return { tab: 'today', subView: 'today', quickLog: false };
   }
   const raw = window.location.hash.replace(/^#\/?/, '').trim();
-  if (!raw || raw === 'today' || raw === 'dashboard') {
+  if (!raw || raw === 'dashboard') {
     return { tab: 'today', subView: readSavedHomeSubView(), quickLog: false };
+  }
+  if (raw === 'today') {
+    return { tab: 'today', subView: 'today', quickLog: false };
   }
   if (raw === 'trends') {
     return { tab: 'today', subView: 'trends', quickLog: false };
@@ -164,6 +168,7 @@ const AppContent: React.FC = () => {
   const [gymStartSheetOpen, setGymStartSheetOpen] = useState(false);
   const [selectedExerciseId, setSelectedExerciseId] = useState<string | null>(null);
   const [renderedExerciseId, setRenderedExerciseId] = useState<string | null>(null);
+  const [pendingGymEditSession, setPendingGymEditSession] = useState<TrainingSession | null>(null);
 
   const tabDir = useTabDirection(activeTab, TAB_ORDER);
 
@@ -191,16 +196,16 @@ const AppContent: React.FC = () => {
 
   useEffect(() => {
     const handleHashChange = () => {
+      const raw = window.location.hash.replace(/^#\/?/, '').trim();
+      if (raw === 'main-content') {
+        return;
+      }
       const next = parseRouteFromHash(activeTabRef.current);
       setActiveTab(next.tab);
       if (next.subView !== undefined) {
         setHomeSubView(next.subView);
       }
       setQuickLogOpen(next.quickLog);
-      if (!next.quickLog) {
-        setEditingSession(null);
-        setPreselect(null);
-      }
     };
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
@@ -258,6 +263,10 @@ const AppContent: React.FC = () => {
 
   const handleEditSession = (session: TrainingSession) => {
     if (isGymSession(session) && session.gymWorkout) {
+      if (activeWorkout) {
+        setPendingGymEditSession(session);
+        return;
+      }
       startEditSession(session);
       return;
     }
@@ -376,6 +385,23 @@ const AppContent: React.FC = () => {
       <GymStartSheet
         open={gymStartSheetOpen}
         onClose={() => setGymStartSheetOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingGymEditSession)}
+        title="Hylätäänkö keskeneräinen salitreeni?"
+        description="Sinulla on käynnissä oleva salitreeni. Vanhan salitreenin avaaminen muokattavaksi korvaa nykyisen keskeneräisen treenin."
+        confirmLabel="Korvaa treeni"
+        cancelLabel="Peruuta"
+        confirmVariant="danger"
+        onCancel={() => setPendingGymEditSession(null)}
+        onConfirm={() => {
+          const target = pendingGymEditSession;
+          setPendingGymEditSession(null);
+          if (target) {
+            startEditSession(target);
+          }
+        }}
       />
 
       {activeWorkout && (

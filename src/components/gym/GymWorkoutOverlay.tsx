@@ -66,6 +66,65 @@ function parseDecimalInput(raw: string): number | null {
   return Math.min(1000, Math.round(num * 10) / 10);
 }
 
+interface SetWeightInputProps {
+  value: number | null;
+  placeholder: string;
+  ariaLabel: string;
+  onChangeValue: (next: number | null) => void;
+}
+
+const SetWeightInput: React.FC<SetWeightInputProps> = ({
+  value,
+  placeholder,
+  ariaLabel,
+  onChangeValue,
+}) => {
+  const [draft, setDraft] = useState<string>(() => (value === null ? '' : String(value)));
+  const isFocusedRef = useRef(false);
+
+  useEffect(() => {
+    if (!isFocusedRef.current) {
+      setDraft(value === null ? '' : String(value));
+    }
+  }, [value]);
+
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      className="gym-set-input tabular-nums"
+      aria-label={ariaLabel}
+      placeholder={placeholder}
+      value={draft}
+      onFocus={() => {
+        isFocusedRef.current = true;
+      }}
+      onChange={(e) => {
+        const raw = e.target.value;
+        setDraft(raw);
+        const normalized = raw.replace(',', '.').trim();
+        if (!normalized) {
+          onChangeValue(null);
+          return;
+        }
+        if (normalized === '.' || /^[0-9]+[.,]$/.test(raw.trim())) {
+          return;
+        }
+        const parsed = parseDecimalInput(raw);
+        if (parsed !== null) {
+          onChangeValue(parsed);
+        }
+      }}
+      onBlur={() => {
+        isFocusedRef.current = false;
+        const parsed = parseDecimalInput(draft);
+        onChangeValue(parsed);
+        setDraft(parsed === null ? '' : String(parsed));
+      }}
+    />
+  );
+};
+
 function parseIntInput(raw: string): number | null {
   const normalized = raw.trim();
   if (!normalized) return null;
@@ -242,12 +301,48 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
   });
 
   const [justCompletedSetId, setJustCompletedSetId] = useState<string | null>(null);
-  const [prSetIds, setPrSetIds] = useState<Set<string>>(() => new Set());
   const [justPrSetId, setJustPrSetId] = useState<string | null>(null);
   const [exitingSetIds, setExitingSetIds] = useState<Set<string>>(() => new Set());
   const completedTimerRef = useRef<number | null>(null);
   const prTimerRef = useRef<number | null>(null);
   const removeTimersRef = useRef<Map<string, number>>(new Map());
+
+  const prSetIds = useMemo(() => {
+    const result = new Set<string>();
+    const bestByExercise = new Map<string, { score: number; setId: string }>();
+
+    for (const ex of activeWorkout.exercises) {
+      const historicalBest = historicalBestByExercise.get(ex.exerciseId) ?? 0;
+      if (historicalBest <= 0) continue;
+      for (const s of ex.sets) {
+        if (!s.completed || s.type === 'warmup') continue;
+        if ((s.weightKg ?? 0) <= 0 || (s.reps ?? 0) <= 0) continue;
+        const candidate = estimateOneRepMax(s.weightKg ?? 0, s.reps ?? 0);
+        if (candidate <= historicalBest) continue;
+        const prevBest = bestByExercise.get(ex.exerciseId);
+        if (!prevBest || candidate > prevBest.score) {
+          bestByExercise.set(ex.exerciseId, { score: candidate, setId: s.id });
+        }
+      }
+    }
+
+    bestByExercise.forEach(({ setId }) => result.add(setId));
+    return result;
+  }, [activeWorkout.exercises, historicalBestByExercise]);
+
+  useEffect(() => {
+    if (isClosing) return;
+    if (sheetRef.current) {
+      sheetRef.current.style.transition = '';
+      sheetRef.current.style.transform = '';
+      sheetRef.current.style.borderTopLeftRadius = '';
+      sheetRef.current.style.borderTopRightRadius = '';
+    }
+    if (backdropRef.current) {
+      backdropRef.current.style.transition = '';
+      backdropRef.current.style.opacity = '';
+    }
+  }, [isClosing]);
 
   useEffect(() => {
     const removeTimers = removeTimersRef.current;
@@ -264,12 +359,6 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
     toggleSetComplete(workoutExId, set.id);
 
     if (!willComplete) {
-      setPrSetIds((prev) => {
-        if (!prev.has(set.id)) return prev;
-        const next = new Set(prev);
-        next.delete(set.id);
-        return next;
-      });
       return;
     }
 
@@ -299,7 +388,6 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
 
     if (isLivePr) {
       triggerHaptic('success');
-      setPrSetIds((prev) => new Set(prev).add(set.id));
       if (!shouldSkipMotion()) {
         setJustPrSetId(set.id);
         if (prTimerRef.current !== null) window.clearTimeout(prTimerRef.current);
@@ -661,20 +749,17 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
                                 )}
                               </span>
 
-                              <input
-                                type="text"
-                                inputMode="decimal"
-                                className="gym-set-input tabular-nums"
-                                aria-label={`Sarja ${setIdx + 1} paino kg`}
+                              <SetWeightInput
+                                value={set.weightKg}
+                                ariaLabel={`Sarja ${setIdx + 1} paino kg`}
                                 placeholder={
                                   prevSet?.weightKg !== null && prevSet?.weightKg !== undefined
                                     ? String(prevSet.weightKg)
                                     : '0'
                                 }
-                                value={set.weightKg === null ? '' : String(set.weightKg)}
-                                onChange={(e) =>
+                                onChangeValue={(nextWeight) =>
                                   updateSet(ex.id, set.id, {
-                                    weightKg: parseDecimalInput(e.target.value),
+                                    weightKg: nextWeight,
                                   })
                                 }
                               />

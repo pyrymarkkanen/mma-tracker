@@ -477,7 +477,10 @@ export function useElasticOverscroll({
       }
     };
 
-    const handleTouchEndOrCancel = () => {
+    const handleTouchEnd = () => finishTouch(false);
+    const handleTouchCancel = () => finishTouch(true);
+
+    const finishTouch = (cancelled: boolean) => {
       if (!activeTouch) return;
       activeTouch = false;
       axis = 'undecided';
@@ -489,7 +492,7 @@ export function useElasticOverscroll({
         interruptedOffset = 0;
       }
       if (offset !== 0) {
-        if (offset > 0 && onTopPullRelease && onTopPullRelease(offset)) {
+        if (!cancelled && offset > 0 && onTopPullRelease && onTopPullRelease(offset)) {
           resetImmediate();
           return;
         }
@@ -508,16 +511,16 @@ export function useElasticOverscroll({
 
     listenerTarget.addEventListener('touchstart', handleTouchStart, { passive: true });
     listenerTarget.addEventListener('touchmove', handleTouchMove, { passive: false });
-    listenerTarget.addEventListener('touchend', handleTouchEndOrCancel, { passive: true });
-    listenerTarget.addEventListener('touchcancel', handleTouchEndOrCancel, { passive: true });
+    listenerTarget.addEventListener('touchend', handleTouchEnd, { passive: true });
+    listenerTarget.addEventListener('touchcancel', handleTouchCancel, { passive: true });
     listenerTarget.addEventListener('scroll', handleScroll, { passive: true });
     window.addEventListener('resize', handleResize, { passive: true });
 
     return () => {
       listenerTarget.removeEventListener('touchstart', handleTouchStart);
       listenerTarget.removeEventListener('touchmove', handleTouchMove);
-      listenerTarget.removeEventListener('touchend', handleTouchEndOrCancel);
-      listenerTarget.removeEventListener('touchcancel', handleTouchEndOrCancel);
+      listenerTarget.removeEventListener('touchend', handleTouchEnd);
+      listenerTarget.removeEventListener('touchcancel', handleTouchCancel);
       listenerTarget.removeEventListener('scroll', handleScroll);
       window.removeEventListener('resize', handleResize);
       resetImmediate();

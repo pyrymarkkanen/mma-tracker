@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { App } from './App';
 
@@ -977,5 +977,170 @@ describe('Reflexion App integration', () => {
       expect(within(armbarRow).getByLabelText('Taitotaso: Eliitti')).toBeInTheDocument();
     },
     15000
+  );
+
+  it(
+    'portals Salitila and confirmation dialogs to document.body after tab transition and handles Escape cleanly',
+    async () => {
+      render(<App />);
+
+      expect(
+        await screen.findByRole('heading', { name: TODAY_DATE_HEADING_RE }, { timeout: 10000 })
+      ).toBeInTheDocument();
+
+      // Switch from Tänään to Ajastin so .tab-view-stage receives directional slide class
+      fireEvent.click(screen.getAllByRole('button', { name: /Ajastin/i })[0]);
+      expect(
+        await screen.findByRole('heading', { name: 'Eräajastin' }, { timeout: 5000 })
+      ).toBeInTheDocument();
+
+      const tabStage = document.querySelector('.tab-view-stage');
+      expect(tabStage).not.toBeNull();
+      expect(tabStage?.querySelector('.timer-instrument')).not.toBeNull();
+
+      // Enter Salitila
+      fireEvent.click(screen.getByRole('button', { name: 'Avaa koko näytön salitila' }));
+      const focusOverlay = document.querySelector('.timer-focus-mode');
+      expect(focusOverlay).not.toBeNull();
+      expect(focusOverlay?.parentElement).toBe(document.body);
+      expect(tabStage?.querySelector('.timer-focus-mode')).toBeNull();
+
+      // Start timer and open reset confirmation dialog inside Salitila
+      fireEvent.click(within(focusOverlay as HTMLElement).getByRole('button', { name: 'Käynnistä' }));
+      fireEvent.click(within(focusOverlay as HTMLElement).getByRole('button', { name: 'Nollaa' }));
+
+      const confirmDialog = await screen.findByRole('dialog');
+      const modalBackdrop = confirmDialog.closest('.modal-backdrop');
+      expect(modalBackdrop?.parentElement).toBe(document.body);
+
+      // Escape dismisses the confirmation dialog without exiting Salitila
+      fireEvent.keyDown(window, { key: 'Escape' });
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
+      expect(document.querySelector('.timer-focus-mode')).not.toBeNull();
+
+      // Pressing Escape again exits Salitila and mounts instrument back inside .tab-view-stage
+      fireEvent.keyDown(window, { key: 'Escape' });
+      await waitFor(() => {
+        expect(document.querySelector('.timer-focus-mode')).toBeNull();
+      });
+      expect(tabStage?.querySelector('.timer-instrument')).not.toBeNull();
+
+      // Enter Salitila again and close via Poistu button
+      fireEvent.click(screen.getByRole('button', { name: 'Avaa koko näytön salitila' }));
+      expect(document.querySelector('.timer-focus-mode')?.parentElement).toBe(document.body);
+      fireEvent.click(screen.getByRole('button', { name: 'Poistu koko näytön salitilasta' }));
+      expect(document.querySelector('.timer-focus-mode')).toBeNull();
+      expect(tabStage?.querySelector('.timer-instrument')).not.toBeNull();
+    },
+    15000
+  );
+
+  it(
+    'navigates back cleanly from #trends to #today, ignores #main-content, and guards active gym workout when editing history',
+    async () => {
+      window.localStorage.setItem(
+        'reflexion_data_v1',
+        JSON.stringify({
+          version: 1,
+          topics: [{ id: 'topic-boxing', name: 'Nyrkkeily', color: '#3b82f6', category: 'mma' }],
+          techniques: [],
+          sessions: [
+            {
+              id: 'mma-prev',
+              date: '2026-12-10',
+              durationMinutes: 75,
+              rpe: 8,
+              sessionTypes: ['sparring'],
+              topicIds: ['topic-boxing'],
+              techniqueIds: [],
+              notes: 'MMA-treeni',
+              createdAt: '2026-12-10T18:00:00.000Z',
+            },
+            {
+              id: 'gym-prev',
+              date: '2026-12-15',
+              durationMinutes: 50,
+              rpe: 7,
+              sessionTypes: ['gym'],
+              topicIds: [],
+              techniqueIds: [],
+              notes: 'Vanha sali',
+              createdAt: '2026-12-15T18:00:00.000Z',
+              gymWorkout: {
+                name: 'Vanha Voima A',
+                exercises: [
+                  {
+                    id: 'gx-1',
+                    exerciseId: 'ex-back-squat',
+                    exerciseName: 'Back Squat',
+                    restSeconds: 180,
+                    sets: [{ id: 'gs-1', weightKg: 100, reps: 5, type: 'normal', completed: true }],
+                  },
+                ],
+              },
+            },
+          ],
+        })
+      );
+
+      render(<App />);
+      expect(
+        await screen.findByRole('heading', { name: TODAY_DATE_HEADING_RE }, { timeout: 10000 })
+      ).toBeInTheDocument();
+
+      // Switch to #trends and then back to explicit #today
+      fireEvent.click(screen.getByRole('tab', { name: 'Trendit' }));
+      expect(await screen.findByRole('heading', { name: 'Trendit' })).toBeInTheDocument();
+      act(() => {
+        window.location.hash = '#today';
+        window.dispatchEvent(new Event('hashchange'));
+      });
+      expect(await screen.findByRole('heading', { name: TODAY_DATE_HEADING_RE })).toBeInTheDocument();
+
+      // QuickLog "Kopioi edellinen" skips gym-prev and copies mma-prev (75 min, RPE 8)
+      fireEvent.click(screen.getAllByRole('button', { name: /Kirjaa/i })[0]);
+      fireEvent.click(await screen.findByRole('button', { name: /Vapaaottelu/i }));
+      fireEvent.click(await screen.findByRole('button', { name: /Kopioi edellinen/i }));
+      expect((screen.getByLabelText(/Kesto/i) as HTMLInputElement).value).toBe('75');
+      fireEvent.keyDown(window, { key: 'Escape' });
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
+
+      // Ignore #main-content hash on History tab
+      fireEvent.click(screen.getAllByRole('button', { name: /Historia/i })[0]);
+      expect(await screen.findByRole('heading', { name: 'Historia' })).toBeInTheDocument();
+      act(() => {
+        window.location.hash = '#main-content';
+        window.dispatchEvent(new Event('hashchange'));
+      });
+      expect(screen.getByRole('heading', { name: 'Historia' })).toBeInTheDocument();
+
+      // Start live gym workout, minimize, and try editing gym-prev -> shows confirmation dialog
+      fireEvent.click(screen.getAllByRole('button', { name: /Kirjaa/i })[0]);
+      const pickerDialog = await screen.findByRole('dialog');
+      fireEvent.click(within(pickerDialog).getByRole('button', { name: /Kuntosali/i }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Aloita tyhjä treeni' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Pienennä salitreeni' }));
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Voima' }));
+      fireEvent.click(await screen.findByRole('button', { name: /näytä tiedot/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Muokkaa treeniä/i }));
+      expect(
+        await screen.findByRole('heading', { name: 'Hylätäänkö keskeneräinen salitreeni?' })
+      ).toBeInTheDocument();
+
+      // Cancelling keeps active workout minimized
+      fireEvent.click(screen.getByRole('button', { name: 'Peruuta' }));
+      await waitFor(() => {
+        expect(
+          screen.queryByRole('heading', { name: 'Hylätäänkö keskeneräinen salitreeni?' })
+        ).not.toBeInTheDocument();
+      });
+      expect(screen.getByRole('region', { name: 'Käynnissä oleva salitreeni' })).toBeInTheDocument();
+    },
+    20000
   );
 });

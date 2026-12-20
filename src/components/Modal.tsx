@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { triggerHaptic } from '../utils/haptics';
 import { shouldSkipMotion } from '../utils/motion';
 
@@ -119,13 +120,6 @@ export const Modal: React.FC<ModalProps> = ({
       openModalStack.push(modalId);
     }
 
-    const isDesktop = typeof window === 'undefined' || window.innerWidth >= 768;
-    if (initialFocusRef?.current && (!autoFocusDesktopOnly || isDesktop)) {
-      initialFocusRef.current.focus();
-    } else if (dialogRef.current) {
-      dialogRef.current.focus();
-    }
-
     const handleKeyDown = (e: KeyboardEvent) => {
       if (openModalStack[openModalStack.length - 1] !== modalId) return;
 
@@ -140,10 +134,17 @@ export const Modal: React.FC<ModalProps> = ({
         const focusables = Array.from(
           dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
         );
-        if (focusables.length === 0) return;
+        if (focusables.length === 0) {
+          e.preventDefault();
+          dialogRef.current.focus();
+          return;
+        }
         const first = focusables[0];
         const last = focusables[focusables.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
+        if (!dialogRef.current.contains(document.activeElement)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+        } else if (e.shiftKey && document.activeElement === first) {
           e.preventDefault();
           last.focus();
         } else if (!e.shiftKey && document.activeElement === last) {
@@ -168,7 +169,17 @@ export const Modal: React.FC<ModalProps> = ({
         previouslyFocused.focus();
       }
     };
-  }, [open, modalId, initialFocusRef, autoFocusDesktopOnly]);
+  }, [open, modalId]);
+
+  useEffect(() => {
+    if (!open || !rendered) return;
+    const isDesktop = typeof window === 'undefined' || window.innerWidth >= 768;
+    if (initialFocusRef?.current && (!autoFocusDesktopOnly || isDesktop)) {
+      initialFocusRef.current.focus();
+    } else if (dialogRef.current) {
+      dialogRef.current.focus();
+    }
+  }, [open, rendered, initialFocusRef, autoFocusDesktopOnly]);
 
   if (!rendered) return null;
 
@@ -220,7 +231,7 @@ export const Modal: React.FC<ModalProps> = ({
     }
   };
 
-  const handleCardPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+  const finishCardDrag = (e: React.PointerEvent<HTMLDivElement>, cancelled: boolean) => {
     const state = dragStateRef.current;
     if (!state || state.pointerId !== e.pointerId) return;
     dragStateRef.current = null;
@@ -232,7 +243,7 @@ export const Modal: React.FC<ModalProps> = ({
       // Ignore capture errors
     }
 
-    if (state.lastY > 90 || state.velocityY > 420) {
+    if (!cancelled && (state.lastY > 90 || (state.lastY > 24 && state.velocityY > 420))) {
       triggerHaptic('tap');
       if (dialogRef.current) {
         dialogRef.current.style.transition = '';
@@ -254,6 +265,14 @@ export const Modal: React.FC<ModalProps> = ({
       backdropRef.current.style.transition = 'opacity 240ms var(--ease-out)';
       backdropRef.current.style.opacity = '';
     }
+  };
+
+  const handleCardPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    finishCardDrag(e, false);
+  };
+
+  const handleCardPointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    finishCardDrag(e, true);
   };
 
   const backdropClasses = [
@@ -278,7 +297,7 @@ export const Modal: React.FC<ModalProps> = ({
     .filter(Boolean)
     .join(' ');
 
-  return (
+  const modalNode = (
     <div
       ref={backdropRef}
       className={backdropClasses}
@@ -304,10 +323,12 @@ export const Modal: React.FC<ModalProps> = ({
         onPointerDown={handleCardPointerDown}
         onPointerMove={handleCardPointerMove}
         onPointerUp={handleCardPointerEnd}
-        onPointerCancel={handleCardPointerEnd}
+        onPointerCancel={handleCardPointerCancel}
       >
         {children}
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
 };

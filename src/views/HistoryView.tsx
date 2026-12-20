@@ -10,6 +10,7 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { MobileHeaderActions } from '../components/MobileHeaderActions';
 import { Modal } from '../components/Modal';
 import { SegmentedControl } from '../components/SegmentedControl';
@@ -117,7 +118,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 }) => {
   const { user } = useAuth();
   const { data, deleteSession, syncStatus, hasPendingChanges, syncNow } = useTraining();
-  const { startCopyFromSession } = useGymWorkout();
+  const { activeWorkout, startCopyFromSession } = useGymWorkout();
 
   const initialFilters = useMemo(() => loadSavedHistoryState(), []);
   const [search, setSearch] = useState(initialFilters.search);
@@ -133,13 +134,20 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   const [expandedSessionIds, setExpandedSessionIds] = useState<Set<string>>(() => new Set());
   const [collapsedWeeks, setCollapsedWeeks] = useState<Set<string>>(() => new Set());
   const [exitingSessionIds, setExitingSessionIds] = useState<Set<string>>(() => new Set());
+  const [pendingGymCopySession, setPendingGymCopySession] = useState<TrainingSession | null>(null);
   const deleteTimersRef = useRef<Map<string, number>>(new Map());
+  const deleteSessionRef = useRef(deleteSession);
+  deleteSessionRef.current = deleteSession;
 
   useEffect(() => {
     const timers = deleteTimersRef.current;
     return () => {
+      const pendingIds = Array.from(timers.keys());
       timers.forEach((tid) => window.clearTimeout(tid));
       timers.clear();
+      for (const id of pendingIds) {
+        deleteSessionRef.current(id);
+      }
     };
   }, []);
 
@@ -194,10 +202,18 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
   const topicMap = useMemo(() => new Map(data.topics.map((t) => [t.id, t])), [data.topics]);
   const techMap = useMemo(() => new Map(data.techniques.map((t) => [t.id, t])), [data.techniques]);
+  const effectiveTopicFilter =
+    topicFilter !== 'all' && topicMap.has(topicFilter) ? topicFilter : 'all';
+
+  useEffect(() => {
+    if (topicFilter !== 'all' && !topicMap.has(topicFilter)) {
+      setTopicFilter('all');
+    }
+  }, [topicFilter, topicMap]);
 
   const hasActiveFilters =
     search.trim() !== '' ||
-    topicFilter !== 'all' ||
+    effectiveTopicFilter !== 'all' ||
     typeFilter !== 'all' ||
     quickRange !== 'all' ||
     categoryFilter !== 'all';
@@ -260,7 +276,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       .filter((s) => {
         if (categoryFilter === 'mma' && !isMmaSession(s)) return false;
         if (categoryFilter === 'strength' && !isGymSession(s)) return false;
-        if (topicFilter !== 'all' && !s.topicIds.includes(topicFilter)) return false;
+        if (effectiveTopicFilter !== 'all' && !s.topicIds.includes(effectiveTopicFilter)) return false;
         if (typeFilter !== 'all' && !s.sessionTypes.includes(typeFilter)) return false;
         if (q) {
           const hay = searchHaystackMap.get(s.id) ?? '';
@@ -274,7 +290,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   }, [
     data.sessions,
     search,
-    topicFilter,
+    effectiveTopicFilter,
     typeFilter,
     quickRange,
     categoryFilter,
@@ -310,6 +326,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   const handleRepeatSession = useCallback(
     (session: TrainingSession) => {
       if (isGymSession(session) && session.gymWorkout) {
+        if (activeWorkout) {
+          setPendingGymCopySession(session);
+          return;
+        }
         startCopyFromSession(session);
         return;
       }
@@ -324,7 +344,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         roundDurationMinutes: session.roundDurationMinutes,
       });
     },
-    [onQuickLog, startCopyFromSession]
+    [activeWorkout, onQuickLog, startCopyFromSession]
   );
 
   const handleDeleteSession = useCallback(
@@ -372,7 +392,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       ? 'Loki · 1 treeni'
       : `Loki · ${data.sessions.length} treeniä`;
 
-  const selectedTopicName = topicFilter !== 'all' ? topicMap.get(topicFilter)?.name : null;
+  const selectedTopicName =
+    effectiveTopicFilter !== 'all' ? topicMap.get(effectiveTopicFilter)?.name : null;
 
   return (
     <div className="page-narrow stack-md">
@@ -680,6 +701,23 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           </div>
         </div>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(pendingGymCopySession)}
+        title="Hylätäänkö keskeneräinen salitreeni?"
+        description="Sinulla on käynnissä oleva salitreeni. Uuden salitreenin kopioiminen korvaa nykyisen keskeneräisen treenin."
+        confirmLabel="Korvaa treeni"
+        cancelLabel="Peruuta"
+        confirmVariant="danger"
+        onCancel={() => setPendingGymCopySession(null)}
+        onConfirm={() => {
+          const target = pendingGymCopySession;
+          setPendingGymCopySession(null);
+          if (target) {
+            startCopyFromSession(target);
+          }
+        }}
+      />
     </div>
   );
 };

@@ -19,10 +19,12 @@ function getAudioContext(): AudioContext | null {
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return null;
-    if (!sharedAudioCtx) {
+    if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
       sharedAudioCtx = new AudioCtx();
+      sharedOutputCtx = null;
+      sharedOutputNode = null;
     }
-    if (sharedAudioCtx.state === 'suspended') {
+    if (sharedAudioCtx.state !== 'running') {
       void sharedAudioCtx.resume();
     }
     return sharedAudioCtx;
@@ -86,7 +88,7 @@ export function unlockAudio(): void {
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
-    if (ctx.state === 'suspended') {
+    if (ctx.state !== 'running') {
       void ctx.resume();
     }
     const buffer = ctx.createBuffer(1, 1, 22050);
@@ -238,7 +240,7 @@ export function playWarningClap(): void {
     }
 
     void (async () => {
-      if (ctx.state === 'suspended') {
+      if (ctx.state !== 'running') {
         await ctx.resume();
       }
       const buffer = await loadClapperBuffer(ctx);
@@ -356,7 +358,7 @@ export function playAirHornSound(): void {
     }
 
     void (async () => {
-      if (ctx.state === 'suspended') {
+      if (ctx.state !== 'running') {
         await ctx.resume();
       }
       const buffer = await loadAirHornBuffer(ctx);

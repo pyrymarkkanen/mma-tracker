@@ -238,7 +238,14 @@ export const Layout: React.FC<LayoutProps> = ({
           floatingBarCount >= 2 ? 'has-dual-bars' : ''
         }`}
       >
-        <a href="#main-content" className="skip-link">
+        <a
+          href="#main-content"
+          className="skip-link"
+          onClick={(e) => {
+            e.preventDefault();
+            document.getElementById('main-content')?.focus();
+          }}
+        >
           Siirry sisältöön
         </a>
 

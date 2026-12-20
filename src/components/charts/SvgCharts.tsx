@@ -95,13 +95,13 @@ function computeNiceTicks(
   let niceFactor: number;
   if (normalized <= 1) niceFactor = 1;
   else if (normalized <= 2) niceFactor = 2;
-  else if (normalized <= 2.5) niceFactor = 2.5;
+  else if (normalized <= 2.5 && (allowDecimals || mag >= 10)) niceFactor = 2.5;
   else if (normalized <= 5) niceFactor = 5;
   else niceFactor = 10;
 
   let step = niceFactor * mag;
-  if (!allowDecimals && step < 1) {
-    step = 1;
+  if (!allowDecimals) {
+    step = Math.max(1, Math.ceil(step));
   }
 
   const start = Math.floor(lo / step) * step;
@@ -220,7 +220,9 @@ function selectXAxisIndices(
   const slotWidth = plotWidth / Math.max(1, count - 1);
   const step = Math.max(1, Math.ceil(minTickGap / Math.max(slotWidth, 1)));
   for (let i = 0; i < count; i += step) {
-    result.add(i);
+    if (i === 0 || (count - 1 - i) * slotWidth >= minTickGap) {
+      result.add(i);
+    }
   }
   result.add(count - 1);
   return result;
@@ -319,8 +321,13 @@ export function SvgBarChart<T>({
     [data.length, plotW, minTickGap]
   );
 
-  const activeItem = hoverIdx !== null ? data[hoverIdx] : undefined;
-  const activeCenterX = hoverIdx !== null ? padLeft + hoverIdx * slotW + slotW / 2 : 0;
+  const safeHoverIdx = hoverIdx !== null && hoverIdx < data.length ? hoverIdx : null;
+  const activeItem = safeHoverIdx !== null ? data[safeHoverIdx] : undefined;
+  const activeCenterX = safeHoverIdx !== null ? padLeft + safeHoverIdx * slotW + slotW / 2 : 0;
+
+  useEffect(() => {
+    setHoverIdx(null);
+  }, [data.length]);
 
   return (
     <div
@@ -364,9 +371,9 @@ export function SvgBarChart<T>({
         })}
 
         {/* Hover column highlight */}
-        {hoverIdx !== null && (
+        {safeHoverIdx !== null && activeItem !== undefined && (
           <rect
-            x={padLeft + hoverIdx * slotW}
+            x={padLeft + safeHoverIdx * slotW}
             y={padTop}
             width={slotW}
             height={plotH}
@@ -446,11 +453,11 @@ export function SvgBarChart<T>({
         })}
       </svg>
 
-      {hoverIdx !== null && activeItem !== undefined && renderTooltip && (
+      {safeHoverIdx !== null && activeItem !== undefined && renderTooltip && (
         <ChartTooltipOverlay
           x={activeCenterX}
           containerWidth={width}
-          content={renderTooltip(activeItem, hoverIdx)}
+          content={renderTooltip(activeItem, safeHoverIdx)}
         />
       )}
     </div>
@@ -575,9 +582,14 @@ export function SvgAreaChart<T>({
     setHoverIdx(idx);
   };
 
-  const activeItem = hoverIdx !== null ? data[hoverIdx] : undefined;
+  const safeHoverIdx = hoverIdx !== null && hoverIdx < data.length ? hoverIdx : null;
+  const activeItem = safeHoverIdx !== null ? data[safeHoverIdx] : undefined;
   const activeVal = activeItem !== undefined ? getValue(activeItem) : null;
-  const activeX = hoverIdx !== null ? xForIndex(hoverIdx) : 0;
+  const activeX = safeHoverIdx !== null ? xForIndex(safeHoverIdx) : 0;
+
+  useEffect(() => {
+    setHoverIdx(null);
+  }, [data.length]);
 
   return (
     <div
@@ -691,7 +703,7 @@ export function SvgAreaChart<T>({
         </g>
 
         {/* Hover cursor & active dot */}
-        {hoverIdx !== null && (
+        {safeHoverIdx !== null && activeItem !== undefined && (
           <g>
             <line
               x1={activeX}
@@ -726,11 +738,11 @@ export function SvgAreaChart<T>({
         })}
       </svg>
 
-      {hoverIdx !== null && activeItem !== undefined && renderTooltip && (
+      {safeHoverIdx !== null && activeItem !== undefined && renderTooltip && (
         <ChartTooltipOverlay
           x={activeX}
           containerWidth={width}
-          content={renderTooltip(activeItem, hoverIdx)}
+          content={renderTooltip(activeItem, safeHoverIdx)}
         />
       )}
     </div>
@@ -821,8 +833,13 @@ export function SvgComposedBarLineChart<T>({
     [data.length, plotW, minTickGap]
   );
 
-  const activeItem = hoverIdx !== null ? data[hoverIdx] : undefined;
-  const activeCenterX = hoverIdx !== null ? padLeft + hoverIdx * slotW + slotW / 2 : 0;
+  const safeHoverIdx = hoverIdx !== null && hoverIdx < data.length ? hoverIdx : null;
+  const activeItem = safeHoverIdx !== null ? data[safeHoverIdx] : undefined;
+  const activeCenterX = safeHoverIdx !== null ? padLeft + safeHoverIdx * slotW + slotW / 2 : 0;
+
+  useEffect(() => {
+    setHoverIdx(null);
+  }, [data.length]);
 
   return (
     <div
@@ -881,9 +898,9 @@ export function SvgComposedBarLineChart<T>({
         ))}
 
         {/* Hover column */}
-        {hoverIdx !== null && (
+        {safeHoverIdx !== null && activeItem !== undefined && (
           <rect
-            x={padLeft + hoverIdx * slotW}
+            x={padLeft + safeHoverIdx * slotW}
             y={padTop}
             width={slotW}
             height={plotH}
@@ -971,11 +988,11 @@ export function SvgComposedBarLineChart<T>({
         })}
       </svg>
 
-      {hoverIdx !== null && activeItem !== undefined && renderTooltip && (
+      {safeHoverIdx !== null && activeItem !== undefined && renderTooltip && (
         <ChartTooltipOverlay
           x={activeCenterX}
           containerWidth={width}
-          content={renderTooltip(activeItem, hoverIdx)}
+          content={renderTooltip(activeItem, safeHoverIdx)}
         />
       )}
     </div>
@@ -1049,9 +1066,18 @@ export function SvgStackedBarChart<T>({
   const slotW = plotW / Math.max(1, data.length);
   const barW = Math.min(maxBarSize, Math.max(4, slotW * 0.66));
   const yToPx = (val: number) => baselineY - (Math.max(0, val) / maxVal) * plotH;
+  const xTickIndices = useMemo(
+    () => selectXAxisIndices(data.length, plotW, 38),
+    [data.length, plotW]
+  );
 
-  const activeItem = hoverIdx !== null ? data[hoverIdx] : undefined;
-  const activeCenterX = hoverIdx !== null ? padLeft + hoverIdx * slotW + slotW / 2 : 0;
+  const safeHoverIdx = hoverIdx !== null && hoverIdx < data.length ? hoverIdx : null;
+  const activeItem = safeHoverIdx !== null ? data[safeHoverIdx] : undefined;
+  const activeCenterX = safeHoverIdx !== null ? padLeft + safeHoverIdx * slotW + slotW / 2 : 0;
+
+  useEffect(() => {
+    setHoverIdx(null);
+  }, [data.length]);
 
   return (
     <div
@@ -1095,9 +1121,9 @@ export function SvgStackedBarChart<T>({
         })}
 
         {/* Hover column */}
-        {hoverIdx !== null && (
+        {safeHoverIdx !== null && activeItem !== undefined && (
           <rect
-            x={padLeft + hoverIdx * slotW}
+            x={padLeft + safeHoverIdx * slotW}
             y={padTop}
             width={slotW}
             height={plotH}
@@ -1206,26 +1232,29 @@ export function SvgStackedBarChart<T>({
         )}
 
         {/* X labels */}
-        {data.map((item, idx) => (
-          <text
-            key={idx}
-            x={padLeft + idx * slotW + slotW / 2}
-            y={baselineY + 17}
-            textAnchor="middle"
-            fill={DEFAULT_TICK_FILL}
-            fontSize={DEFAULT_FONT_SIZE}
-            fontFamily={DEFAULT_FONT_FAMILY}
-          >
-            {getLabel(item)}
-          </text>
-        ))}
+        {data.map((item, idx) => {
+          if (!xTickIndices.has(idx)) return null;
+          return (
+            <text
+              key={idx}
+              x={padLeft + idx * slotW + slotW / 2}
+              y={baselineY + 17}
+              textAnchor="middle"
+              fill={DEFAULT_TICK_FILL}
+              fontSize={DEFAULT_FONT_SIZE}
+              fontFamily={DEFAULT_FONT_FAMILY}
+            >
+              {getLabel(item)}
+            </text>
+          );
+        })}
       </svg>
 
-      {hoverIdx !== null && activeItem !== undefined && renderTooltip && (
+      {safeHoverIdx !== null && activeItem !== undefined && renderTooltip && (
         <ChartTooltipOverlay
           x={activeCenterX}
           containerWidth={width}
-          content={renderTooltip(activeItem, hoverIdx)}
+          content={renderTooltip(activeItem, safeHoverIdx)}
         />
       )}
     </div>

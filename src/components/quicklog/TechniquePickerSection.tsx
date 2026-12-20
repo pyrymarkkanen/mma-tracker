@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronUp, Plus, Search, X } from 'lucide-react';
 import { Technique, Topic, TrainingSession } from '../../types/training';
 import { CustomSelect } from '../CustomSelect';
@@ -36,16 +36,22 @@ export const TechniquePickerSection: React.FC<TechniquePickerSectionProps> = ({
   const [newTechTopicId, setNewTechTopicId] = useState<string>(
     () => topicIds[0] ?? topics[0]?.id ?? ''
   );
+  const prevTopicIdsKeyRef = useRef<string>(topicIds.join('|'));
 
   useEffect(() => {
     setShowAllTechs(false);
   }, [topicIds]);
 
   useEffect(() => {
-    if (topicIds.length > 0 && !topicIds.includes(newTechTopicId)) {
+    const nextKey = topicIds.join('|');
+    const topicIdsChanged = prevTopicIdsKeyRef.current !== nextKey;
+    prevTopicIdsKeyRef.current = nextKey;
+
+    const existsInTopics = topics.some((t) => t.id === newTechTopicId);
+    if (topicIdsChanged && topicIds.length > 0 && !topicIds.includes(newTechTopicId)) {
       setNewTechTopicId(topicIds[0]);
-    } else if (!newTechTopicId && topics[0]) {
-      setNewTechTopicId(topics[0].id);
+    } else if (!newTechTopicId || !existsInTopics) {
+      setNewTechTopicId(topicIds[0] ?? topics[0]?.id ?? '');
     }
   }, [topicIds, newTechTopicId, topics]);
 

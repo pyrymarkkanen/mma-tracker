@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import { Plus, Search, X } from 'lucide-react';
 import { useTraining } from '../../context/TrainingContext';
 import { DEFAULT_GYM_REST_SECONDS, getAllGymExercises } from '../../data/gymExercises';
@@ -38,6 +38,17 @@ export const GymExercisePickerModal: React.FC<GymExercisePickerModalProps> = ({
   const [customMuscle, setCustomMuscle] = useState<MuscleGroup>('full_body');
   const [customEquipment, setCustomEquipment] = useState<EquipmentType>('barbell');
   const [customRest, setCustomRest] = useState(String(DEFAULT_GYM_REST_SECONDS));
+
+  useEffect(() => {
+    if (!open) return;
+    setSearch('');
+    setMuscleFilter('all');
+    setCreatingCustom(false);
+    setCustomName('');
+    setCustomMuscle('full_body');
+    setCustomEquipment('barbell');
+    setCustomRest(String(DEFAULT_GYM_REST_SECONDS));
+  }, [open]);
 
   const allExercises = useMemo(
     () => getAllGymExercises(preferences.customGymExercises),

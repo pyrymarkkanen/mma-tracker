@@ -89,6 +89,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAfterClos
           'Salasanan palautuslinkki on lähetetty sähköpostiisi, jos osoitteella löytyy tili.'
         );
       }
+    } catch {
+      setError('Yhteysvirhe. Tarkista internetyhteytesi ja yritä uudelleen.');
     } finally {
       setSubmitting(false);
     }

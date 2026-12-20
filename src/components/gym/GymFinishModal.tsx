@@ -24,7 +24,7 @@ export const GymFinishModal: React.FC<GymFinishModalProps> = ({ open, onClose })
   const { activeWorkout, elapsedSeconds, discardWorkout } = useGymWorkout();
 
   const [date, setDate] = useState(() => toISODate(new Date()));
-  const [durationMinutes, setDurationMinutes] = useState(45);
+  const [durationInput, setDurationInput] = useState('45');
   const [rpe, setRpe] = useState(preferences.defaultRpe ?? 7);
   const [notes, setNotes] = useState('');
   const [saveAsRoutine, setSaveAsRoutine] = useState(false);
@@ -44,12 +44,12 @@ export const GymFinishModal: React.FC<GymFinishModalProps> = ({ open, onClose })
     if (!open || !activeWorkout) return;
     if (activeWorkout.mode === 'edit') {
       setDate(activeWorkout.editingDate ?? toISODate(new Date()));
-      setDurationMinutes(activeWorkout.editingDurationMinutes ?? 60);
+      setDurationInput(String(activeWorkout.editingDurationMinutes ?? 60));
       setRpe(activeWorkout.editingRpe ?? (preferences.defaultRpe ?? 7));
       setNotes(activeWorkout.editingNotes ?? '');
     } else {
       setDate(toISODate(new Date()));
-      setDurationMinutes(Math.max(1, Math.round(elapsedSeconds / 60) || 1));
+      setDurationInput(String(Math.max(1, Math.round(elapsedSeconds / 60) || 1)));
       setRpe(preferences.defaultRpe ?? 7);
       setNotes('');
     }
@@ -101,7 +101,11 @@ export const GymFinishModal: React.FC<GymFinishModalProps> = ({ open, onClose })
 
   const handleConfirmSave = (e: React.FormEvent) => {
     e.preventDefault();
-    const safeDuration = Math.min(480, Math.max(1, Math.round(durationMinutes) || 1));
+    const parsedDuration = Number(durationInput);
+    const safeDuration = Math.min(
+      480,
+      Math.max(1, Number.isFinite(parsedDuration) ? Math.round(parsedDuration) || 1 : 1)
+    );
     const conditioningTopicId = data.topics.some((t) => t.id === 'topic-conditioning')
       ? ['topic-conditioning']
       : [];
@@ -123,11 +127,23 @@ export const GymFinishModal: React.FC<GymFinishModalProps> = ({ open, onClose })
       addSession(payload);
 
       if (workoutSnapshot.exercises.length > 0) {
-        const routineExercises: GymRoutineExercise[] = workoutSnapshot.exercises.map((ex) => ({
-          exerciseId: ex.exerciseId,
-          defaultSets: Math.max(1, ex.sets.length),
-          restSeconds: ex.restSeconds,
-        }));
+        const remainingExisting = existingRoutine ? [...existingRoutine.exercises] : [];
+        const routineExercises: GymRoutineExercise[] = workoutSnapshot.exercises.map((ex) => {
+          const matchIdx = remainingExisting.findIndex((item) => item.exerciseId === ex.exerciseId);
+          const matched = matchIdx !== -1 ? remainingExisting.splice(matchIdx, 1)[0] : undefined;
+          const firstWorkingReps = ex.sets.find(
+            (s) => s.completed && s.type !== 'warmup' && (s.reps ?? 0) > 0
+          )?.reps;
+          const targetReps = matched?.targetReps ?? firstWorkingReps ?? undefined;
+          const targetWeightKg = matched?.targetWeightKg;
+          return {
+            exerciseId: ex.exerciseId,
+            defaultSets: Math.max(1, ex.sets.length),
+            restSeconds: ex.restSeconds,
+            ...(targetReps !== undefined ? { targetReps } : {}),
+            ...(targetWeightKg !== undefined ? { targetWeightKg } : {}),
+          };
+        });
 
         if (existingRoutine && updateExistingRoutine) {
           saveGymRoutine({
@@ -232,8 +248,16 @@ export const GymFinishModal: React.FC<GymFinishModalProps> = ({ open, onClose })
               className="input tabular-nums"
               min={1}
               max={480}
-              value={durationMinutes}
-              onChange={(e) => setDurationMinutes(Math.max(1, Number(e.target.value) || 1))}
+              value={durationInput}
+              onChange={(e) => setDurationInput(e.target.value)}
+              onBlur={() => {
+                const parsed = Number(durationInput);
+                const safe = Math.min(
+                  480,
+                  Math.max(1, Number.isFinite(parsed) && durationInput.trim() ? Math.round(parsed) : 1)
+                );
+                setDurationInput(String(safe));
+              }}
               required
             />
           </div>

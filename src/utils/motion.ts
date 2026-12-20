@@ -46,12 +46,13 @@ export function runViewTransition(
     const transition = doc.startViewTransition(() => {
       flushSync(update);
     });
-    if (transition && transition.finished && typeof transition.finished.finally === 'function') {
-      void transition.finished.finally(() => {
+    if (transition && transition.finished && typeof transition.finished.then === 'function') {
+      const cleanup = () => {
         if (root.dataset.vtDir === direction) {
           delete root.dataset.vtDir;
         }
-      });
+      };
+      void transition.finished.then(cleanup, cleanup);
     } else {
       delete root.dataset.vtDir;
     }

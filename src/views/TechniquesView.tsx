@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   Layers,
@@ -165,6 +165,16 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
   const [topicToDelete, setTopicToDelete] = useState<Topic | null>(null);
   const [reassignTopicId, setReassignTopicId] = useState<string>('');
   const [techToDelete, setTechToDelete] = useState<Technique | null>(null);
+  const statusTabRefs = useRef<Map<StatusFilter, HTMLButtonElement | null>>(new Map());
+
+  const effectiveTopicFilter =
+    topicFilter !== 'all' && data.topics.some((t) => t.id === topicFilter) ? topicFilter : 'all';
+
+  useEffect(() => {
+    if (topicFilter !== 'all' && !data.topics.some((t) => t.id === topicFilter)) {
+      setTopicFilter('all');
+    }
+  }, [topicFilter, data.topics]);
 
   useEffect(() => {
     try {
@@ -257,7 +267,9 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
     const q = search.trim().toLowerCase();
     const list = stats.filter((item) => {
       const stanceView = getTechniqueStanceView(item.technique, activeStance);
-      if (topicFilter !== 'all' && item.technique.topicId !== topicFilter) return false;
+      if (effectiveTopicFilter !== 'all' && item.technique.topicId !== effectiveTopicFilter) {
+        return false;
+      }
       if (proficiencyFilter !== 'all' && stanceView.proficiency !== proficiencyFilter) {
         return false;
       }
@@ -376,13 +388,21 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
   );
 
   const handleStatusTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
+    let nextIdx: number | null = null;
     if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      setStatusFilter(STATUS_TABS[(idx + 1) % STATUS_TABS.length]);
+      nextIdx = (idx + 1) % STATUS_TABS.length;
     } else if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      setStatusFilter(STATUS_TABS[(idx - 1 + STATUS_TABS.length) % STATUS_TABS.length]);
+      nextIdx = (idx - 1 + STATUS_TABS.length) % STATUS_TABS.length;
+    } else if (e.key === 'Home') {
+      nextIdx = 0;
+    } else if (e.key === 'End') {
+      nextIdx = STATUS_TABS.length - 1;
     }
+    if (nextIdx === null) return;
+    e.preventDefault();
+    const nextKey = STATUS_TABS[nextIdx];
+    setStatusFilter(nextKey);
+    statusTabRefs.current.get(nextKey)?.focus();
   };
 
   const topicDeleteImpact = useMemo(() => {
@@ -426,7 +446,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
   };
 
   const defaultAddTopicId =
-    topicFilter !== 'all' ? topicFilter : data.topics[0]?.id ?? '';
+    effectiveTopicFilter !== 'all' ? effectiveTopicFilter : data.topics[0]?.id ?? '';
 
   const kpiItems: {
     key: StatusFilter;
@@ -508,6 +528,10 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
             return (
               <button
                 key={item.key}
+                ref={(el) => {
+                  if (el) statusTabRefs.current.set(item.key, el);
+                  else statusTabRefs.current.delete(item.key);
+                }}
                 type="button"
                 role="tab"
                 aria-selected={isSelected}

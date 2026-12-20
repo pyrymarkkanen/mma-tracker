@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { Award, Calendar, Edit3, Star, StickyNote, Trash2, X } from 'lucide-react';
+import { useOptionalGymWorkoutState } from '../../context/GymWorkoutContext';
 import { useTraining } from '../../context/TrainingContext';
 import { buildGymExerciseMap } from '../../data/gymExercises';
 import { EQUIPMENT_LABELS, GYM_SET_TYPE_SHORT, MUSCLE_GROUP_LABELS } from '../../types/training';
@@ -43,6 +44,8 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
   const titleId = useId();
   const { data, preferences, togglePinnedGymExercise, setGymExerciseNote, showToast } =
     useTraining();
+  const gymWorkoutState = useOptionalGymWorkoutState();
+  const activeWorkout = gymWorkoutState?.activeWorkout ?? null;
 
   const [tab, setTab] = useState<DetailTab>('charts');
   const [metric, setMetric] = useState<ChartMetric>('1rm');
@@ -62,8 +65,10 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
       const match = session.gymWorkout?.exercises.find((ex) => ex.exerciseId === exerciseId);
       if (match) return match.exerciseName;
     }
+    const activeMatch = activeWorkout?.exercises.find((ex) => ex.exerciseId === exerciseId);
+    if (activeMatch) return activeMatch.exerciseName;
     return null;
-  }, [exerciseId, exercise, data.sessions]);
+  }, [exerciseId, exercise, data.sessions, activeWorkout]);
 
   const savedNote = exerciseId ? preferences.gymExerciseNotes?.[exerciseId] ?? '' : '';
   const isPinned = Boolean(
@@ -98,6 +103,11 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
       })),
     [historyAsc]
   );
+
+  useEffect(() => {
+    if (!open || !exerciseId || exercise || deletedExerciseName) return;
+    onClose();
+  }, [open, exerciseId, exercise, deletedExerciseName, onClose]);
 
   if (!exerciseId || (!exercise && !deletedExerciseName)) return null;
 
