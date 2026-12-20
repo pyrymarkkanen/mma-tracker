@@ -1,7 +1,8 @@
 import '@testing-library/jest-dom/vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import * as motion from './utils/motion';
 
 class MockResizeObserver {
   observe() {}
@@ -1142,5 +1143,68 @@ describe('Reflexion App integration', () => {
       expect(screen.getByRole('region', { name: 'Käynnissä oleva salitreeni' })).toBeInTheDocument();
     },
     20000
+  );
+
+  it(
+    'keeps bottom-nav mounted and skips runViewTransition during tab and Tänään/Trendit switches',
+    async () => {
+      const vtSpy = vi.spyOn(motion, 'runViewTransition');
+      try {
+        render(<App />);
+
+        expect(
+          await screen.findByRole('heading', { name: TODAY_DATE_HEADING_RE }, { timeout: 10000 })
+        ).toBeInTheDocument();
+
+        // Load demo data so Tänään / Trendit segmented tabs are rendered
+        fireEvent.click(screen.getByRole('button', { name: 'Lataa esimerkkidata' }));
+        expect(await screen.findByRole('tab', { name: 'Trendit' })).toBeInTheDocument();
+
+        const bottomNav = document.querySelector('.bottom-nav') as HTMLElement;
+        expect(bottomNav).toBeInTheDocument();
+
+        // Tänään -> Kirjasto
+        fireEvent.click(within(bottomNav).getByRole('button', { name: 'Kirjasto' }));
+        expect(
+          await screen.findByRole('heading', { name: 'Kirjasto' }, { timeout: 5000 })
+        ).toBeInTheDocument();
+        expect(document.querySelector('.bottom-nav')).toBeInTheDocument();
+        expect(document.querySelector('.tab-view-stage')).toHaveClass('is-dir-right');
+
+        // Kirjasto -> Ajastin
+        fireEvent.click(within(bottomNav).getByRole('button', { name: 'Ajastin' }));
+        expect(
+          await screen.findByRole('heading', { name: 'Eräajastin' }, { timeout: 5000 })
+        ).toBeInTheDocument();
+        expect(document.querySelector('.bottom-nav')).toBeInTheDocument();
+        expect(document.querySelector('.tab-view-stage')).toHaveClass('is-dir-right');
+
+        // Ajastin -> Tänään
+        fireEvent.click(within(bottomNav).getByRole('button', { name: 'Tänään' }));
+        expect(
+          await screen.findByRole('heading', { name: TODAY_DATE_HEADING_RE }, { timeout: 5000 })
+        ).toBeInTheDocument();
+        expect(document.querySelector('.bottom-nav')).toBeInTheDocument();
+        expect(document.querySelector('.tab-view-stage')).toHaveClass('is-dir-left');
+
+        // Tänään -> Trendit -> Tänään
+        fireEvent.click(screen.getByRole('tab', { name: 'Trendit' }));
+        await waitFor(() => {
+          expect(window.location.hash).toBe('#trends');
+        });
+        expect(document.querySelector('.bottom-nav')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('tab', { name: 'Tänään' }));
+        await waitFor(() => {
+          expect(window.location.hash).toBe('#today');
+        });
+        expect(document.querySelector('.bottom-nav')).toBeInTheDocument();
+
+        expect(vtSpy).not.toHaveBeenCalled();
+      } finally {
+        vtSpy.mockRestore();
+      }
+    },
+    15000
   );
 });

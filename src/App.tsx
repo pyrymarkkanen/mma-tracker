@@ -174,8 +174,6 @@ const AppContent: React.FC = () => {
 
   const activeTabRef = useRef<NavTab>(activeTab);
   activeTabRef.current = activeTab;
-  const homeSubViewRef = useRef<HomeSubView>(homeSubView);
-  homeSubViewRef.current = homeSubView;
   const quickLogBeforeCloseRef = useRef<(() => boolean) | null>(null);
 
   useEffect(() => {
@@ -238,18 +236,8 @@ const AppContent: React.FC = () => {
   };
 
   const handleTabChange = (tab: NavTab) => {
-    const prevIdx = TAB_ORDER.indexOf(activeTabRef.current);
-    const nextIdx = TAB_ORDER.indexOf(tab);
-    const dir =
-      prevIdx !== -1 && nextIdx !== -1 && prevIdx !== nextIdx
-        ? nextIdx > prevIdx
-          ? 'right'
-          : 'left'
-        : 'none';
-    runViewTransition(() => {
-      setQuickLogOpen(false);
-      setActiveTab(tab);
-    }, dir);
+    setQuickLogOpen(false);
+    setActiveTab(tab);
     setHashSilentlyIfNeeded(hashForTab(tab, homeSubView));
   };
 
@@ -300,15 +288,7 @@ const AppContent: React.FC = () => {
   };
 
   const handleChangeHomeSubView = useCallback((nextSubView: HomeSubView) => {
-    const dir =
-      homeSubViewRef.current === nextSubView
-        ? 'none'
-        : nextSubView === 'trends'
-          ? 'right'
-          : 'left';
-    runViewTransition(() => {
-      setHomeSubView(nextSubView);
-    }, dir);
+    setHomeSubView(nextSubView);
     setHashSilentlyIfNeeded(hashForTab('today', nextSubView));
   }, []);
 

@@ -310,7 +310,6 @@ button {
   min-height: 100vh;
   width: 100%;
   max-width: 100%;
-  overflow-x: clip;
   display: flex;
   flex-direction: column;
   background: var(--bg-base);
@@ -424,6 +423,8 @@ button {
   left: 0;
   right: 0;
   z-index: 40;
+  transform: translate3d(0, 0, 0);
+  isolation: isolate;
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   align-items: center;
@@ -10232,33 +10233,14 @@ body:has(> .timer-focus-mode) {
 }
 
 /* 2. Progressive Native View Transitions API */
-.tab-view-stage {
-  view-transition-name: main-view;
+/* Opt :root out so fixed chrome (.bottom-nav) stays live in the DOM during gym-surface morphs. */
+:root {
+  view-transition-name: none;
 }
 
 .gym-mini-bar,
 .gym-overlay-expanded {
   view-transition-name: gym-surface;
-}
-
-::view-transition-old(main-view),
-::view-transition-new(main-view) {
-  animation-duration: 240ms;
-  animation-timing-function: var(--ease-out);
-}
-
-:root[data-vt-dir="right"]::view-transition-old(main-view) {
-  animation-name: tabFadeOutLeft;
-}
-:root[data-vt-dir="right"]::view-transition-new(main-view) {
-  animation-name: tabSlideFromRight;
-}
-
-:root[data-vt-dir="left"]::view-transition-old(main-view) {
-  animation-name: tabFadeOutRight;
-}
-:root[data-vt-dir="left"]::view-transition-new(main-view) {
-  animation-name: tabSlideFromLeft;
 }
 
 /* 3. Directional Tab & Sub-View Slides */
@@ -10281,28 +10263,6 @@ body:has(> .timer-focus-mode) {
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes tabFadeOutLeft {
-  from {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-  to {
-    opacity: 0;
-    transform: translate3d(-10px, 0, 0);
-  }
-}
-
-@keyframes tabFadeOutRight {
-  from {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-  to {
-    opacity: 0;
-    transform: translate3d(10px, 0, 0);
   }
 }
 
@@ -10996,8 +10956,8 @@ body:has(> .timer-focus-mode) {
     transition: none !important;
   }
 
-  ::view-transition-old(main-view),
-  ::view-transition-new(main-view) {
+  ::view-transition-old(gym-surface),
+  ::view-transition-new(gym-surface) {
     animation: none !important;
   }
 }
