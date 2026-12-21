@@ -1,13 +1,75 @@
+import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
+function productionCspPlugin(): Plugin {
+  let supabaseUrl = '';
+
+  return {
+    name: 'reflexion-production-csp',
+    apply: 'build',
+    configResolved(config) {
+      supabaseUrl = typeof config.env?.VITE_SUPABASE_URL === 'string'
+        ? config.env.VITE_SUPABASE_URL.trim()
+        : '';
+    },
+    transformIndexHtml() {
+      const connectSources = ["'self'", 'https://*.supabase.co', 'wss://*.supabase.co'];
+      const originMatch = supabaseUrl.match(/^(https?:\/\/[^/?#]+)/i);
+      if (originMatch) {
+        const origin = originMatch[1];
+        if (!connectSources.includes(origin)) {
+          connectSources.push(origin);
+        }
+        const wsOrigin = origin.replace(/^https:/i, 'wss:').replace(/^http:/i, 'ws:');
+        if (!connectSources.includes(wsOrigin)) {
+          connectSources.push(wsOrigin);
+        }
+      }
+
+      const csp = [
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "font-src 'self' https://fonts.gstatic.com",
+        "img-src 'self' data: blob:",
+        "media-src 'self' blob:",
+        `connect-src ${connectSources.join(' ')}`,
+        "worker-src 'self'",
+        "manifest-src 'self'",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+      ].join('; ');
+
+      return [
+        {
+          tag: 'meta',
+          attrs: {
+            'http-equiv': 'Content-Security-Policy',
+            content: csp,
+          },
+          injectTo: 'head-prepend',
+        },
+      ];
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
     react(),
+    productionCspPlugin(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
+      includeAssets: [
+        'theme-init.js',
+        'icon.svg',
+        'apple-touch-icon.png',
+        'pwa-192x192.png',
+        'pwa-512x512.png',
+      ],
       manifest: {
         name: 'Reflexion',
         short_name: 'Reflexion',

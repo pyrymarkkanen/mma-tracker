@@ -32,7 +32,13 @@ import {
   sanitizePreferences,
   savePreferences,
 } from '../utils/preferences';
-import { importAppDataJson, loadAppData, saveAppData } from '../utils/storage';
+import {
+  clearLocalDrafts,
+  importAppDataJson,
+  loadAppData,
+  sanitizeHexColor,
+  saveAppData,
+} from '../utils/storage';
 import {
   normalizeTechniqueStanceFields,
   removeRelatedTechniqueId,
@@ -139,6 +145,7 @@ interface TrainingContextValue {
   loadDemoData: () => void;
   importData: (jsonString: string, mode?: 'replace' | 'merge') => void;
   resetData: () => void;
+  clearLocalCache: () => void;
   syncStatus: SyncStatus;
   lastSyncedAt: string | null;
   lastSyncedUserId: string | null;
@@ -448,6 +455,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setData(freshData);
       setPreferences(freshPrefs);
       setSyncMeta(freshMeta);
+      clearLocalDrafts();
     }
 
     void syncNow();
@@ -647,7 +655,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const topic: Topic = {
         id: generateId('topic'),
         name: name.trim(),
-        color,
+        color: sanitizeHexColor(color),
         category,
       };
       commitLocalUpdate((prevData, prevMeta, now) => {
@@ -694,6 +702,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 ...t,
                 ...patch,
                 name: patch.name !== undefined ? patch.name.trim() : t.name,
+                color: patch.color !== undefined ? sanitizeHexColor(patch.color, t.color) : t.color,
               };
             }),
           },
@@ -2018,8 +2027,23 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         preferencesUpdatedAt: now,
       },
     }));
+    clearLocalDrafts();
     showToast('Treenihistoria nollattu oletuspohjaan.', 'info');
   }, [commitLocalUpdate, showToast]);
+
+  const clearLocalCache = useCallback(() => {
+    const freshData = createInitialAppData();
+    const freshPrefs = createDefaultPreferences();
+    const freshMeta = createEmptySyncMeta();
+    dataRef.current = freshData;
+    prefsRef.current = freshPrefs;
+    metaRef.current = freshMeta;
+    mutationVersionRef.current += 1;
+    setData(freshData);
+    setPreferences(freshPrefs);
+    setSyncMeta(freshMeta);
+    clearLocalDrafts();
+  }, []);
 
   const toastContextValue = useMemo<ToastContextValue>(
     () => ({
@@ -2086,6 +2110,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       loadDemoData,
       importData,
       resetData,
+      clearLocalCache,
       syncStatus,
       lastSyncedAt: syncMeta.lastSyncedAt,
       lastSyncedUserId: syncMeta.lastSyncedUserId,
@@ -2126,6 +2151,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       loadDemoData,
       importData,
       resetData,
+      clearLocalCache,
       syncStatus,
       syncMeta.lastSyncedAt,
       syncMeta.lastSyncedUserId,

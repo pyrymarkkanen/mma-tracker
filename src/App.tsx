@@ -4,7 +4,7 @@ import { Layout, NavTab } from './components/Layout';
 import { Modal } from './components/Modal';
 import { GymStartSheet } from './components/gym/GymStartSheet';
 import { WorkoutTypePickerModal } from './components/gym/WorkoutTypePickerModal';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { GymWorkoutProvider, useGymWorkoutState } from './context/GymWorkoutContext';
 import { TimerProvider } from './context/TimerContext';
 import { TrainingProvider } from './context/TrainingContext';
@@ -151,6 +151,7 @@ function hashForTab(tab: NavTab, subView: HomeSubView): string {
 }
 
 const AppContent: React.FC = () => {
+  const { isPasswordRecovery } = useAuth();
   const { activeWorkout, expand: expandGymWorkout, startEditSession } =
     useGymWorkoutState();
   const [initialRoute] = useState<ParsedRoute>(() => parseRouteFromHash('today'));
@@ -187,6 +188,13 @@ const AppContent: React.FC = () => {
   useEffect(() => {
     if (authModalOpen) setAuthModalMounted(true);
   }, [authModalOpen]);
+
+  useEffect(() => {
+    if (isPasswordRecovery) {
+      setAuthModalMounted(true);
+      setAuthModalOpen(true);
+    }
+  }, [isPasswordRecovery]);
 
   useEffect(() => {
     saveHomeSubView(homeSubView);

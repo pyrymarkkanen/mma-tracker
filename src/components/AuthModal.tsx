@@ -11,29 +11,50 @@ interface AuthModalProps {
   onAfterClose?: () => void;
 }
 
-type AuthMode = 'signin' | 'signup' | 'reset';
+type AuthMode = 'signin' | 'signup' | 'reset' | 'update_password';
+
+const MIN_PASSWORD_LENGTH = 8;
 
 export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAfterClose }) => {
-  const { signIn, signUp, resetPassword } = useAuth();
+  const { signIn, signUp, resetPassword, updatePassword, isPasswordRecovery, clearPasswordRecovery } =
+    useAuth();
   const { showToast } = useTraining();
   const titleId = useId();
 
-  const [mode, setMode] = useState<AuthMode>('signin');
+  const [mode, setMode] = useState<AuthMode>(() =>
+    isPasswordRecovery ? 'update_password' : 'signin'
+  );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
 
   const emailInputRef = useRef<HTMLInputElement>(null);
+  const passwordInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) return;
     setError(null);
     setInfoMessage(null);
     setShowPassword(false);
-  }, [open]);
+    setPassword('');
+    setConfirmPassword('');
+    if (isPasswordRecovery) {
+      setMode('update_password');
+    } else if (mode === 'update_password') {
+      setMode('signin');
+    }
+  }, [open, isPasswordRecovery]);
+
+  const handleClose = () => {
+    if (isPasswordRecovery) {
+      clearPasswordRecovery();
+    }
+    onClose();
+  };
 
   const handleModeChange = (nextMode: AuthMode) => {
     setMode(nextMode);
@@ -46,18 +67,37 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAfterClos
     setError(null);
     setInfoMessage(null);
 
-    if (!email.trim()) {
-      setError('Syötä sähköpostiosoite.');
-      return;
-    }
-    if (mode === 'signup' && password.length < 6) {
-      setError('Salasanan tulee olla vähintään 6 merkkiä pitkä.');
-      return;
+    if (mode === 'update_password') {
+      if (password.length < MIN_PASSWORD_LENGTH) {
+        setError(`Salasanan tulee olla vähintään ${MIN_PASSWORD_LENGTH} merkkiä pitkä.`);
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Salasanat eivät täsmää.');
+        return;
+      }
+    } else {
+      if (!email.trim()) {
+        setError('Syötä sähköpostiosoite.');
+        return;
+      }
+      if (mode === 'signup' && password.length < MIN_PASSWORD_LENGTH) {
+        setError(`Salasanan tulee olla vähintään ${MIN_PASSWORD_LENGTH} merkkiä pitkä.`);
+        return;
+      }
     }
 
     setSubmitting(true);
     try {
-      if (mode === 'signin') {
+      if (mode === 'update_password') {
+        const res = await updatePassword(password);
+        if (res.error) {
+          setError(res.error);
+          return;
+        }
+        showToast('Salasana päivitetty.');
+        onClose();
+      } else if (mode === 'signin') {
         const res = await signIn(email, password);
         if (res.error) {
           setError(res.error);
@@ -99,10 +139,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAfterClos
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={handleClose}
       onAfterClose={onAfterClose}
       labelledBy={titleId}
-      initialFocusRef={emailInputRef}
+      initialFocusRef={mode === 'update_password' ? passwordInputRef : emailInputRef}
       autoFocusDesktopOnly
     >
       <div className="modal-header">
@@ -112,23 +152,27 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAfterClos
           </div>
           <div>
             <h2 id={titleId} className="card-title modal-title-reset">
-              Pilvisynkronointi
+              {mode === 'update_password' ? 'Aseta uusi salasana' : 'Pilvisynkronointi'}
             </h2>
-            <p className="card-subtitle">Synkronoi treenit ja tekniikat laitteiden välillä</p>
+            <p className="card-subtitle">
+              {mode === 'update_password'
+                ? 'Valitse uusi salasana tilillesi'
+                : 'Synkronoi treenit ja tekniikat laitteiden välillä'}
+            </p>
           </div>
         </div>
 
         <button
           type="button"
           className="btn btn-ghost modal-close-btn"
-          onClick={onClose}
+          onClick={handleClose}
           aria-label="Sulje ikkuna"
         >
           <X size={18} />
         </button>
       </div>
 
-      {mode !== 'reset' ? (
+      {mode === 'signin' || mode === 'signup' ? (
         <SegmentedControl<'signin' | 'signup'>
           role="group"
           ariaLabel="Kirjautumistapa"
@@ -142,38 +186,44 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAfterClos
             { value: 'signup', label: 'Luo tili' },
           ]}
         />
-      ) : (
+      ) : mode === 'reset' ? (
         <p className="card-subtitle auth-reset-subtitle">
           Syötä sähköpostiosoitteesi saadaksesi salasanan palautuslinkin.
+        </p>
+      ) : (
+        <p className="card-subtitle auth-reset-subtitle">
+          Syötä uusi salasana (vähintään {MIN_PASSWORD_LENGTH} merkkiä).
         </p>
       )}
 
       <form onSubmit={handleSubmit} className="form-stack form-stack-compact">
-        <div>
-          <label htmlFor="auth-email" className="field-label">
-            <Mail size={13} className="field-label-icon" />
-            Sähköposti
-          </label>
-          <input
-            ref={emailInputRef}
-            id="auth-email"
-            type="email"
-            className="input"
-            placeholder="nimi@esimerkki.fi"
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            disabled={submitting}
-            required
-          />
-        </div>
+        {mode !== 'update_password' && (
+          <div>
+            <label htmlFor="auth-email" className="field-label">
+              <Mail size={13} className="field-label-icon" />
+              Sähköposti
+            </label>
+            <input
+              ref={emailInputRef}
+              id="auth-email"
+              type="email"
+              className="input"
+              placeholder="nimi@esimerkki.fi"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              disabled={submitting}
+              required
+            />
+          </div>
+        )}
 
         {mode !== 'reset' && (
           <div>
             <div className="field-label-row">
               <label htmlFor="auth-password" className="field-label field-label-inline">
                 <Lock size={13} className="field-label-icon" />
-                Salasana
+                {mode === 'update_password' ? 'Uusi salasana' : 'Salasana'}
               </label>
               {mode === 'signin' && (
                 <button
@@ -187,10 +237,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAfterClos
             </div>
             <div className="password-field-wrap">
               <input
+                ref={passwordInputRef}
                 id="auth-password"
                 type={showPassword ? 'text' : 'password'}
                 className="input password-field-input"
-                placeholder={mode === 'signup' ? 'Vähintään 6 merkkiä' : 'Salasanasi'}
+                placeholder={
+                  mode === 'signin' ? 'Salasanasi' : `Vähintään ${MIN_PASSWORD_LENGTH} merkkiä`
+                }
                 autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -211,6 +264,26 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAfterClos
           </div>
         )}
 
+        {mode === 'update_password' && (
+          <div>
+            <label htmlFor="auth-password-confirm" className="field-label">
+              <Lock size={13} className="field-label-icon" />
+              Vahvista uusi salasana
+            </label>
+            <input
+              id="auth-password-confirm"
+              type={showPassword ? 'text' : 'password'}
+              className="input"
+              placeholder="Syötä salasana uudelleen"
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              disabled={submitting}
+              required
+            />
+          </div>
+        )}
+
         {error && (
           <div className="auth-alert auth-alert-error" role="alert">
             {error}
@@ -222,7 +295,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAfterClos
           </div>
         )}
 
-        {mode !== 'reset' && (
+        {(mode === 'signin' || mode === 'signup') && (
           <p className="card-subtitle modal-subtitle-reset">
             Laitteen paikalliset treenit yhdistetään tilillesi kirjautuessa.
           </p>
@@ -231,11 +304,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAfterClos
         <button type="submit" className="btn btn-primary" disabled={submitting}>
           {submitting
             ? 'Odota…'
-            : mode === 'signin'
-              ? 'Kirjaudu sisään'
-              : mode === 'signup'
-                ? 'Luo tili ja synkronoi'
-                : 'Lähetä palautuslinkki'}
+            : mode === 'update_password'
+              ? 'Tallenna uusi salasana'
+              : mode === 'signin'
+                ? 'Kirjaudu sisään'
+                : mode === 'signup'
+                  ? 'Luo tili ja synkronoi'
+                  : 'Lähetä palautuslinkki'}
         </button>
 
         {mode === 'reset' && (

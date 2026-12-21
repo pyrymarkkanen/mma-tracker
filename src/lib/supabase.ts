@@ -16,6 +16,7 @@ export function getSupabase(): Promise<SupabaseClient | null> {
       .then(({ createClient }) =>
         createClient(supabaseUrl, supabasePublishableKey, {
           auth: {
+            flowType: 'pkce',
             persistSession: true,
             autoRefreshToken: true,
             detectSessionInUrl: true,

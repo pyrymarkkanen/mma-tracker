@@ -18,6 +18,20 @@ import { sanitizePreferences } from './preferences';
 import { normalizeTechniqueStanceFields, sanitizeRelatedIds } from './stance';
 
 export const STORAGE_KEY = 'reflexion_data_v1';
+export const QUICKLOG_DRAFT_STORAGE_KEY = 'reflexion_quicklog_draft_v1';
+export const ACTIVE_GYM_DRAFT_STORAGE_KEY = 'reflexion_active_gym_v1';
+export const LOCAL_CACHE_CLEARED_EVENT = 'reflexion:clear-local-cache';
+
+export function clearLocalDrafts(): void {
+  try {
+    if (typeof window === 'undefined') return;
+    window.localStorage.removeItem(QUICKLOG_DRAFT_STORAGE_KEY);
+    window.localStorage.removeItem(ACTIVE_GYM_DRAFT_STORAGE_KEY);
+    window.dispatchEvent(new Event(LOCAL_CACHE_CLEARED_EVENT));
+  } catch {
+    // Ignore storage errors in restricted browser modes
+  }
+}
 
 const VALID_SESSION_TYPES = new Set<SessionType>([
   'technique',
@@ -63,6 +77,22 @@ function sanitizeCreatedAt(raw: unknown): string {
   return new Date().toISOString();
 }
 
+export const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_IMPORT_TOPICS = 500;
+const MAX_IMPORT_TECHNIQUES = 2_000;
+const MAX_IMPORT_SESSIONS = 10_000;
+const MAX_NOTES_LENGTH = 10_000;
+const MAX_NAME_LENGTH = 120;
+const MAX_GYM_EXERCISES_PER_WORKOUT = 100;
+const MAX_GYM_SETS_PER_EXERCISE = 50;
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+export function sanitizeHexColor(raw: unknown, fallback: string = '#3b82f6'): string {
+  if (typeof raw !== 'string') return fallback;
+  const trimmed = raw.trim();
+  return HEX_COLOR_RE.test(trimmed) ? trimmed : fallback;
+}
+
 export function sanitizeSafeUrl(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined;
   const trimmed = raw.trim();
@@ -94,7 +124,8 @@ export function sanitizeGymWorkout(raw: unknown): GymWorkoutData | undefined {
   if (!isRecord(raw) || !Array.isArray(raw.exercises)) return undefined;
 
   const exercises: GymWorkoutExercise[] = [];
-  for (let i = 0; i < raw.exercises.length; i += 1) {
+  const exLimit = Math.min(raw.exercises.length, MAX_GYM_EXERCISES_PER_WORKOUT);
+  for (let i = 0; i < exLimit; i += 1) {
     const rawEx = raw.exercises[i];
     if (!isRecord(rawEx) || !isNonEmptyString(rawEx.exerciseId)) continue;
     const exerciseId = rawEx.exerciseId.trim();
@@ -112,7 +143,8 @@ export function sanitizeGymWorkout(raw: unknown): GymWorkoutData | undefined {
 
     const sets: GymSet[] = [];
     if (Array.isArray(rawEx.sets)) {
-      for (let j = 0; j < rawEx.sets.length; j += 1) {
+      const setLimit = Math.min(rawEx.sets.length, MAX_GYM_SETS_PER_EXERCISE);
+      for (let j = 0; j < setLimit; j += 1) {
         const rawSet = rawEx.sets[j];
         if (!isRecord(rawSet)) continue;
         const id = isNonEmptyString(rawSet.id) ? rawSet.id.trim() : `set-${i}-${j}`;
@@ -180,14 +212,22 @@ export function validateAppData(raw: unknown): AppData {
     throw new Error('Varmuuskopiosta puuttuu topics-, techniques- tai sessions-taulukko.');
   }
 
+  if (
+    raw.topics.length > MAX_IMPORT_TOPICS ||
+    raw.techniques.length > MAX_IMPORT_TECHNIQUES ||
+    raw.sessions.length > MAX_IMPORT_SESSIONS
+  ) {
+    throw new Error('Varmuuskopiotiedosto ylittää sallitun tietuemäärän.');
+  }
+
   const topics: Topic[] = raw.topics.map((item, idx) => {
     if (!isRecord(item) || !isNonEmptyString(item.id) || !isNonEmptyString(item.name)) {
       throw new Error(`Virheellinen aihe indeksissä ${idx}.`);
     }
     return {
       id: item.id,
-      name: item.name.trim(),
-      color: typeof item.color === 'string' && item.color ? item.color : '#3b82f6',
+      name: item.name.trim().slice(0, MAX_NAME_LENGTH),
+      color: sanitizeHexColor(item.color),
       category: item.category === 'other' ? 'other' : 'mma',
     };
   });
@@ -208,15 +248,15 @@ export function validateAppData(raw: unknown): AppData {
     const videoUrl = sanitizeSafeUrl(item.videoUrl);
     const positionTag =
       typeof item.positionTag === 'string' && item.positionTag.trim().length > 0
-        ? item.positionTag.trim()
+        ? item.positionTag.trim().slice(0, 80)
         : undefined;
     const relatedTechniqueIds = sanitizeRelatedIds(item.relatedTechniqueIds, item.id);
-    const notes = typeof item.notes === 'string' ? item.notes : '';
+    const notes = typeof item.notes === 'string' ? item.notes.slice(0, MAX_NOTES_LENGTH) : '';
     const stanceAware = item.stanceAware === true;
 
     return normalizeTechniqueStanceFields({
       id: item.id,
-      name: item.name.trim(),
+      name: item.name.trim().slice(0, MAX_NAME_LENGTH),
       topicId: item.topicId,
       proficiency,
       notes,
@@ -270,7 +310,7 @@ export function validateAppData(raw: unknown): AppData {
       techniqueIds: Array.isArray(item.techniqueIds)
         ? item.techniqueIds.filter((id): id is string => typeof id === 'string')
         : [],
-      notes: typeof item.notes === 'string' ? item.notes : '',
+      notes: typeof item.notes === 'string' ? item.notes.slice(0, MAX_NOTES_LENGTH) : '',
       ...(nextFocus ? { nextFocus } : {}),
       createdAt: sanitizeCreatedAt(item.createdAt),
       ...(sparringRounds !== undefined ? { sparringRounds } : {}),
@@ -327,6 +367,9 @@ export function exportAppDataJson(data: AppData, preferences?: UserPreferences):
 }
 
 export function importAppDataJson(jsonString: string): AppData {
+  if (jsonString.length > MAX_IMPORT_FILE_BYTES) {
+    throw new Error('Varmuuskopiotiedosto on liian suuri (enintään 5 Mt).');
+  }
   let parsed: unknown;
   try {
     parsed = JSON.parse(jsonString);

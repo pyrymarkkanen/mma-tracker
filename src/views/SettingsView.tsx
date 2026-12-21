@@ -20,7 +20,12 @@ import { AppData, WeeklyGoalMode } from '../types/training';
 import { toISODate } from '../utils/analytics';
 import { triggerHaptic } from '../utils/haptics';
 import { DEFAULT_SESSION_DURATION, DEFAULT_SESSION_RPE } from '../utils/preferences';
-import { exportAppDataJson, exportSessionsCsv, importAppDataJson } from '../utils/storage';
+import {
+  exportAppDataJson,
+  exportSessionsCsv,
+  importAppDataJson,
+  MAX_IMPORT_FILE_BYTES,
+} from '../utils/storage';
 import { AppTheme, useTheme } from '../utils/theme';
 
 interface SettingsViewProps {
@@ -47,6 +52,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
     loadDemoData,
     importData,
     resetData,
+    clearLocalCache,
     showToast,
     syncStatus,
     lastSyncedAt,
@@ -60,6 +66,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [confirmDemoOpen, setConfirmDemoOpen] = useState(false);
   const [signOutDialogMode, setSignOutDialogMode] = useState<'confirm' | 'unsynced' | null>(null);
+  const [clearLocalOnSignOut, setClearLocalOnSignOut] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [pendingImport, setPendingImport] = useState<{
     jsonText: string;
@@ -177,6 +184,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
+      if (file.size > MAX_IMPORT_FILE_BYTES) {
+        throw new Error('Varmuuskopiotiedosto on liian suuri (enintään 5 Mt).');
+      }
       const text = await file.text();
       const preview = importAppDataJson(text);
       setImportMode('merge');
@@ -189,13 +199,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
     }
   };
 
-  const performSignOut = async () => {
+  const performSignOut = async (shouldClearLocal: boolean) => {
     await signOut();
-    showToast('Kirjauduttu ulos. Data säilyy paikallisesti.', 'info');
+    if (shouldClearLocal) {
+      clearLocalCache?.();
+      showToast('Kirjauduttu ulos ja paikallinen välimuisti tyhjennetty.', 'info');
+    } else {
+      showToast('Kirjauduttu ulos. Data säilyy paikallisesti.', 'info');
+    }
   };
 
   const handleConfirmSignOut = async () => {
     const mode = signOutDialogMode;
+    const shouldClearLocal = clearLocalOnSignOut;
     setSignOutDialogMode(null);
     if (mode === 'confirm' && hasPendingChanges) {
       setIsSigningOut(true);
@@ -211,8 +227,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
     }
     setIsSigningOut(true);
     try {
-      await performSignOut();
+      await performSignOut(shouldClearLocal);
     } finally {
+      setClearLocalOnSignOut(false);
       setIsSigningOut(false);
     }
   };
@@ -294,7 +311,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
-                    onClick={() => setSignOutDialogMode('confirm')}
+                    onClick={() => {
+                      setClearLocalOnSignOut(false);
+                      setSignOutDialogMode('confirm');
+                    }}
                     disabled={isSigningOut}
                   >
                     <LogOut size={15} />
@@ -655,8 +675,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
         }
         confirmVariant="danger"
         onConfirm={() => void handleConfirmSignOut()}
-        onCancel={() => setSignOutDialogMode(null)}
-      />
+        onCancel={() => {
+          setClearLocalOnSignOut(false);
+          setSignOutDialogMode(null);
+        }}
+      >
+        <label className="import-mode-option">
+          <input
+            type="checkbox"
+            checked={clearLocalOnSignOut}
+            onChange={(e) => setClearLocalOnSignOut(e.target.checked)}
+          />
+          <div>
+            <div className="import-mode-title">Tyhjennä paikalliset tiedot tältä laitteelta</div>
+            <div className="import-mode-desc">
+              Suositeltu yhteiskäyttölaitteella. Pilvitilillä olevat tiedot säilyvät tallessa.
+            </div>
+          </div>
+        </label>
+      </ConfirmDialog>
 
       {/* Confirm JSON Import Mode */}
       <ConfirmDialog

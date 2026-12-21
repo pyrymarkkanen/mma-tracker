@@ -24,6 +24,7 @@ function buildTrainingMock(overrides: Record<string, unknown> = {}) {
     loadDemoData: vi.fn(),
     importData: vi.fn(),
     resetData: vi.fn(),
+    clearLocalCache: vi.fn(),
     showToast: vi.fn(),
     syncStatus: 'synced',
     lastSyncedAt: '2026-12-15T19:50:00.000Z',
@@ -104,6 +105,32 @@ describe('SettingsView sign-out confirmation', () => {
     fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Kirjaudu ulos' }));
     await waitFor(() => {
       expect(signOut).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('clears local cache on sign-out when the shared-device checkbox is selected', async () => {
+    const signOut = vi.fn().mockResolvedValue(undefined);
+    const clearLocalCache = vi.fn();
+    mockUseAuth.mockReturnValue({
+      user: { id: 'user-1', email: 'fighter@example.com' },
+      isConfigured: true,
+      signOut,
+    });
+    mockUseTraining.mockReturnValue(buildTrainingMock({ clearLocalCache }));
+
+    render(<SettingsView onOpenAuth={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Kirjaudu ulos' }));
+    const dialog = await screen.findByRole('dialog');
+    const checkbox = within(dialog).getByRole('checkbox');
+    expect(checkbox).not.toBeChecked();
+    fireEvent.click(checkbox);
+    expect(checkbox).toBeChecked();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Kirjaudu ulos' }));
+    await waitFor(() => {
+      expect(signOut).toHaveBeenCalledTimes(1);
+      expect(clearLocalCache).toHaveBeenCalledTimes(1);
     });
   });
 

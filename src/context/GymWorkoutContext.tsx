@@ -20,11 +20,15 @@ import {
   TrainingSession,
 } from '../types/training';
 import { triggerHaptic } from '../utils/haptics';
-import { sanitizeGymWorkout } from '../utils/storage';
+import {
+  ACTIVE_GYM_DRAFT_STORAGE_KEY,
+  LOCAL_CACHE_CLEARED_EVENT,
+  sanitizeGymWorkout,
+} from '../utils/storage';
 import { playRestCompleteCue, unlockAudio } from '../utils/timerAudio';
 import { useTraining } from './TrainingContext';
 
-export const ACTIVE_GYM_STORAGE_KEY = 'reflexion_active_gym_v1';
+export const ACTIVE_GYM_STORAGE_KEY = ACTIVE_GYM_DRAFT_STORAGE_KEY;
 
 export type GymWorkoutMode = 'live' | 'edit';
 export type GymDisplayMode = 'expanded' | 'minimized';
@@ -407,6 +411,15 @@ export const GymWorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setActiveWorkout(null);
     setDisplayMode('expanded');
   }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleCacheCleared = () => {
+      discardWorkout();
+    };
+    window.addEventListener(LOCAL_CACHE_CLEARED_EVENT, handleCacheCleared);
+    return () => window.removeEventListener(LOCAL_CACHE_CLEARED_EVENT, handleCacheCleared);
+  }, [discardWorkout]);
 
   const setWorkoutName = useCallback((name: string) => {
     setActiveWorkout((prev) => (prev ? { ...prev, name } : prev));

@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { createDemoAppData } from '../data/defaultSeed';
 import { createDefaultPreferences, sanitizePreferences } from './preferences';
-import { exportAppDataJson, exportSessionsCsv, importAppDataJson, sanitizeSafeUrl } from './storage';
+import {
+  exportAppDataJson,
+  exportSessionsCsv,
+  importAppDataJson,
+  MAX_IMPORT_FILE_BYTES,
+  sanitizeHexColor,
+  sanitizeSafeUrl,
+} from './storage';
 
 describe('storage JSON export/import', () => {
   it('round-trips valid AppData cleanly', () => {
@@ -326,5 +333,24 @@ describe('storage JSON export/import', () => {
     expect(imported.sessions[1].durationMinutes).toBe(60);
     expect(Number.isNaN(Date.parse(imported.sessions[1].createdAt))).toBe(false);
     expect(Number.isNaN(Date.parse(imported.techniques[0].createdAt))).toBe(false);
+  });
+
+  it('sanitizes invalid topic colors and rejects oversized backup payloads', () => {
+    expect(sanitizeHexColor('#ef4444')).toBe('#ef4444');
+    expect(sanitizeHexColor('url(https://evil.example/x)')).toBe('#3b82f6');
+    expect(sanitizeHexColor('#fff; background: red')).toBe('#3b82f6');
+
+    const imported = importAppDataJson(
+      JSON.stringify({
+        version: 1,
+        topics: [{ id: 't1', name: 'Test', color: 'url(https://evil.example/x)', category: 'mma' }],
+        techniques: [],
+        sessions: [],
+      })
+    );
+    expect(imported.topics[0].color).toBe('#3b82f6');
+
+    const oversized = 'x'.repeat(MAX_IMPORT_FILE_BYTES + 1);
+    expect(() => importAppDataJson(oversized)).toThrow(/liian suuri/);
   });
 });

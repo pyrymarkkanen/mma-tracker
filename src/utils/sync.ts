@@ -16,7 +16,7 @@ import {
   normalizeTechniqueStanceFields,
   sanitizeRelatedIds,
 } from './stance';
-import { sanitizeGymWorkout, sanitizeSafeUrl } from './storage';
+import { sanitizeGymWorkout, sanitizeHexColor, sanitizeSafeUrl } from './storage';
 import {
   buildMetaAfterFullReplace,
   createEmptySyncMeta,
@@ -207,7 +207,7 @@ function sanitizeTopicFromRemote(row: RemoteTopicRow): Topic {
   return {
     id: row.id,
     name: row.name,
-    color: row.color || '#3b82f6',
+    color: sanitizeHexColor(row.color),
     category: sanitizeCategory(row.category),
   };
 }

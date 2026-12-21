@@ -12,9 +12,12 @@ interface AuthContextValue {
   session: Session | null;
   authLoading: boolean;
   isConfigured: boolean;
+  isPasswordRecovery: boolean;
   signIn: (email: string, password: string) => Promise<AuthResult>;
   signUp: (email: string, password: string) => Promise<AuthResult>;
   resetPassword: (email: string) => Promise<AuthResult>;
+  updatePassword: (newPassword: string) => Promise<AuthResult>;
+  clearPasswordRecovery: () => void;
   signOut: () => Promise<void>;
 }
 
@@ -29,10 +32,13 @@ function translateAuthError(message: string): string {
     return 'Vahvista ensin sähköpostiosoitteesi sähköpostiin lähetetystä linkistä.';
   }
   if (lower.includes('user already registered')) {
-    return 'Tällä sähköpostiosoitteella on jo tili. Kirjaudu sisään.';
+    return 'Tilin luonti ei onnistunut. Tarkista sähköpostiosoite tai kokeile kirjautua sisään.';
   }
   if (lower.includes('password should be at least')) {
-    return 'Salasanan tulee olla vähintään 6 merkkiä pitkä.';
+    return 'Salasanan tulee olla vähintään 8 merkkiä pitkä.';
+  }
+  if (lower.includes('new password should be different')) {
+    return 'Uuden salasanan tulee erota nykyisestä salasanasta.';
   }
   if (lower.includes('unable to validate email address') || lower.includes('invalid email')) {
     return 'Tarkista sähköpostiosoitteen muoto.';
@@ -43,12 +49,13 @@ function translateAuthError(message: string): string {
   if (lower.includes('failed to fetch') || lower.includes('network')) {
     return 'Verkkovirhe. Tarkista internetyhteytesi.';
   }
-  return message;
+  return 'Kirjautumistoiminto epäonnistui. Yritä hetken kuluttua uudelleen.';
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [session, setSession] = useState<Session | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(isSupabaseConfigured);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(false);
 
   useEffect(() => {
     if (!isSupabaseConfigured) {
@@ -71,9 +78,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         const {
           data: { subscription },
-        } = client.auth.onAuthStateChange((_event, nextSession) => {
+        } = client.auth.onAuthStateChange((event, nextSession) => {
           if (!mounted) return;
           hasAuthEvent = true;
+          if (event === 'PASSWORD_RECOVERY') {
+            setIsPasswordRecovery(true);
+          } else if (event === 'SIGNED_OUT' || event === 'USER_UPDATED') {
+            setIsPasswordRecovery(false);
+          }
           setSession(nextSession);
           setAuthLoading(false);
         });
@@ -180,7 +192,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
+  const updatePassword = useCallback(async (newPassword: string): Promise<AuthResult> => {
+    try {
+      const client = await getSupabase();
+      if (!client) {
+        return { error: 'Supabase-yhteyttä ei ole määritetty.' };
+      }
+      const { error } = await client.auth.updateUser({ password: newPassword });
+      if (error) {
+        return { error: translateAuthError(error.message) };
+      }
+      setIsPasswordRecovery(false);
+      return { error: null };
+    } catch (err) {
+      return {
+        error: translateAuthError(
+          err instanceof Error ? err.message : 'Verkkovirhe. Tarkista internetyhteytesi.'
+        ),
+      };
+    }
+  }, []);
+
+  const clearPasswordRecovery = useCallback(() => {
+    setIsPasswordRecovery(false);
+  }, []);
+
   const signOut = useCallback(async (): Promise<void> => {
+    setIsPasswordRecovery(false);
     try {
       const client = await getSupabase();
       if (!client) return;
@@ -196,12 +234,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       session,
       authLoading,
       isConfigured: isSupabaseConfigured,
+      isPasswordRecovery,
       signIn,
       signUp,
       resetPassword,
+      updatePassword,
+      clearPasswordRecovery,
       signOut,
     }),
-    [session, authLoading, signIn, signUp, resetPassword, signOut]
+    [
+      session,
+      authLoading,
+      isPasswordRecovery,
+      signIn,
+      signUp,
+      resetPassword,
+      updatePassword,
+      clearPasswordRecovery,
+      signOut,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
