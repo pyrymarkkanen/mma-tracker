@@ -29,7 +29,7 @@ export const SmartInsightsSection: React.FC<SmartInsightsSectionProps> = React.m
             <ArrowUpRight size={16} className="smart-insight-icon smart-insight-icon-gold" />
             <div className="smart-insight-text">
               <strong>{topNudge.technique.name}</strong>: {topNudge.totalCount} treeniä tasolla{' '}
-              {PROFICIENCY_LABELS[topNudge.currentLevel]} &mdash; nostetaanko tasolle{' '}
+              {PROFICIENCY_LABELS[topNudge.currentLevel]} &middot; nostetaanko tasolle{' '}
               <strong>{PROFICIENCY_LABELS[topNudge.suggestedLevel]}</strong>?
             </div>
           </div>

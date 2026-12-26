@@ -962,7 +962,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
           <div className="section-head">
             <legend className="field-label field-label-inline">Rasitus (RPE 1–10)</legend>
             <span className="rpe-readout tabular-nums" style={{ color: rpeInfo.color }}>
-              {rpe}/10 &mdash; {rpeInfo.label}
+              {rpe}/10 &middot; {rpeInfo.label}
             </span>
           </div>
           <div className="rpe-grid" role="group" aria-label="Rasitus RPE 1–10">

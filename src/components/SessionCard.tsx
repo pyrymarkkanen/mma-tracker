@@ -146,7 +146,7 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(
             type="button"
             className="session-card-mono-toggle"
             aria-expanded={isExpanded}
-            aria-label={`${dateLabel}, ${session.durationMinutes} min, RPE ${session.rpe} — ${
+            aria-label={`${dateLabel}, ${session.durationMinutes} min, RPE ${session.rpe}: ${
               isExpanded ? 'piilota tiedot' : 'näytä tiedot'
             }`}
             onClick={() => onToggleExpand(session.id)}
@@ -197,9 +197,12 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(
             </span>
 
             <span className="session-card-metrics-col">
-              <span className="session-card-rpe-val tabular-nums">RPE {session.rpe}</span>
+              <span className="session-card-rpe-val tabular-nums">
+                <span className="session-rpe-dot" aria-hidden="true" />
+                RPE {session.rpe}
+              </span>
               <span className="session-card-load-val tabular-nums">
-                {sessionLoad.toLocaleString('fi-FI')}
+                Kuorma {sessionLoad.toLocaleString('fi-FI')}
               </span>
             </span>
           </button>

@@ -397,11 +397,11 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     [visibleOrderIds, deleteSession]
   );
 
-  const eyebrowLabel = hasActiveFilters
-    ? `Loki · ${filteredSessions.length} / ${data.sessions.length} treeniä`
+  const sessionCountLabel = hasActiveFilters
+    ? `${filteredSessions.length} / ${data.sessions.length} treeniä`
     : data.sessions.length === 1
-      ? 'Loki · 1 treeni'
-      : `Loki · ${data.sessions.length} treeniä`;
+      ? '1 treeni'
+      : `${data.sessions.length} treeniä`;
 
   const selectedTopicName =
     effectiveTopicFilter !== 'all' ? topicMap.get(effectiveTopicFilter)?.name : null;
@@ -410,8 +410,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     <div className="page-narrow stack-md">
       <div className="page-header page-header-tight">
         <div>
-          <div className="home-date-eyebrow">{eyebrowLabel}</div>
           <h1 className="page-title">Historia</h1>
+          <p className="page-subtitle tabular-nums">{sessionCountLabel}</p>
         </div>
 
         <div className="page-header-actions">
@@ -445,7 +445,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               {syncStatus === 'error'
                 ? 'Pilvisynkronoinnissa tapahtui virhe.'
                 : syncStatus === 'offline'
-                  ? 'Offline-tila — muutokset synkronoidaan yhteyden palattua.'
+                  ? 'Offline-tila. Muutokset synkronoidaan yhteyden palattua.'
                   : 'Paikallisia muutoksia odottaa synkronointia.'}
             </span>
           </span>

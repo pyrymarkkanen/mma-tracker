@@ -42,13 +42,6 @@ interface DashboardViewProps {
 
 const DASHBOARD_STATE_KEY = 'reflexion_dashboard_filters_v1';
 
-const TRENDS_EYEBROW_LABELS: Record<TimeRange, string> = {
-  '7d': 'Analytiikka · 7 pv',
-  '30d': 'Analytiikka · 30 pv',
-  '90d': 'Analytiikka · 90 pv',
-  all: 'Analytiikka · Koko historia',
-};
-
 function loadSavedTrendsRange(): TimeRange {
   try {
     const raw = window.sessionStorage.getItem(DASHBOARD_STATE_KEY);
@@ -262,11 +255,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <div className="page-header page-header-tight home-page-header">
         <div className="home-page-header-top">
           <div className="home-page-title-block">
-            {isTrendsView && (
-              <div className="home-date-eyebrow">
-                {TRENDS_EYEBROW_LABELS[trendsRange]}
-              </div>
-            )}
             <h1 className="page-title">
               {isTrendsView ? (
                 'Trendit'

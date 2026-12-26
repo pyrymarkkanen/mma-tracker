@@ -727,7 +727,7 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
 
             <div className="timer-param-col">
               <span className="field-label">
-                Erän kesto &mdash; <span className="tabular-nums">{formatClock(workSeconds)}</span>
+                Erän kesto &middot; <span className="tabular-nums">{formatClock(workSeconds)}</span>
               </span>
               <div className="timer-stepper">
                 <button
@@ -788,27 +788,28 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
                   +15s
                 </button>
               </div>
-              <div className="pill-group mt-sm">
-                {WORK_DURATION_PRESETS.map((p) => (
-                  <button
-                    key={p.seconds}
-                    type="button"
-                    disabled={isSessionInProgress}
-                    aria-pressed={workSeconds === p.seconds}
-                    className={`pill-btn pill-btn-compact ${
-                      workSeconds === p.seconds ? 'active' : ''
-                    }`}
-                    onClick={() => setWorkSeconds(p.seconds)}
-                  >
-                    {p.label}
-                  </button>
-                ))}
+              <div className="mt-sm">
+                <SegmentedControl<string>
+                  role="group"
+                  size="sm"
+                  ariaLabel="Eräajan pikavalinnat"
+                  className="timer-duration-presets-seg"
+                  value={String(workSeconds)}
+                  onChange={(val) => {
+                    if (!isSessionInProgress) setWorkSeconds(Number(val));
+                  }}
+                  options={WORK_DURATION_PRESETS.map((p) => ({
+                    value: String(p.seconds),
+                    label: p.label,
+                    disabled: isSessionInProgress,
+                  }))}
+                />
               </div>
             </div>
 
             <div className="timer-param-col">
               <span className="field-label">
-                Lepoaika &mdash; <span className="tabular-nums">{formatClock(restSeconds)}</span>
+                Lepoaika: <span className="tabular-nums">{formatClock(restSeconds)}</span>
               </span>
               <div className="timer-stepper">
                 <button
@@ -869,21 +870,22 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
                   +10s
                 </button>
               </div>
-              <div className="pill-group mt-sm">
-                {REST_DURATION_PRESETS.map((p) => (
-                  <button
-                    key={p.seconds}
-                    type="button"
-                    disabled={isSessionInProgress}
-                    aria-pressed={restSeconds === p.seconds}
-                    className={`pill-btn pill-btn-compact ${
-                      restSeconds === p.seconds ? 'active' : ''
-                    }`}
-                    onClick={() => setRestSeconds(p.seconds)}
-                  >
-                    {p.label}
-                  </button>
-                ))}
+              <div className="mt-sm">
+                <SegmentedControl<string>
+                  role="group"
+                  size="sm"
+                  ariaLabel="Lepoajan pikavalinnat"
+                  className="timer-duration-presets-seg"
+                  value={String(restSeconds)}
+                  onChange={(val) => {
+                    if (!isSessionInProgress) setRestSeconds(Number(val));
+                  }}
+                  options={REST_DURATION_PRESETS.map((p) => ({
+                    value: String(p.seconds),
+                    label: p.label,
+                    disabled: isSessionInProgress,
+                  }))}
+                />
               </div>
             </div>
           </div>

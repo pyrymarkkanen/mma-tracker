@@ -132,7 +132,10 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
       >
         <div className="modal-header modal-header-compact">
           <div>
-            <div className="eyebrow">
+            <h2 id={titleId} className="card-title modal-title-reset">
+              {displayTitle}
+            </h2>
+            <p className="exercise-detail-meta">
               {exercise ? (
                 <>
                   {MUSCLE_GROUP_LABELS[exercise.muscleGroup]} &middot;{' '}
@@ -142,10 +145,7 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
               ) : (
                 'Poistettu oma liike'
               )}
-            </div>
-            <h2 id={titleId} className="card-title modal-title-reset">
-              {displayTitle}
-            </h2>
+            </p>
           </div>
 
           <div className="exercise-detail-header-actions">
@@ -283,7 +283,7 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
 
           <div className="exercise-chart-card">
             <div className="exercise-chart-header">
-              <span className="eyebrow">KEHITYS</span>
+              <span className="exercise-chart-title">Kehitys</span>
               <SegmentedControl<ChartMetric>
                 role="group"
                 ariaLabel="Kehityskäyrän mittari"
@@ -308,7 +308,7 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
                 <SvgAreaChart
                   data={chartData}
                   height={200}
-                  margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+                  margin={{ top: 8, right: 24, left: 0, bottom: 0 }}
                   yAxisWidth={40}
                   getLabel={(d) => d.label}
                   getValue={(d) => d[dataKey]}

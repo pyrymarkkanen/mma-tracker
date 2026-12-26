@@ -19,7 +19,6 @@ import { useAuth } from '../context/AuthContext';
 import { useGymWorkoutState } from '../context/GymWorkoutContext';
 import { useTimerSessionActive } from '../context/TimerContext';
 import { useSyncStatus, useToast } from '../context/TrainingContext';
-import { useCardSpotlight } from '../hooks/useCardSpotlight';
 import { useElasticOverscroll } from '../hooks/useElasticOverscroll';
 import { triggerHaptic } from '../utils/haptics';
 import { GymMiniBar } from './gym/GymMiniBar';
@@ -127,7 +126,6 @@ export const Layout: React.FC<LayoutProps> = ({
   } = useSyncStatus();
 
   const mainContentRef = useRef<HTMLElement>(null);
-  useCardSpotlight();
   useElasticOverscroll({
     scrollContainer: 'window',
     contentRef: mainContentRef,
@@ -273,7 +271,6 @@ export const Layout: React.FC<LayoutProps> = ({
               className={`sidebar-nav ${hasSidebarIndicator ? 'has-indicator' : ''}`}
               aria-label="Päänavigaatio"
             >
-              <p className="sidebar-nav-section-label">Valikko</p>
               {hasSidebarIndicator && sidebarIndicator && (
                 <span
                   className={`sidebar-nav-indicator ${

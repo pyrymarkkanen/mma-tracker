@@ -340,13 +340,11 @@ describe('Reflexion App integration', () => {
       expect(
         await screen.findByRole('heading', { name: 'Trendit' }, { timeout: 10000 })
       ).toBeInTheDocument();
-      expect(screen.getByText('Analytiikka · 30 pv')).toBeInTheDocument();
 
       // Wait for lazy TrendsPanel chunk to resolve before querying controls inside it
       const rangeGroup = await screen.findByRole('group', { name: 'Aikaväli' }, { timeout: 10000 });
       expect(rangeGroup).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: '90 pv' }));
-      expect(screen.getByText('Analytiikka · 90 pv')).toBeInTheDocument();
 
       // Telemetry strip region
       expect(screen.getByRole('region', { name: 'Jakson tunnusluvut' })).toBeInTheDocument();
@@ -385,10 +383,10 @@ describe('Reflexion App integration', () => {
 
       // Switch to Voima trends tab and verify 30d default, strength KPIs, Progressive Overload list & ExerciseDetailModal
       fireEvent.click(screen.getByRole('button', { name: '7 pv' }));
-      expect(screen.getByText('Analytiikka · 7 pv')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '7 pv' })).toHaveAttribute('aria-pressed', 'true');
 
       fireEvent.click(screen.getByRole('tab', { name: 'Voima' }));
-      expect(screen.getByText('Analytiikka · 30 pv')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '30 pv' })).toHaveAttribute('aria-pressed', 'true');
 
       const strengthStats = screen.getByRole('region', { name: 'Voimaharjoittelun tunnusluvut' });
       expect(strengthStats).toHaveClass('telemetry-strip');
@@ -402,7 +400,7 @@ describe('Reflexion App integration', () => {
 
       // Explicit 7 pv selection inside Voima remains usable
       fireEvent.click(screen.getByRole('button', { name: '7 pv' }));
-      expect(screen.getByText('Analytiikka · 7 pv')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '7 pv' })).toHaveAttribute('aria-pressed', 'true');
 
       fireEvent.click(screen.getByRole('button', { name: /Back Squat/i }));
       expect(await screen.findByRole('heading', { name: 'Back Squat' })).toBeInTheDocument();

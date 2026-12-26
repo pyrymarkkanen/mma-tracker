@@ -208,7 +208,7 @@ export const HeroTrendCard: React.FC<HeroTrendCardProps> = React.memo(
                 getLabel={(d) => d.weekLabel}
                 getValue={(d) => d.load}
                 getBarColor={(_d, idx, total) =>
-                  idx === total - 1 ? CHART_COLORS.accent : CHART_COLORS.barNeutral
+                  idx === total - 1 ? CHART_COLORS.accent : CHART_COLORS.barCrimson
                 }
                 yTickFormatter={(v) => Number(v).toLocaleString('fi-FI')}
                 maxBarSize={38}
@@ -303,8 +303,8 @@ export const HeroTrendCard: React.FC<HeroTrendCardProps> = React.memo(
               getLabel={(d) => d.weekLabel}
               getBarValue={(d) => d.minutes}
               getLineValue={(d) => d.avgRpe}
-              barColor={CHART_COLORS.barNeutral}
-              lineColor={CHART_COLORS.accent}
+              barColor={CHART_COLORS.barCrimsonSoft}
+              lineColor={CHART_COLORS.labelText}
               maxBarSize={34}
               rightDomainMax={10}
               rightTicks={[2, 4, 6, 8, 10]}

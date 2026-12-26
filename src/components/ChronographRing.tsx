@@ -117,7 +117,7 @@ export const ChronographRing: React.FC<ChronographRingProps> = React.memo(({
           cy={CENTER}
           r={OUTER_RADIUS - 17}
           fill="none"
-          stroke="rgba(255, 255, 255, 0.05)"
+          stroke="rgba(245, 244, 240, 0.08)"
           strokeWidth={1}
         />
 

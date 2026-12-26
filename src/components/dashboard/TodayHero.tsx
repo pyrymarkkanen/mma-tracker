@@ -227,21 +227,21 @@ export const TodayHero: React.FC<TodayHeroProps> = React.memo(
 
           <SmoothCollapse open={editingGoal}>
             <form onSubmit={handleSaveGoal} className="stack-sm">
-              <div className="pill-group">
-                {(goalModeDraft === 'sessions' ? GOAL_SESSION_PRESETS : GOAL_MINUTE_PRESETS).map(
-                  (val) => (
-                    <button
-                      key={val}
-                      type="button"
-                      aria-pressed={goalValueDraft === String(val)}
-                      className={`pill-btn ${goalValueDraft === String(val) ? 'active' : ''}`}
-                      onClick={() => setGoalValueDraft(String(val))}
-                    >
-                      {goalModeDraft === 'sessions' ? `${val} treeniä` : `${val} min`}
-                    </button>
-                  )
-                )}
-              </div>
+              <SegmentedControl<string>
+                role="group"
+                size="sm"
+                ariaLabel="Viikkotavoitteen pikavalinnat"
+                className="timer-goal-presets-seg"
+                value={goalValueDraft}
+                onChange={(val) => setGoalValueDraft(val)}
+                options={(goalModeDraft === 'sessions'
+                  ? GOAL_SESSION_PRESETS
+                  : GOAL_MINUTE_PRESETS
+                ).map((val) => ({
+                  value: String(val),
+                  label: goalModeDraft === 'sessions' ? `${val} treeniä` : `${val} min`,
+                }))}
+              />
               <div className="inline-row">
                 <SegmentedControl<WeeklyGoalMode>
                   role="group"

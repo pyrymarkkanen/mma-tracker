@@ -463,12 +463,10 @@ export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = ({
       <section className="card strength-overload-card" aria-label="Progressive Overload -lista">
         <div className="strength-section-header">
           <div>
-            <div className="eyebrow">
-              {pinnedIds.length > 0
-                ? 'Voimakehitys · Kiinnitetyt'
-                : 'Voimakehitys · Pääliikkeet'}
-            </div>
             <h2 className="card-title">Voimakehitys</h2>
+            <p className="strength-section-meta">
+              {pinnedIds.length > 0 ? 'Kiinnitetyt liikkeet' : 'Pääliikkeet'}
+            </p>
           </div>
           <button
             type="button"
@@ -552,8 +550,8 @@ export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = ({
         <section className="card strength-load-card" aria-label="Viikkokuormitus">
           <div className="strength-section-header">
             <div>
-              <div className="eyebrow">Viimeiset 8 vko · Kiinteä ikkuna</div>
               <h2 className="card-title">Viikkokuormitus</h2>
+              <p className="strength-section-meta">Viimeiset 8 vko</p>
             </div>
 
             <SegmentedControl<WeeklyLoadMetric>
@@ -646,8 +644,8 @@ export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = ({
         <section className="card strength-balance-card" aria-label="Liikesuuntien tasapaino">
           <div className="strength-section-header">
             <div>
-              <div className="eyebrow">Tasapaino · {RANGE_SHORT_LABEL[range]}</div>
               <h2 className="card-title">Liikesuuntien tasapaino</h2>
+              <p className="strength-section-meta">{RANGE_SHORT_LABEL[range]}</p>
             </div>
           </div>
 
@@ -726,13 +724,13 @@ export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = ({
       >
         <div className="modal-header modal-header-compact">
           <div>
-            <div className="eyebrow">
-              Kiinnitä enintään {MAX_PINNED_GYM_EXERCISES} liikettä ({pinnedIds.length}/
-              {MAX_PINNED_GYM_EXERCISES})
-            </div>
             <h2 id="strength-pin-picker-title" className="card-title modal-title-reset">
               Valitse pääliikkeet
             </h2>
+            <p className="strength-section-meta">
+              Kiinnitä enintään {MAX_PINNED_GYM_EXERCISES} liikettä ({pinnedIds.length}/
+              {MAX_PINNED_GYM_EXERCISES})
+            </p>
           </div>
           <button
             type="button"

@@ -605,7 +605,7 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
               <div className="card empty-state gym-empty-workout">
                 <p className="gym-empty-title">Aloita lisäämällä ensimmäinen liike</p>
                 <p className="gym-empty-desc">
-                  Lisää liike kirjastosta, kirjaa sarjat ja kuittaa ne — lepoajastin käynnistyy
+                  Lisää liike kirjastosta, kirjaa sarjat ja kuittaa ne. Lepoajastin käynnistyy
                   automaattisesti.
                 </p>
                 <button

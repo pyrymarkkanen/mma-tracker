@@ -275,7 +275,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
                   >
                     {syncStatus === 'synced' && 'Synkronoitu'}
                     {syncStatus === 'syncing' && 'Synkronoidaan…'}
-                    {syncStatus === 'offline' && 'Offline — jonossa'}
+                    {syncStatus === 'offline' && 'Offline · jonossa'}
                     {syncStatus === 'error' && 'Synkronointivirhe'}
                     {syncStatus === 'local' && 'Paikallinen'}
                   </span>
@@ -283,7 +283,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
               </div>
               <div className="settings-row-desc">
                 {!isConfigured
-                  ? 'Paikallinen tallennus — treenit ja tekniikat säilyvät tässä selaimessa.'
+                  ? 'Paikallinen tallennus. Treenit ja tekniikat säilyvät tässä selaimessa.'
                   : user
                     ? lastSyncedAt
                       ? `Viimeksi synkronoitu ${formatSyncTimestamp(lastSyncedAt)}`
@@ -333,7 +333,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
               <p className="card-subtitle modal-subtitle-reset">
                 Nykyiset paikalliset treenit yhdistetään tilillesi kirjautuessa.
                 {lastSyncedUserId
-                  ? ' Huomio: tämä laite on ollut aiemmin yhdistettynä pilvitiliin — toiselle tilille kirjautuminen korvaa paikallisen välimuistin.'
+                  ? ' Huomio: tämä laite on ollut aiemmin yhdistettynä pilvitiliin. Toiselle tilille kirjautuminen korvaa paikallisen välimuistin.'
                   : ''}
               </p>
             </div>
@@ -350,7 +350,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
               <div className="sync-offline-note">
                 <CloudOff size={14} />
                 <span>
-                  Ei verkkoyhteyttä — muutokset tallennetaan paikallisesti ja synkronoidaan heti
+                  Ei verkkoyhteyttä. Muutokset tallennetaan paikallisesti ja synkronoidaan heti
                   yhteyden palattua.
                 </span>
               </div>
@@ -508,11 +508,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
         <h2 className="settings-section-label">Tallennetut tiedot &amp; varmuuskopiointi</h2>
         <div className="settings-group">
           <div className="settings-row">
-            <div className="settings-summary-pills tabular-nums">
-              <span className="badge">{data.sessions.length} treeniä</span>
-              <span className="badge">{data.techniques.length} tekniikkaa</span>
-              <span className="badge">{data.topics.length} aihealuetta</span>
-              <span className="badge">{preferences.templates.length} treenipohjaa</span>
+            <div className="settings-summary-line tabular-nums">
+              {data.sessions.length} treeniä &middot; {data.techniques.length} tekniikkaa &middot;{' '}
+              {data.topics.length} aihealuetta &middot; {preferences.templates.length} treenipohjaa
             </div>
           </div>
 

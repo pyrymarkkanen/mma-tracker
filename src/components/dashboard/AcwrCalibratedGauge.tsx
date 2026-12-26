@@ -29,12 +29,12 @@ export const ACWR_META: Record<
   elevated: {
     label: 'Kohonnut kuorma',
     toneClass: 'acwr-tone-elevated',
-    hint: 'Kuorma nousussa (1,3–1,5) — huolehdi palautumisesta',
+    hint: 'Kuorma nousussa (1,3–1,5), huolehdi palautumisesta',
   },
   high: {
     label: 'Ylikuormitusriski',
     toneClass: 'acwr-tone-high',
-    hint: 'Terävä kuormituspiikki (> 1,5) — harkitse kevennystä',
+    hint: 'Terävä kuormituspiikki (> 1,5), harkitse kevennystä',
   },
 };
 
@@ -120,7 +120,7 @@ export const AcwrCalibratedGauge: React.FC<AcwrCalibratedGaugeProps> = React.mem
             width={optStart - PAD_X}
             height={14}
             rx={2}
-            fill="rgba(255, 255, 255, 0.03)"
+            fill="rgba(245, 244, 240, 0.04)"
           />
           <rect
             x={optStart}
@@ -128,14 +128,14 @@ export const AcwrCalibratedGauge: React.FC<AcwrCalibratedGaugeProps> = React.mem
             width={optEnd - optStart}
             height={18}
             rx={2}
-            fill="rgba(52, 168, 123, 0.14)"
+            fill="rgba(52, 211, 153, 0.16)"
           />
           <rect
             x={optEnd}
             y={15}
             width={elevEnd - optEnd}
             height={14}
-            fill="rgba(217, 155, 38, 0.10)"
+            fill="rgba(245, 158, 11, 0.14)"
           />
           <rect
             x={elevEnd}
@@ -143,7 +143,7 @@ export const AcwrCalibratedGauge: React.FC<AcwrCalibratedGaugeProps> = React.mem
             width={maxEnd - elevEnd}
             height={14}
             rx={2}
-            fill="rgba(201, 74, 90, 0.12)"
+            fill="rgba(244, 63, 94, 0.18)"
           />
 
           {/* Bracketed optimal zone edges */}
@@ -152,7 +152,7 @@ export const AcwrCalibratedGauge: React.FC<AcwrCalibratedGaugeProps> = React.mem
             y1={10}
             x2={optStart}
             y2={33}
-            stroke="rgba(52, 168, 123, 0.55)"
+            stroke="rgba(52, 211, 153, 0.65)"
             strokeWidth={1.2}
           />
           <line
@@ -160,7 +160,7 @@ export const AcwrCalibratedGauge: React.FC<AcwrCalibratedGaugeProps> = React.mem
             y1={10}
             x2={optEnd}
             y2={33}
-            stroke="rgba(52, 168, 123, 0.55)"
+            stroke="rgba(52, 211, 153, 0.65)"
             strokeWidth={1.2}
           />
 

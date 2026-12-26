@@ -5,7 +5,7 @@ export type AppTheme = 'default' | 'amoled';
 export const THEME_STORAGE_KEY = 'reflexion_theme_v1';
 
 export const THEME_META_COLORS: Record<AppTheme, string> = {
-  default: '#131315',
+  default: '#0B0B0D',
   amoled: '#000000',
 };
 

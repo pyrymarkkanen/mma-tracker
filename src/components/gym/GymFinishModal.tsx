@@ -197,10 +197,10 @@ export const GymFinishModal: React.FC<GymFinishModalProps> = ({ open, onClose })
       <Modal open={open} onClose={onClose} labelledBy={titleId} cardClassName="modal-card-wide">
       <div className="modal-header modal-header-compact">
         <div>
-          <div className="eyebrow">{isEdit ? 'Muokkaa salitreeniä' : 'Treeni valmis'}</div>
           <h2 id={titleId} className="card-title modal-title-reset">
             {workoutSnapshot.name}
           </h2>
+          <p className="gym-finish-subtitle">{isEdit ? 'Muokkaa salitreeniä' : 'Treeni valmis'}</p>
         </div>
         <button
           type="button"
@@ -287,7 +287,7 @@ export const GymFinishModal: React.FC<GymFinishModalProps> = ({ open, onClose })
           <div className="section-head">
             <legend className="field-label field-label-inline">Rasitus (RPE)</legend>
             <span className="rpe-readout tabular-nums" style={{ color: rpeInfo.color }}>
-              {rpe}/10 &mdash; {rpeInfo.label}
+              {rpe}/10 &middot; {rpeInfo.label}
             </span>
           </div>
           <div className="rpe-grid" role="group" aria-label="Valitse RPE">

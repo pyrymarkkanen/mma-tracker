@@ -27,7 +27,7 @@ export const WeekRhythmStrip: React.FC<WeekRhythmStripProps> = React.memo(
               title={
                 sessionsThisWeek > 0
                   ? `${currentWeekStreak} viikon putki varmistettu tälle viikolle`
-                  : `${currentWeekStreak} viikon putki — treenaa tällä viikolla säilyttääksesi putken`
+                  : `${currentWeekStreak} viikon putki, treenaa tällä viikolla säilyttääksesi putken`
               }
               aria-label={
                 sessionsThisWeek > 0
@@ -60,8 +60,8 @@ export const WeekRhythmStrip: React.FC<WeekRhythmStripProps> = React.memo(
             const ariaLabel = day.isFuture
               ? `${day.shortLabel} ${dateDisplay}: tuleva päivä`
               : hasTraining
-                ? `${day.shortLabel} ${dateDisplay}: ${day.sessionCount} treeniä, ${day.minutes} min, max RPE ${day.maxRpe} — kirjaa lisää`
-                : `${day.shortLabel} ${dateDisplay}: Ei treenejä — kirjaa treeni`;
+                ? `${day.shortLabel} ${dateDisplay}: ${day.sessionCount} treeniä, ${day.minutes} min, max RPE ${day.maxRpe}: kirjaa lisää`
+                : `${day.shortLabel} ${dateDisplay}: Ei treenejä, kirjaa treeni`;
 
             return (
               <button

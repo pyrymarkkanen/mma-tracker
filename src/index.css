@@ -1,70 +1,70 @@
 :root {
-  --bg-sidebar: #0d0d0f;
-  --bg-base: #131315;
-  --bg-surface: #1a1a1d;
-  --bg-elevated: #222226;
-  --bg-hover: #2a2a2f;
-  --bg-row-hover: #0c0c0f;
-  --bg-bottom-nav: rgba(10, 10, 12, 0.86);
-  --bg-floating: rgba(18, 18, 20, 0.94);
-  --bg-overlay-bar: rgba(12, 12, 14, 0.94);
-  --bg-modal-backdrop: rgba(0, 0, 0, 0.78);
-  --bar-neutral: #3a3a40;
-  --border-subtle: rgba(239, 238, 233, 0.06);
-  --border-default: rgba(239, 238, 233, 0.10);
-  --border-strong: rgba(239, 238, 233, 0.16);
-  --card-top-highlight: rgba(239, 238, 233, 0.06);
+  --bg-sidebar: #08080A;
+  --bg-base: #0B0B0D;
+  --bg-surface: #121215;
+  --bg-elevated: #19191D;
+  --bg-hover: #212127;
+  --bg-row-hover: #141418;
+  --bg-bottom-nav: rgba(8, 8, 10, 0.94);
+  --bg-floating: rgba(15, 15, 18, 0.96);
+  --bg-overlay-bar: rgba(10, 10, 12, 0.96);
+  --bg-modal-backdrop: rgba(0, 0, 0, 0.84);
+  --bar-neutral: #2B2B31;
+  --border-subtle: rgba(245, 244, 240, 0.08);
+  --border-default: rgba(245, 244, 240, 0.14);
+  --border-strong: rgba(245, 244, 240, 0.24);
+  --card-top-highlight: transparent;
 
-  --text-primary: #efeee9;
-  --text-secondary: #a1a09a;
-  --text-muted: #86857f;
+  --text-primary: #F5F4F0;
+  --text-secondary: #A6A5A0;
+  --text-muted: #84837E;
 
-  --cta-bg: #efeee9;
-  --cta-bg-hover: #f7f6f2;
-  --cta-ink: #111113;
+  --cta-bg: #F5F4F0;
+  --cta-bg-hover: #FFFFFF;
+  --cta-ink: #0B0B0D;
 
-  --accent: #d99a2e;
-  --accent-hover: #e5aa3f;
-  --accent-strong: #b87f1e;
-  --accent-soft: rgba(217, 154, 46, 0.13);
-  --accent-border: rgba(217, 154, 46, 0.30);
-  --accent-glow: rgba(217, 154, 46, 0.16);
-  --accent-text: #e5b454;
-  --on-accent: #111113;
+  --accent: #E6392E;
+  --accent-hover: #F04E42;
+  --accent-strong: #C82B21;
+  --accent-soft: rgba(230, 57, 46, 0.14);
+  --accent-border: rgba(230, 57, 46, 0.36);
+  --accent-glow: rgba(230, 57, 46, 0.22);
+  --accent-text: #FF6B5E;
+  --on-accent: #F5F4F0;
 
-  --gold: #d99a2e;
-  --gold-soft: rgba(217, 154, 46, 0.13);
-  --gold-glow: rgba(217, 154, 46, 0.16);
-  --gold-text: #e5b454;
+  --gold: #F59E0B;
+  --gold-soft: rgba(245, 158, 11, 0.14);
+  --gold-glow: rgba(245, 158, 11, 0.20);
+  --gold-text: #FBBF24;
 
-  --success: #4cc38a;
-  --success-soft: rgba(76, 195, 138, 0.12);
-  --success-text: #6cd4a1;
-  --warning: #d99a2e;
-  --warning-soft: rgba(217, 154, 46, 0.13);
-  --warning-text: #e5b454;
-  --info: #efeee9;
-  --info-soft: rgba(239, 238, 233, 0.08);
-  --info-text: #efeee9;
-  --rest-cool: #7e7d78;
-  --rest-cool-text: #a1a09a;
-  --danger: #e5484d;
-  --danger-soft: rgba(229, 72, 77, 0.13);
-  --danger-text: #f07b7f;
+  --success: #34D399;
+  --success-soft: rgba(52, 211, 153, 0.13);
+  --success-text: #5EEAD4;
+  --warning: #F59E0B;
+  --warning-soft: rgba(245, 158, 11, 0.13);
+  --warning-text: #FBBF24;
+  --info: #F5F4F0;
+  --info-soft: rgba(245, 244, 240, 0.08);
+  --info-text: #F5F4F0;
+  --rest-cool: #7A7975;
+  --rest-cool-text: #A6A5A0;
+  --danger: #F43F5E;
+  --danger-soft: rgba(244, 63, 94, 0.14);
+  --danger-text: #FB7185;
 
-  --radius-xs: 6px;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
   --radius-full: 9999px;
 
-  --fs-xs: 12px;
-  --fs-sm: 12px;
+  --fs-xs: 13px;
+  --fs-sm: 13px;
   --fs-md: 13px;
-  --fs-base: 14px;
-  --fs-lg: 16px;
+  --fs-base: 15px;
+  --fs-lg: 18px;
   --fs-xl: 18px;
-  --fs-2xl: 28px;
+  --fs-2xl: 34px;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -78,28 +78,28 @@
   --dur-med: 220ms;
   --dur-slow: 340ms;
 
-  --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-display: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-data: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-display: 'Barlow Condensed', 'Inter', sans-serif;
+  --font-data: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
 :root[data-theme='amoled'] {
   --bg-sidebar: #000000;
   --bg-base: #000000;
-  --bg-surface: #0a0a0b;
-  --bg-elevated: #141416;
-  --bg-hover: #1e1e22;
-  --bg-row-hover: #0e0e11;
-  --bg-bottom-nav: rgba(0, 0, 0, 0.90);
-  --bg-floating: rgba(10, 10, 11, 0.96);
-  --bg-overlay-bar: rgba(0, 0, 0, 0.94);
-  --bg-modal-backdrop: rgba(0, 0, 0, 0.86);
-  --border-subtle: rgba(239, 238, 233, 0.09);
-  --border-default: rgba(239, 238, 233, 0.14);
-  --border-strong: rgba(239, 238, 233, 0.22);
-  --card-top-highlight: rgba(239, 238, 233, 0.08);
-  --bar-neutral: #2c2c32;
+  --bg-surface: #09090B;
+  --bg-elevated: #111114;
+  --bg-hover: #1A1A1F;
+  --bg-row-hover: #0E0E11;
+  --bg-bottom-nav: rgba(0, 0, 0, 0.94);
+  --bg-floating: rgba(9, 9, 11, 0.96);
+  --bg-overlay-bar: rgba(0, 0, 0, 0.96);
+  --bg-modal-backdrop: rgba(0, 0, 0, 0.88);
+  --border-subtle: rgba(245, 244, 240, 0.11);
+  --border-default: rgba(245, 244, 240, 0.18);
+  --border-strong: rgba(245, 244, 240, 0.28);
+  --card-top-highlight: transparent;
+  --bar-neutral: #26262C;
 }
 
 * {
@@ -138,9 +138,9 @@ body {
 }
 
 .tabular-nums {
-  font-family: var(--font-data);
+  font-family: inherit;
   font-variant-numeric: tabular-nums;
-  font-feature-settings: 'tnum' 1, 'zero' 0;
+  font-feature-settings: 'tnum' 1;
 }
 
 button,
@@ -1502,15 +1502,15 @@ body.keyboard-open .sticky-action-bar {
 }
 
 .heatmap-level-1 {
-  background: rgba(217, 154, 46, 0.22);
+  background: rgba(230, 57, 46, 0.24);
 }
 
 .heatmap-level-2 {
-  background: rgba(217, 154, 46, 0.42);
+  background: rgba(230, 57, 46, 0.46);
 }
 
 .heatmap-level-3 {
-  background: rgba(217, 154, 46, 0.68);
+  background: rgba(230, 57, 46, 0.72);
 }
 
 .heatmap-level-4 {
@@ -6325,6 +6325,15 @@ body.keyboard-open .sticky-action-bar {
   display: none;
 }
 
+.mono-filter-pills {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.mono-filter-pills::-webkit-scrollbar {
+  display: none;
+}
+
 .mono-filter-pill {
   display: inline-flex;
   align-items: center;
@@ -10959,5 +10968,1240 @@ body:has(> .timer-focus-mode) {
   ::view-transition-old(gym-surface),
   ::view-transition-new(gym-surface) {
     animation: none !important;
+  }
+}
+
+/* ==========================================================================
+   Fight-Night High Contrast — Phase 1 Vertical Slice
+   Matte Ink + Chalk + Vermilion, Editorial Hairlines & Open Canvas
+   ========================================================================== */
+
+/* Disable cursor spotlight hover glows across cards */
+.card::before,
+.card::after,
+.today-hero-canvas::before,
+.today-hero-canvas::after,
+.card[data-spot="on"]::after,
+.today-hero-canvas[data-spot="on"]::after {
+  display: none !important;
+  opacity: 0 !important;
+}
+
+/* Typography & display hierarchy */
+.page-title {
+  font-family: var(--font-display);
+  font-size: clamp(2.1rem, 4vw, 2.75rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.page-title-muted {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.brand-wordmark {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+/* Sidebar & Mobile bottom bar */
+.sidebar {
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--border-subtle);
+}
+
+.sidebar-cta-btn {
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.sidebar-cta-btn:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--on-accent);
+}
+
+.sidebar-nav-indicator {
+  background: var(--accent-soft);
+  border-radius: var(--radius-sm);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.sidebar-nav-btn {
+  font-size: 14px;
+  font-weight: 500;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+}
+
+.sidebar-nav-btn.active {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.sidebar-nav-btn.active svg {
+  color: var(--accent-text);
+}
+
+.bottom-nav {
+  background: var(--bg-bottom-nav);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.bottom-nav-btn {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.bottom-nav-btn.active {
+  color: var(--text-primary);
+}
+
+.bottom-nav-btn.active svg {
+  color: var(--accent-text);
+}
+
+.bottom-nav-fab {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+
+/* Primary & secondary buttons */
+.btn-primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+  border-radius: var(--radius-sm);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--on-accent);
+}
+
+.btn-secondary {
+  border-radius: var(--radius-sm);
+}
+
+/* Segmented controls */
+.segmented-control {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.segmented-btn-indicator {
+  background: var(--bg-elevated);
+  border-radius: var(--radius-xs);
+  box-shadow: none;
+}
+
+.segmented-btn {
+  font-size: 13px;
+}
+
+/* Tänään — Open Canvas Daily Instrument Sheet */
+.today-hero-canvas {
+  background: var(--bg-surface);
+  border: none;
+  border-top: 1px solid var(--border-default);
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+
+.today-hero-divider {
+  background: var(--border-subtle);
+}
+
+.hero-section-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  letter-spacing: 0;
+}
+
+.today-goal-value,
+.acwr-gauge-readout {
+  font-family: var(--font-display);
+  font-size: clamp(2.5rem, 5vw, 3.5rem);
+  font-weight: 700;
+  line-height: 0.96;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.today-goal-unit {
+  font-size: 15px;
+  color: var(--text-secondary);
+}
+
+.today-goal-segment {
+  background: var(--bar-neutral);
+  border-radius: 3px;
+}
+
+.today-goal-segment.is-filled,
+.today-goal-scale-fill {
+  background: var(--accent);
+}
+
+.today-goal-scale.is-reached .today-goal-segment.is-filled,
+.today-goal-scale.is-reached .today-goal-scale-fill {
+  background: var(--success);
+}
+
+.today-goal-stats,
+.today-goal-context,
+.acwr-gauge-telemetry,
+.acwr-gauge-hint {
+  font-size: 13px;
+}
+
+.acwr-scale-label {
+  font-size: 11px;
+  font-family: var(--font-sans);
+  fill: var(--text-muted);
+}
+
+.acwr-scale-label-opt {
+  fill: var(--success);
+}
+
+/* Strip decorative pill capsules in Today & Trends into plain typographic status labels */
+.acwr-status-pill,
+.hero-acwr-ratio-pill,
+.heatmap-stat-pill,
+.strength-balance-pill,
+.strength-overload-badge,
+.week-rhythm-card .badge,
+.focus-chip-age,
+.focus-chip-fresh,
+.focus-chip-rusty {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.acwr-status-pill.acwr-tone-optimal {
+  color: var(--success-text);
+}
+
+.acwr-status-pill.acwr-tone-elevated {
+  color: var(--warning-text);
+}
+
+.acwr-status-pill.acwr-tone-high {
+  color: var(--danger-text);
+}
+
+.acwr-status-pill.acwr-tone-muted {
+  color: var(--text-secondary);
+}
+
+.today-secondary-grid .card,
+.today-secondary-grid .week-rhythm-card,
+.today-secondary-grid .focus-brief-card {
+  background: transparent;
+  border: none;
+  border-top: 1px solid var(--border-subtle);
+  border-radius: 0;
+  padding: 20px 0 0;
+  box-shadow: none;
+}
+
+.today-secondary-grid .card-title {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.week-rhythm-bar-fill {
+  background: var(--accent);
+  border-radius: 2px;
+}
+
+.week-rhythm-weekday,
+.week-rhythm-minutes {
+  font-size: 13px;
+}
+
+.focus-tech-chip {
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  padding: 6px 0;
+}
+
+/* Trendit — Editorial Hairlines & Open Analytics */
+.telemetry-strip {
+  background: transparent;
+  border: none;
+  border-top: 1px solid var(--border-default);
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.telemetry-strip-cell {
+  background: transparent;
+  border-color: var(--border-subtle);
+}
+
+.telemetry-cell-label {
+  font-size: 13px;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.telemetry-cell-value {
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 3.4vw, 2.4rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.telemetry-cell-sub {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.telemetry-delta {
+  font-size: 13px;
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+}
+
+.hero-trend-card,
+.activity-heatmap-card,
+.strength-overload-card,
+.strength-load-card,
+.strength-balance-card {
+  background: var(--bg-surface);
+  border: none;
+  border-top: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+
+.hero-trend-card .card-title,
+.activity-heatmap-card .card-title,
+.strength-overload-card .card-title,
+.strength-load-card .card-title,
+.strength-balance-card .card-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 2.6vw, 1.85rem);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+}
+
+.hero-legend-swatch-sapphire {
+  background: rgba(230, 57, 46, 0.65);
+}
+
+.hero-legend-swatch-gold {
+  background: var(--text-primary);
+}
+
+.trends-tooltip {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+}
+
+/* Ajastin — Fight-Night Chronograph Stage */
+.timer-stage-card,
+.timer-card {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.timer-instrument .timer-clock,
+.timer-clock {
+  font-family: var(--font-display);
+  font-size: clamp(4.2rem, 13vw, 6.2rem);
+  font-weight: 700;
+  line-height: 0.92;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.timer-phase-label,
+.timer-shortcut-hint,
+.keycap {
+  font-size: 13px;
+}
+
+.timer-phase-badge,
+.timer-round-pill {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.chronograph-tone-work .chronograph-tick.is-lit {
+  stroke: var(--accent);
+}
+
+.chronograph-tone-warning .chronograph-tick.is-lit {
+  stroke: var(--warning);
+}
+
+.chronograph-tone-rest .chronograph-tick.is-lit {
+  stroke: var(--text-secondary);
+}
+
+.chronograph-tone-finished .chronograph-tick.is-lit {
+  stroke: var(--success);
+}
+
+.chronograph-tick.is-dim {
+  stroke: rgba(245, 244, 240, 0.12);
+}
+
+.timer-goal-presets-seg,
+.timer-duration-presets-seg {
+  width: 100%;
+}
+
+.strength-section-meta {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+/* ==========================================================================
+   Fight-Night High Contrast — Phase 2 Views
+   Kirjasto, Historia, QuickLog, Salitila, Asetukset
+   ========================================================================== */
+
+/* Shared Modals & Sheets */
+.modal-card,
+.modal-card-wide,
+.modal-card-sheet {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  box-shadow: none;
+}
+
+.modal-header {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.modal-title-reset,
+.quicklog-sheet-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+}
+
+.field-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.page-subtitle {
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+/* --- 1. Kirjasto (Laji & Voima + Detail Modals) --- */
+.tech-kpi-strip {
+  background: transparent;
+  border: none;
+  border-top: 1px solid var(--border-default);
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.tech-kpi-tablist {
+  background: transparent;
+  border: none;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.tech-kpi-tablist::-webkit-scrollbar {
+  display: none;
+}
+
+.tech-kpi-pill {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.tech-kpi-pill-indicator {
+  inset: 0;
+  background: var(--bg-elevated);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-xs);
+  box-shadow: none;
+}
+
+.tech-kpi-count {
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text-primary);
+}
+
+.tech-kpi-count.is-crimson {
+  color: var(--danger-text);
+}
+
+.tech-kpi-count.is-amber {
+  color: var(--warning-text);
+}
+
+.tech-kpi-label {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.tech-kpi-pill.active .tech-kpi-label {
+  color: var(--text-primary);
+}
+
+.tech-canvas-groups {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.tech-topic-section {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.tech-topic-header {
+  background: transparent;
+  border: none;
+  padding-inline: 0;
+}
+
+.tech-topic-header:hover {
+  background: transparent;
+  color: var(--text-primary);
+}
+
+.tech-topic-header-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.tech-topic-header-count,
+.gym-toolbar-count {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.tech-row-surface,
+.gym-lib-row-surface {
+  background: var(--bg-app);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+:root[data-theme='amoled'] .tech-row-surface,
+:root[data-theme='amoled'] .gym-lib-row-surface {
+  background: #000000;
+}
+
+.tech-row-title-btn {
+  font-size: 15px;
+  color: var(--text-primary);
+}
+
+.tech-row-sub,
+.tech-row-freshness,
+.tech-row-stance-btn,
+.tech-row-link {
+  font-size: 13px;
+}
+
+.tech-row-freshness.is-rusty {
+  color: var(--danger-text);
+}
+
+.tech-row-focus-dot {
+  background: var(--accent);
+}
+
+.proficiency-bars-rusty span.filled {
+  background: var(--danger);
+}
+
+.proficiency-bars-gold span.filled {
+  background: var(--warning);
+}
+
+.proficiency-bars-mono span.filled {
+  background: var(--text-primary);
+}
+
+.tech-row-swipe-focus {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.tech-row-swipe-log {
+  background: var(--success);
+  color: #0b0b0d;
+}
+
+.filter-count-badge {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 12px;
+}
+
+/* ExerciseDetailModal */
+.exercise-detail-meta {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.exercise-chart-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.pr-grid {
+  gap: 0;
+  border-top: 1px solid var(--border-default);
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
+}
+
+.pr-card {
+  background: transparent;
+  border: none;
+  border-right: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.pr-card-label,
+.pr-card-sub {
+  font-size: 13px;
+}
+
+.pr-card-val {
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.05;
+  color: var(--text-primary);
+}
+
+.exercise-chart-card {
+  background: transparent;
+  border: none;
+  border-top: 1px solid var(--border-subtle);
+  border-radius: 0;
+  box-shadow: none;
+  padding-inline: 0;
+}
+
+.exercise-history-entry {
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  box-shadow: none;
+  padding-inline: 0;
+}
+
+.exercise-history-set-pill {
+  background: transparent;
+  border: none;
+  padding: 0 8px 0 0;
+  border-radius: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.exercise-history-set-pill.is-warmup {
+  color: var(--text-muted);
+}
+
+.exercise-history-set-pill.is-drop,
+.exercise-history-set-pill.is-failure {
+  color: var(--accent-text);
+}
+
+/* --- 2. Historia (Timeline & Session Cards) --- */
+.mono-filter-pills {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.mono-filter-pills::-webkit-scrollbar {
+  display: none;
+}
+
+.mono-filter-pill {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.mono-filter-pill:hover {
+  border-color: var(--border-default);
+  color: var(--text-primary);
+}
+
+.mono-filter-pill.active {
+  background: rgba(230, 57, 46, 0.14);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.week-group-mono {
+  background: transparent;
+  border: none;
+  border-top: 1px solid var(--border-default);
+  border-radius: 0;
+  padding: 12px 0 6px;
+}
+
+.week-group-mono-code {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--text-primary);
+}
+
+.week-group-mono-range,
+.week-group-mono-summary {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.timeline-list-mono {
+  gap: 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.session-card-mono {
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  border-left: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.session-card-mono::before {
+  display: none;
+}
+
+.session-card-mono.expanded {
+  background: var(--bg-surface);
+}
+
+.session-date,
+.session-duration {
+  font-size: 15px;
+  color: var(--text-primary);
+}
+
+.session-card-mono-meta,
+.session-card-mono-preview,
+.session-card-rpe-val,
+.session-card-load-val,
+.session-details-metrics,
+.session-gym-ex-summary {
+  font-size: 13px;
+}
+
+.session-card-rpe-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.session-rpe-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--text-secondary);
+}
+
+.session-card-mono[data-intensity='light'] .session-card-rpe-val {
+  color: var(--success-text);
+}
+
+.session-card-mono[data-intensity='light'] .session-rpe-dot {
+  background: var(--success);
+}
+
+.session-card-mono[data-intensity='moderate'] .session-card-rpe-val {
+  color: var(--text-primary);
+}
+
+.session-card-mono[data-intensity='moderate'] .session-rpe-dot {
+  background: var(--text-secondary);
+}
+
+.session-card-mono[data-intensity='hard'] .session-card-rpe-val {
+  color: var(--warning-text);
+}
+
+.session-card-mono[data-intensity='hard'] .session-rpe-dot {
+  background: var(--warning);
+}
+
+.session-card-mono[data-intensity='max'] .session-card-rpe-val {
+  color: var(--accent-text);
+}
+
+.session-card-mono[data-intensity='max'] .session-rpe-dot {
+  background: var(--accent);
+}
+
+.session-card-load-val {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+/* --- 3. QuickLog (MMA Logging Sheet) --- */
+.quicklog-sheet-header {
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.quicklog-sheet-title {
+  font-size: 1.65rem;
+  line-height: 1.05;
+}
+
+.quicklog-sheet-footer,
+.sticky-action-bar {
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border-subtle);
+  box-shadow: none;
+}
+
+.sticky-summary-main,
+.sticky-summary-meta {
+  font-size: 13px;
+}
+
+.active-focus-reminder,
+.draft-restored-bar,
+.rounds-box,
+.quicklog-disclosure {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+}
+
+.quicklog-disclosure-trigger .badge {
+  background: transparent;
+  border: none;
+  padding: 0;
+  border-radius: 0;
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.template-pill {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+}
+
+.pill-btn,
+.pill-btn-compact {
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  box-shadow: none;
+}
+
+.pill-btn.active {
+  background: rgba(230, 57, 46, 0.14);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.rpe-btn {
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.rpe-readout {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* --- 4. Salitila (Gym Pickers, Overlay & Finish Modal) --- */
+.workout-type-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+}
+
+.workout-type-card:hover {
+  border-color: var(--accent);
+}
+
+.workout-type-icon-mma {
+  background: rgba(230, 57, 46, 0.14);
+  color: var(--accent);
+}
+
+.workout-type-icon-gym {
+  background: rgba(245, 244, 240, 0.08);
+  color: var(--text-primary);
+}
+
+.workout-type-live-pill {
+  background: transparent;
+  border: none;
+  padding: 0;
+  border-radius: 0;
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.gym-routines-section-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.gym-routine-card {
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  box-shadow: none;
+  padding-inline: 0;
+}
+
+.gym-routine-card-meta {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.gym-overlay-expanded {
+  background: var(--bg-app);
+  border-top: 1px solid var(--border-default);
+}
+
+:root[data-theme='amoled'] .gym-overlay-expanded {
+  background: #000000;
+}
+
+.gym-overlay-top {
+  background: var(--bg-app);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+:root[data-theme='amoled'] .gym-overlay-top {
+  background: #000000;
+}
+
+.gym-overlay-name-input {
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+}
+
+.gym-overlay-subline {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.gym-rest-banner {
+  background: var(--bg-elevated);
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.gym-rest-banner-progress-fill {
+  background: var(--accent);
+}
+
+.gym-rest-banner-clock {
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.gym-exercise-card {
+  background: var(--bg-surface);
+  border: none;
+  border-top: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+}
+
+.gym-set-head {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.gym-set-row.is-completed .gym-set-row-fill {
+  background: rgba(52, 211, 153, 0.12);
+}
+
+.gym-live-pr-badge {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-radius: 3px;
+}
+
+.gym-mini-bar {
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border-default);
+  box-shadow: none;
+}
+
+.gym-mini-live-dot {
+  background: var(--accent);
+}
+
+.gym-mini-rest-pill {
+  background: rgba(230, 57, 46, 0.16);
+  border: none;
+  color: var(--accent-text);
+  font-size: 13px;
+}
+
+.gym-muscle-chips {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding-bottom: 2px;
+}
+
+.gym-muscle-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.gym-muscle-chips .pill-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.gym-finish-subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.gym-finish-summary-grid {
+  background: transparent;
+  border: none;
+  border-top: 1px solid var(--border-default);
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  gap: 0;
+}
+
+.gym-finish-stat {
+  background: transparent;
+  border: none;
+  border-right: 1px solid var(--border-subtle);
+  border-radius: 0;
+}
+
+.gym-finish-stat:last-child {
+  border-right: none;
+}
+
+.gym-finish-stat-label {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.gym-finish-stat-val {
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.gym-pr-banner {
+  background: rgba(230, 57, 46, 0.12);
+  border: 1px solid rgba(230, 57, 46, 0.35);
+  border-radius: var(--radius-sm);
+}
+
+.gym-pr-chip {
+  background: transparent;
+  border: none;
+  padding: 0;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+/* --- 5. Asetukset (Settings) --- */
+.settings-section-label {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-secondary);
+}
+
+.settings-section-label-danger {
+  color: var(--danger-text);
+}
+
+.settings-group {
+  background: var(--bg-surface);
+  border: none;
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+}
+
+.settings-group-danger {
+  border-top: 1px solid var(--danger);
+}
+
+.settings-row {
+  border-bottom-color: var(--border-subtle);
+}
+
+.settings-row-desc {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.settings-row-title-row .badge {
+  background: transparent;
+  border: none;
+  padding: 0;
+  border-radius: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.settings-row-title-row .badge-success {
+  color: var(--success-text);
+}
+
+.settings-row-title-row .badge-warn {
+  color: var(--warning-text);
+}
+
+.settings-row-title-row .badge-danger {
+  color: var(--danger-text);
+}
+
+.settings-row-title-row .badge-info {
+  color: var(--text-secondary);
+}
+
+.settings-summary-line {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 767px) {
+  .page-title {
+    font-size: clamp(1.9rem, 8vw, 2.35rem);
+  }
+
+  .week-rhythm-grid {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .week-rhythm-day {
+    min-width: 0;
+    padding-inline: 2px;
+  }
+
+  .history-filter-bar,
+  .quicklog-input-pills-row,
+  .settings-row,
+  .gym-set-row {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .pr-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tech-kpi-tablist {
+    gap: 2px;
+  }
+
+  .tech-kpi-pill {
+    padding: 8px 8px;
+    min-width: 0;
+  }
+
+  .tech-kpi-label {
+    font-size: 12px;
+    white-space: nowrap;
   }
 }

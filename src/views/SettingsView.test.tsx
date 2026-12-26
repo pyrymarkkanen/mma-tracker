@@ -205,7 +205,7 @@ describe('SettingsView sign-out confirmation', () => {
       fireEvent.click(graphiteBtn);
       expect(graphiteBtn).toHaveAttribute('aria-pressed', 'true');
       expect(document.documentElement.getAttribute('data-theme')).toBeNull();
-      expect(themeMeta.getAttribute('content')).toBe('#131315');
+      expect(themeMeta.getAttribute('content')).toBe('#0B0B0D');
       expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('default');
     } finally {
       themeMeta.remove();

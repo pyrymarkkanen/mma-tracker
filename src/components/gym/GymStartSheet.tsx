@@ -43,7 +43,6 @@ export const GymStartSheet: React.FC<GymStartSheetProps> = ({ open, onClose }) =
         <div className="gym-start-sheet-content">
           <div className="modal-header modal-header-compact">
             <div>
-              <div className="eyebrow">Kuntosali</div>
               <h2 id={titleId} className="card-title modal-title-reset">
                 Aloita salitreeni
               </h2>
@@ -71,7 +70,7 @@ export const GymStartSheet: React.FC<GymStartSheetProps> = ({ open, onClose }) =
           </button>
 
           <div className="gym-routines-section-header">
-            <span className="eyebrow">Omat rutiinit</span>
+            <h3 className="gym-routines-section-title">Omat rutiinit</h3>
             <button
               type="button"
               className="btn btn-ghost btn-sm"
