@@ -12,7 +12,30 @@ const SHEET_DRAG_HANDLE_SELECTOR =
 const EXIT_DURATION_MS = 190;
 
 const openModalStack: string[] = [];
+const bodyScrollLockTokens = new Set<string>();
 let savedBodyOverflow: string | null = null;
+
+export function acquireBodyScrollLock(token: string): void {
+  if (typeof document === 'undefined') return;
+  if (bodyScrollLockTokens.size === 0) {
+    savedBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+  }
+  bodyScrollLockTokens.add(token);
+}
+
+export function releaseBodyScrollLock(token: string): void {
+  if (typeof document === 'undefined') return;
+  if (!bodyScrollLockTokens.delete(token)) return;
+  if (bodyScrollLockTokens.size === 0) {
+    document.body.style.overflow = savedBodyOverflow ?? '';
+    savedBodyOverflow = null;
+  }
+}
+
+export function hasOpenModal(): boolean {
+  return openModalStack.length > 0;
+}
 
 interface ModalProps {
   open: boolean;
@@ -112,10 +135,7 @@ export const Modal: React.FC<ModalProps> = ({
     if (!open) return;
 
     const previouslyFocused = document.activeElement as HTMLElement | null;
-    if (openModalStack.length === 0 && typeof document !== 'undefined') {
-      savedBodyOverflow = document.body.style.overflow;
-      document.body.style.overflow = 'hidden';
-    }
+    acquireBodyScrollLock(modalId);
     if (!openModalStack.includes(modalId)) {
       openModalStack.push(modalId);
     }
@@ -161,10 +181,7 @@ export const Modal: React.FC<ModalProps> = ({
       if (idx !== -1) {
         openModalStack.splice(idx, 1);
       }
-      if (openModalStack.length === 0 && typeof document !== 'undefined') {
-        document.body.style.overflow = savedBodyOverflow ?? '';
-        savedBodyOverflow = null;
-      }
+      releaseBodyScrollLock(modalId);
       if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
         previouslyFocused.focus();
       }

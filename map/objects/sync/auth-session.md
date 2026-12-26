@@ -3,8 +3,8 @@ type: object
 cluster: sync
 universe: live
 status: verified
-verified_at: 2026-12-13
-verified_ref: redesign/oura-whoop
+verified_at: 2026-12-26
+verified_ref: debug-audit-2026-12-26
 description: Supabase-asiakas (src/lib/supabase.ts) ja autentikaatiokonteksti (AuthContext)
 entity: src/context/AuthContext.tsx
 ---
@@ -22,7 +22,7 @@ Sovelluksen on toimittava 100 % paikallisesti ilman ympäristömuuttujia. Siksi 
 - Env-muuttujat: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` (`src/vite-env.d.ts:3-6`, `.env.example`)
 - `isSupabaseConfigured: boolean`, `getSupabase: () => Promise<SupabaseClient | null>`
 - `AuthContextValue`: `user`, `session`, `authLoading`, `isConfigured`, `signIn`, `signUp`, `resetPassword`, `signOut`
-- `signUp` laskee `emailRedirectTo`:n `import.meta.env.BASE_URL`:n avulla (toimii sekä paikallisesti että `/mma-tracker/`-polussa)
+- `signOut` tarkistaa Supabasen virheen, palaa tarvittaessa `scope: 'local'` -uloskirjautumiseen ja tyhjentää React-istunnon (`setSession(null)`) aina `finally`-lohkossa.
 
 Citations: `src/lib/supabase.ts:3-16`, `src/context/AuthContext.tsx:10-46`, `src/context/AuthContext.tsx:48-149`
 

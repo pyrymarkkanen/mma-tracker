@@ -1292,8 +1292,11 @@ export function SvgRadarChart<T>({
   const width = useChartWidth(containerRef, 360);
   const chartHeight = useContainerHeight(containerRef, height, 260);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
-
   const count = data.length;
+
+  useEffect(() => {
+    setHoverIdx(null);
+  }, [count]);
   const cx = width / 2;
   const cy = chartHeight / 2;
   const radius = Math.max(36, Math.min(width - 130, chartHeight - 52) / 2);

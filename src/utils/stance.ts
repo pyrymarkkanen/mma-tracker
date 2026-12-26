@@ -19,6 +19,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+const MAX_RELATED_IDS = 100;
+const MAX_STANCE_NOTES_LENGTH = 10_000;
+
 export function sanitizeRelatedIds(raw: unknown, selfId: string): string[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const unique = Array.from(
@@ -27,7 +30,7 @@ export function sanitizeRelatedIds(raw: unknown, selfId: string): string[] | und
         (rid): rid is string => typeof rid === 'string' && rid.trim().length > 0 && rid !== selfId
       )
     )
-  );
+  ).slice(0, MAX_RELATED_IDS);
   return unique.length > 0 ? unique : undefined;
 }
 
@@ -140,7 +143,10 @@ export function sanitizeStanceData(
   const proficiency = VALID_PROFICIENCIES.has(raw.proficiency as ProficiencyLevel)
     ? (raw.proficiency as ProficiencyLevel)
     : fallback.proficiency;
-  const notes = typeof raw.notes === 'string' ? raw.notes : fallback.notes;
+  const notes =
+    typeof raw.notes === 'string'
+      ? raw.notes.slice(0, MAX_STANCE_NOTES_LENGTH)
+      : fallback.notes.slice(0, MAX_STANCE_NOTES_LENGTH);
   const relatedTechniqueIds = sanitizeRelatedIds(raw.relatedTechniqueIds, selfId);
 
   return {

@@ -222,9 +222,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const client = await getSupabase();
       if (!client) return;
-      await client.auth.signOut();
+      const { error } = await client.auth.signOut();
+      if (error) {
+        try {
+          await client.auth.signOut({ scope: 'local' });
+        } catch {
+          // Ignore secondary local sign-out error
+        }
+      }
     } catch {
-      // Allow local sign-out flow to proceed even if network/chunk loading fails
+      try {
+        const client = await getSupabase();
+        await client?.auth.signOut({ scope: 'local' });
+      } catch {
+        // Allow local sign-out flow to proceed even if network/chunk loading fails
+      }
+    } finally {
+      setSession(null);
     }
   }, []);
 

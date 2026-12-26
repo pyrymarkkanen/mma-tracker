@@ -129,7 +129,8 @@ export function filterSessionsByRange(
   }
   const days = range === '7d' ? 7 : range === '30d' ? 30 : 90;
   const cutoff = toISODate(addDays(now, -(days - 1)));
-  return sessions.filter((s) => s.date >= cutoff);
+  const todayIso = toISODate(now);
+  return sessions.filter((s) => s.date >= cutoff && s.date <= todayIso);
 }
 
 export interface KpiStats {
@@ -942,8 +943,15 @@ export function getActiveFocusNote(
       diffDays(hit.date, now) <= FOCUS_STALE_DAYS
   );
 
+  const customTs = preferences.customFocusUpdatedAt
+    ? Date.parse(preferences.customFocusUpdatedAt)
+    : Number.NaN;
+  const hitTs = hit ? Date.parse(hit.createdAt) : Number.NaN;
   const isCustomSuperseded = Boolean(
-    hit && (preferences.customFocusUpdatedAt ?? '') < hit.createdAt
+    hit &&
+      (Number.isFinite(customTs) && Number.isFinite(hitTs)
+        ? customTs < hitTs
+        : (preferences.customFocusUpdatedAt ?? '') < hit.createdAt)
   );
   const customText = preferences.customFocusNote?.trim() ?? '';
   if (customText && !isCustomSuperseded) {

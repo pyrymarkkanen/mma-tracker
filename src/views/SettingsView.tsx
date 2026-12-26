@@ -228,6 +228,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onOpenAuth }) => {
     setIsSigningOut(true);
     try {
       await performSignOut(shouldClearLocal);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Uloskirjautuminen epäonnistui.';
+      showToast(message, 'error');
     } finally {
       setClearLocalOnSignOut(false);
       setIsSigningOut(false);

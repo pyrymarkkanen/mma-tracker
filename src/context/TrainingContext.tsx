@@ -37,6 +37,7 @@ import {
   importAppDataJson,
   loadAppData,
   sanitizeHexColor,
+  sanitizeSafeUrl,
   saveAppData,
 } from '../utils/storage';
 import {
@@ -424,6 +425,10 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           resolve(resultToResolve);
         }
       } else if (!userRef.current) {
+        const waiters = queuedSyncWaitersRef.current.splice(0);
+        for (const resolve of waiters) {
+          resolve(false);
+        }
         resyncQueuedRef.current = false;
         queuedForceFullRef.current = false;
       }
@@ -444,10 +449,11 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return;
     }
 
-    if (metaRef.current.lastSyncedUserId && metaRef.current.lastSyncedUserId !== user.id) {
+    const prevUserId = metaRef.current.lastSignedInUserId ?? metaRef.current.lastSyncedUserId;
+    if (prevUserId && prevUserId !== user.id) {
       const freshData = createInitialAppData();
       const freshPrefs = createDefaultPreferences();
-      const freshMeta = createEmptySyncMeta();
+      const freshMeta: SyncMeta = { ...createEmptySyncMeta(), lastSignedInUserId: user.id };
       dataRef.current = freshData;
       prefsRef.current = freshPrefs;
       metaRef.current = freshMeta;
@@ -455,7 +461,13 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setData(freshData);
       setPreferences(freshPrefs);
       setSyncMeta(freshMeta);
+      saveSyncMeta(freshMeta);
       clearLocalDrafts();
+    } else if (metaRef.current.lastSignedInUserId !== user.id) {
+      const updatedMeta: SyncMeta = { ...metaRef.current, lastSignedInUserId: user.id };
+      metaRef.current = updatedMeta;
+      setSyncMeta(updatedMeta);
+      saveSyncMeta(updatedMeta);
     }
 
     void syncNow();
@@ -514,21 +526,29 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const addSession = useCallback(
     (input: NewSessionInput): TrainingSession => {
       const trimmedFocus = input.nextFocus?.trim().slice(0, 280);
+      const durationMinutes = Math.min(1440, Math.max(1, Math.round(input.durationMinutes)));
+      const rpe = Math.min(10, Math.max(1, Math.round(input.rpe)));
+      const sparringRounds =
+        input.sparringRounds !== undefined
+          ? Math.min(100, Math.max(1, Math.round(input.sparringRounds)))
+          : undefined;
+      const roundDurationMinutes =
+        input.roundDurationMinutes !== undefined
+          ? Math.min(60, Math.max(0.5, Math.round(input.roundDurationMinutes * 10) / 10))
+          : undefined;
       const created: TrainingSession = {
         id: generateId('session'),
         date: input.date,
-        durationMinutes: input.durationMinutes,
-        rpe: input.rpe,
-        sessionTypes: input.sessionTypes,
-        topicIds: input.topicIds,
-        techniqueIds: input.techniqueIds,
-        notes: input.notes,
+        durationMinutes,
+        rpe,
+        sessionTypes: input.sessionTypes.slice(0, 10),
+        topicIds: input.topicIds.slice(0, 100),
+        techniqueIds: input.techniqueIds.slice(0, 200),
+        notes: input.notes.slice(0, 10000),
         ...(trimmedFocus ? { nextFocus: trimmedFocus } : {}),
         createdAt: new Date().toISOString(),
-        ...(input.sparringRounds !== undefined ? { sparringRounds: input.sparringRounds } : {}),
-        ...(input.roundDurationMinutes !== undefined
-          ? { roundDurationMinutes: input.roundDurationMinutes }
-          : {}),
+        ...(sparringRounds !== undefined ? { sparringRounds } : {}),
+        ...(roundDurationMinutes !== undefined ? { roundDurationMinutes } : {}),
         ...(input.gymWorkout ? { gymWorkout: input.gymWorkout } : {}),
       };
       commitLocalUpdate((prevData, prevMeta, now) => {
@@ -556,6 +576,16 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const updateSession = useCallback(
     (id: string, input: NewSessionInput) => {
       const trimmedFocus = input.nextFocus?.trim().slice(0, 280);
+      const durationMinutes = Math.min(1440, Math.max(1, Math.round(input.durationMinutes)));
+      const rpe = Math.min(10, Math.max(1, Math.round(input.rpe)));
+      const sparringRounds =
+        input.sparringRounds !== undefined
+          ? Math.min(100, Math.max(1, Math.round(input.sparringRounds)))
+          : undefined;
+      const roundDurationMinutes =
+        input.roundDurationMinutes !== undefined
+          ? Math.min(60, Math.max(0.5, Math.round(input.roundDurationMinutes * 10) / 10))
+          : undefined;
       commitLocalUpdate((prevData, prevMeta, now) => {
         const nextDeletedSessions = { ...prevMeta.deletedSessions };
         delete nextDeletedSessions[id];
@@ -568,19 +598,15 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 id: s.id,
                 createdAt: s.createdAt,
                 date: input.date,
-                durationMinutes: input.durationMinutes,
-                rpe: input.rpe,
-                sessionTypes: input.sessionTypes,
-                topicIds: input.topicIds,
-                techniqueIds: input.techniqueIds,
-                notes: input.notes,
+                durationMinutes,
+                rpe,
+                sessionTypes: input.sessionTypes.slice(0, 10),
+                topicIds: input.topicIds.slice(0, 100),
+                techniqueIds: input.techniqueIds.slice(0, 200),
+                notes: input.notes.slice(0, 10000),
                 ...(trimmedFocus ? { nextFocus: trimmedFocus } : {}),
-                ...(input.sparringRounds !== undefined
-                  ? { sparringRounds: input.sparringRounds }
-                  : {}),
-                ...(input.roundDurationMinutes !== undefined
-                  ? { roundDurationMinutes: input.roundDurationMinutes }
-                  : {}),
+                ...(sparringRounds !== undefined ? { sparringRounds } : {}),
+                ...(roundDurationMinutes !== undefined ? { roundDurationMinutes } : {}),
                 ...(input.gymWorkout ? { gymWorkout: input.gymWorkout } : {}),
               };
               return next;
@@ -654,7 +680,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     (name: string, color: string, category: TopicCategory): Topic => {
       const topic: Topic = {
         id: generateId('topic'),
-        name: name.trim(),
+        name: name.trim().slice(0, 120),
         color: sanitizeHexColor(color),
         category,
       };
@@ -701,7 +727,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               return {
                 ...t,
                 ...patch,
-                name: patch.name !== undefined ? patch.name.trim() : t.name,
+                name: patch.name !== undefined ? patch.name.trim().slice(0, 120) : t.name,
                 color: patch.color !== undefined ? sanitizeHexColor(patch.color, t.color) : t.color,
               };
             }),
@@ -902,18 +928,19 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         >
       >
     ): Technique => {
+      const safeVideoUrl = sanitizeSafeUrl(extra?.videoUrl);
+      const safePositionTag = extra?.positionTag?.trim().slice(0, 80);
+      const safeRelated = extra?.relatedTechniqueIds?.slice(0, 100);
       const tech = normalizeTechniqueStanceFields({
         id: generateId('tech'),
-        name: name.trim(),
+        name: name.trim().slice(0, 120),
         topicId,
         proficiency,
-        notes: notes.trim(),
+        notes: notes.trim().slice(0, 10000),
         createdAt: new Date().toISOString(),
-        ...(extra?.videoUrl ? { videoUrl: extra.videoUrl } : {}),
-        ...(extra?.positionTag ? { positionTag: extra.positionTag } : {}),
-        ...(extra?.relatedTechniqueIds && extra.relatedTechniqueIds.length > 0
-          ? { relatedTechniqueIds: extra.relatedTechniqueIds }
-          : {}),
+        ...(safeVideoUrl ? { videoUrl: safeVideoUrl } : {}),
+        ...(safePositionTag ? { positionTag: safePositionTag } : {}),
+        ...(safeRelated && safeRelated.length > 0 ? { relatedTechniqueIds: safeRelated } : {}),
         ...(extra?.stanceAware ? { stanceAware: true, stances: extra.stances } : {}),
       });
       commitLocalUpdate((prevData, prevMeta, now) => {
@@ -966,7 +993,23 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               if (t.id !== id) return t;
               const merged: Technique = { ...t, ...patch };
               if (patch.name !== undefined) {
-                merged.name = patch.name.trim();
+                merged.name = patch.name.trim().slice(0, 120);
+              }
+              if (patch.notes !== undefined) {
+                merged.notes = patch.notes.slice(0, 10000);
+              }
+              if (patch.videoUrl !== undefined) {
+                const safeUrl = sanitizeSafeUrl(patch.videoUrl);
+                if (safeUrl) merged.videoUrl = safeUrl;
+                else delete merged.videoUrl;
+              }
+              if (patch.positionTag !== undefined) {
+                const safeTag = patch.positionTag.trim().slice(0, 80);
+                if (safeTag) merged.positionTag = safeTag;
+                else delete merged.positionTag;
+              }
+              if (patch.relatedTechniqueIds !== undefined) {
+                merged.relatedTechniqueIds = patch.relatedTechniqueIds.slice(0, 100);
               }
               if (!merged.videoUrl) delete merged.videoUrl;
               if (!merged.positionTag) delete merged.positionTag;
@@ -1830,23 +1873,27 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 
   const loadDemoData = useCallback(() => {
-    void import('../data/demoSeed').then(({ createDemoAppData }) => {
-      const nextData = createDemoAppData(new Date());
-      commitLocalUpdate((prevData, prevMeta, now, prevPrefs) => {
-        const nextTechIds = new Set(nextData.techniques.map((t) => t.id));
-        const prunedFocus = prevPrefs.focusTechniqueIds.filter((id) => nextTechIds.has(id));
-        const prefsChanged = prunedFocus.length !== prevPrefs.focusTechniqueIds.length;
-        const baseMeta = buildMetaAfterFullReplace(prevData, prevMeta, nextData, now);
-        return {
-          data: nextData,
-          ...(prefsChanged
-            ? { prefs: { ...prevPrefs, focusTechniqueIds: prunedFocus } }
-            : {}),
-          meta: prefsChanged ? { ...baseMeta, preferencesUpdatedAt: now } : baseMeta,
-        };
+    void import('../data/demoSeed')
+      .then(({ createDemoAppData }) => {
+        const nextData = createDemoAppData(new Date());
+        commitLocalUpdate((prevData, prevMeta, now, prevPrefs) => {
+          const nextTechIds = new Set(nextData.techniques.map((t) => t.id));
+          const prunedFocus = prevPrefs.focusTechniqueIds.filter((id) => nextTechIds.has(id));
+          const prefsChanged = prunedFocus.length !== prevPrefs.focusTechniqueIds.length;
+          const baseMeta = buildMetaAfterFullReplace(prevData, prevMeta, nextData, now);
+          return {
+            data: nextData,
+            ...(prefsChanged
+              ? { prefs: { ...prevPrefs, focusTechniqueIds: prunedFocus } }
+              : {}),
+            meta: prefsChanged ? { ...baseMeta, preferencesUpdatedAt: now } : baseMeta,
+          };
+        });
+        showToast(`Esimerkkitreenit ladattu (${nextData.sessions.length} harjoitusta).`);
+      })
+      .catch(() => {
+        showToast('Esimerkkidatan lataus epäonnistui.', 'error');
       });
-      showToast(`Esimerkkitreenit ladattu (${nextData.sessions.length} harjoitusta).`);
-    });
   }, [commitLocalUpdate, showToast]);
 
   const importData = useCallback(

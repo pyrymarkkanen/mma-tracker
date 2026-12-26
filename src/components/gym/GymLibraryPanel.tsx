@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Edit3, Plus, Search, SlidersHorizontal, Star, Trash2, X } from 'lucide-react';
 import { useTraining } from '../../context/TrainingContext';
 import { getAllGymExercises } from '../../data/gymExercises';
@@ -245,14 +245,24 @@ export const GymLibraryPanel: React.FC<GymLibraryPanelProps> = ({ onOpenExercise
     });
   };
 
+  const statusTabRefs = useRef<Partial<Record<GymStatusFilter, HTMLButtonElement | null>>>({});
+
   const handleStatusTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
+    let nextIdx: number | null = null;
     if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      setStatusFilter(GYM_STATUS_TABS[(idx + 1) % GYM_STATUS_TABS.length]);
+      nextIdx = (idx + 1) % GYM_STATUS_TABS.length;
     } else if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      setStatusFilter(GYM_STATUS_TABS[(idx - 1 + GYM_STATUS_TABS.length) % GYM_STATUS_TABS.length]);
+      nextIdx = (idx - 1 + GYM_STATUS_TABS.length) % GYM_STATUS_TABS.length;
+    } else if (e.key === 'Home') {
+      nextIdx = 0;
+    } else if (e.key === 'End') {
+      nextIdx = GYM_STATUS_TABS.length - 1;
     }
+    if (nextIdx === null) return;
+    e.preventDefault();
+    const nextTab = GYM_STATUS_TABS[nextIdx];
+    setStatusFilter(nextTab);
+    statusTabRefs.current[nextTab]?.focus();
   };
 
   const kpiItems: {
@@ -302,6 +312,9 @@ export const GymLibraryPanel: React.FC<GymLibraryPanelProps> = ({ onOpenExercise
             return (
               <button
                 key={item.key}
+                ref={(el) => {
+                  statusTabRefs.current[item.key] = el;
+                }}
                 type="button"
                 role="tab"
                 aria-selected={isSelected}

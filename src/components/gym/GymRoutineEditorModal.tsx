@@ -158,6 +158,7 @@ export const GymRoutineEditorModal: React.FC<GymRoutineEditorModalProps> = ({
                   type="text"
                   className="input"
                   placeholder="esim. Voima A"
+                  maxLength={120}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   required

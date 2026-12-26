@@ -445,7 +445,7 @@ describe('sync merge engine', () => {
 
     await pullRemoteDataset(mockClient, USER_ID, '2026-12-06T12:00:00.000Z');
     expect(gteCalls).toHaveLength(3);
-    expect(gteCalls[0]).toEqual(['updated_at', '2026-12-06T11:59:00.000Z']);
+    expect(gteCalls[0]).toEqual(['synced_at', '2026-12-06T11:59:00.000Z']);
 
     const localData: AppData = {
       version: 1,
@@ -1266,6 +1266,7 @@ describe('sync merge engine', () => {
 
     const meta = createEmptySyncMeta();
     meta.lastSyncedAt = '2026-12-20T09:00:00.000Z';
+    meta.lastServerSyncedAt = '2026-12-20T09:00:00.000Z';
     meta.lastSyncedUserId = USER_ID;
     const prefsRow = {
       user_id: USER_ID,
@@ -1317,5 +1318,218 @@ describe('sync merge engine', () => {
       createDefaultPreferences()
     );
     expect(result.didVerifySchema).toBe(false);
+  });
+
+  it('uses server synced_at watermark for delta pulls and catches delayed offline edits', async () => {
+    const queriedCols: string[] = [];
+    const oldClientEditTs = '2026-12-20T10:00:00.000Z';
+    const lateServerSyncedAt = '2026-12-20T10:15:00.000Z';
+
+    const meta = createEmptySyncMeta();
+    meta.lastSyncedAt = '2026-12-20T10:05:00.000Z';
+    meta.lastServerSyncedAt = '2026-12-20T10:05:00.000Z';
+    meta.lastSyncedUserId = USER_ID;
+
+    const remoteSession = {
+      user_id: USER_ID,
+      id: 'delayed-offline-1',
+      date: '2026-12-20',
+      duration_minutes: 60,
+      rpe: 7,
+      session_types: ['technique'],
+      topic_ids: ['topic-boxing'],
+      technique_ids: [],
+      notes: 'Offline edit pushed late',
+      created_at: oldClientEditTs,
+      updated_at: oldClientEditTs,
+      synced_at: lateServerSyncedAt,
+      deleted_at: null,
+    };
+
+    const client = {
+      from: (table: string) => ({
+        select: () => ({
+          eq: () => ({
+            gte: (col: string) => {
+              queriedCols.push(col);
+              return {
+                order: () => ({
+                  range: () =>
+                    Promise.resolve({
+                      data: table === 'training_sessions' ? [remoteSession] : [],
+                      error: null,
+                    }),
+                }),
+              };
+            },
+            order: () => ({
+              range: () => Promise.resolve({ data: [], error: null }),
+            }),
+          }),
+        }),
+        upsert: () => Promise.resolve({ error: null }),
+      }),
+    } as unknown as SupabaseClient;
+
+    const result = await syncWithSupabase(
+      client,
+      USER_ID,
+      { version: 1, topics: [], techniques: [], sessions: [] },
+      meta
+    );
+
+    expect(queriedCols.length).toBeGreaterThan(0);
+    expect(queriedCols.every((c) => c === 'synced_at')).toBe(true);
+    expect(result.data.sessions.some((s) => s.id === 'delayed-offline-1')).toBe(true);
+    expect(result.meta.lastServerSyncedAt).toBe(lateServerSyncedAt);
+  });
+
+  it('falls back to full pull and records server_synced_at warning when DB lacks synced_at', async () => {
+    const meta = createEmptySyncMeta();
+    meta.lastSyncedAt = '2026-12-20T09:00:00.000Z';
+    meta.lastServerSyncedAt = '2026-12-20T09:00:00.000Z';
+    meta.lastSyncedUserId = USER_ID;
+
+    let fullPullCount = 0;
+    const client = {
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            gte: () => ({
+              order: () => ({
+                range: () =>
+                  Promise.resolve({
+                    data: null,
+                    error: { code: '42703', message: 'column synced_at does not exist' },
+                  }),
+              }),
+            }),
+            order: () => ({
+              range: () => {
+                fullPullCount += 1;
+                return Promise.resolve({ data: [], error: null });
+              },
+            }),
+          }),
+        }),
+        upsert: () => Promise.resolve({ error: null }),
+      }),
+    } as unknown as SupabaseClient;
+
+    const result = await syncWithSupabase(
+      client,
+      USER_ID,
+      { version: 1, topics: [], techniques: [], sessions: [] },
+      meta
+    );
+
+    expect(fullPullCount).toBeGreaterThan(0);
+    expect(result.schemaFallbacks).toContain('server_synced_at');
+    expect(result.meta.lastServerSyncedAt).toBeNull();
+    expect(formatSyncSchemaWarning(['server_synced_at'])).toContain(
+      '20261223000000_add_server_synced_at.sql'
+    );
+  });
+
+  it('backfills extended UserPreferences on equal timestamp when remote columns are null', () => {
+    const ts = '2026-12-20T12:00:00.000Z';
+    const localPrefs = {
+      ...createDefaultPreferences(),
+      defaultDurationMinutes: 90,
+      customFocusNote: 'Pidä leukaa alhaalla',
+      customFocusUpdatedAt: ts,
+    };
+    const meta = createEmptySyncMeta();
+    meta.preferencesUpdatedAt = ts;
+
+    const merged = mergeAppDataWithRemote(
+      { version: 1, topics: [], techniques: [], sessions: [] },
+      meta,
+      {
+        topics: [],
+        techniques: [],
+        sessions: [],
+        preferences: {
+          user_id: USER_ID,
+          weekly_goal_mode: 'sessions',
+          weekly_goal_sessions: 3,
+          weekly_goal_minutes: 180,
+          focus_technique_ids: [],
+          templates: [],
+          custom_timer_presets: [],
+          dismissed_proficiency_nudges: {},
+          default_duration_minutes: null,
+          default_rpe: null,
+          custom_focus_note: null,
+          custom_focus_updated_at: null,
+          dismissed_focus_session_id: null,
+          updated_at: ts,
+        },
+      },
+      USER_ID,
+      ts,
+      localPrefs
+    );
+
+    expect(merged.pushPlan.preferencesToUpsert).not.toBeNull();
+    expect(merged.pushPlan.preferencesToUpsert?.default_duration_minutes).toBe(90);
+    expect(merged.pushPlan.preferencesToUpsert?.custom_focus_note).toBe('Pidä leukaa alhaalla');
+  });
+
+  it('chunks large upserts into batches of 200 and preserves schema-fallback stripping across chunks', async () => {
+    const techniques = Array.from({ length: 250 }, (_, i) => ({
+      user_id: USER_ID,
+      id: `tech-${i}`,
+      name: `Tech ${i}`,
+      topic_id: 'topic-boxing',
+      proficiency: 'learning',
+      notes: '',
+      stance_aware: false,
+      stances: null,
+      created_at: '2026-12-20T10:00:00.000Z',
+      updated_at: '2026-12-20T10:00:00.000Z',
+      deleted_at: null,
+    }));
+
+    const calls: Array<{ size: number; hasStance: boolean }> = [];
+    const client = {
+      from: (table: string) => ({
+        upsert: (rows: Array<Record<string, unknown>>) => {
+          if (table === 'techniques') {
+            const hasStance = 'stance_aware' in rows[0];
+            calls.push({ size: rows.length, hasStance });
+            if (hasStance) {
+              return Promise.resolve({
+                error: { code: 'PGRST204', message: 'Could not find column stance_aware' },
+              });
+            }
+          }
+          return Promise.resolve({ error: null });
+        },
+      }),
+    } as unknown as SupabaseClient;
+
+    const fallbacks: SyncSchemaFallback[] = [];
+    await pushSyncPlan(
+      client,
+      USER_ID,
+      {
+        topicsToUpsert: [],
+        techniquesToUpsert: techniques,
+        sessionsToUpsert: [],
+        topicsToSoftDelete: [],
+        techniquesToSoftDelete: [],
+        sessionsToSoftDelete: [],
+        preferencesToUpsert: null,
+      },
+      { onSchemaFallback: (f) => fallbacks.push(f) }
+    );
+
+    expect(calls).toEqual([
+      { size: 200, hasStance: true },
+      { size: 200, hasStance: false },
+      { size: 50, hasStance: false },
+    ]);
+    expect(fallbacks).toEqual(['technique_stances']);
   });
 });

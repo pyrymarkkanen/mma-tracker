@@ -455,13 +455,17 @@ export function sanitizePreferences(raw: unknown): UserPreferences {
       ? parsed.customFocusNote.trim().slice(0, 280)
       : undefined;
   const customFocusUpdatedAt =
-    customFocusNote && typeof parsed.customFocusUpdatedAt === 'string' && parsed.customFocusUpdatedAt.trim().length > 0
+    customFocusNote &&
+    typeof parsed.customFocusUpdatedAt === 'string' &&
+    parsed.customFocusUpdatedAt.trim().length > 0 &&
+    parsed.customFocusUpdatedAt.trim().length <= 64 &&
+    !Number.isNaN(Date.parse(parsed.customFocusUpdatedAt.trim()))
       ? parsed.customFocusUpdatedAt.trim()
       : undefined;
   const dismissedFocusSessionId =
     typeof parsed.dismissedFocusSessionId === 'string' &&
     parsed.dismissedFocusSessionId.trim().length > 0
-      ? parsed.dismissedFocusSessionId.trim()
+      ? parsed.dismissedFocusSessionId.trim().slice(0, 128)
       : undefined;
 
   return {

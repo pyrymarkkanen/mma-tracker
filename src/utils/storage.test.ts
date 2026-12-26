@@ -103,6 +103,70 @@ describe('storage JSON export/import', () => {
     expect(formulaCsv).toContain("'=SUM(A1:A2)");
   });
 
+  it('clamps oversized fields to match Postgres CHECK constraints and appends gym CSV columns', () => {
+    const oversizedUrl = `https://example.com/${'a'.repeat(2100)}`;
+    const payload = {
+      version: 1,
+      topics: [{ id: 't'.repeat(200), name: 'N'.repeat(160), color: '#3b82f6', category: 'mma' }],
+      techniques: [
+        {
+          id: 'tech-over',
+          name: 'K'.repeat(150),
+          topicId: 't'.repeat(200),
+          proficiency: 'learning',
+          notes: 'x'.repeat(11000),
+          videoUrl: oversizedUrl,
+          positionTag: 'p'.repeat(120),
+          relatedTechniqueIds: Array.from({ length: 120 }, (_, i) => `rel-${i}`),
+        },
+      ],
+      sessions: [
+        {
+          id: 's-gym',
+          date: '2026-12-20',
+          durationMinutes: 5000,
+          rpe: 8,
+          sessionTypes: ['gym'],
+          topicIds: Array.from({ length: 130 }, (_, i) => `top-${i}`),
+          techniqueIds: Array.from({ length: 240 }, (_, i) => `tech-${i}`),
+          notes: 'n'.repeat(11000),
+          nextFocus: 'f'.repeat(400),
+          createdAt: '2026-12-20T18:00:00.000Z',
+          gymWorkout: {
+            name: 'Voima A',
+            exercises: [
+              {
+                id: 'gex-1',
+                exerciseId: 'ex-bench',
+                exerciseName: 'Bench Press',
+                restSeconds: 120,
+                sets: [{ id: 'set-1', weightKg: 80, reps: 5, type: 'normal', completed: true }],
+              },
+            ],
+          },
+        },
+      ],
+    };
+
+    const imported = importAppDataJson(JSON.stringify(payload));
+    expect(imported.topics[0].id).toHaveLength(128);
+    expect(imported.topics[0].name).toHaveLength(120);
+    expect(imported.techniques[0].name).toHaveLength(120);
+    expect(imported.techniques[0].notes).toHaveLength(10000);
+    expect(imported.techniques[0].videoUrl).toBeUndefined();
+    expect(imported.techniques[0].positionTag).toHaveLength(80);
+    expect(imported.techniques[0].relatedTechniqueIds).toHaveLength(100);
+    expect(imported.sessions[0].durationMinutes).toBe(1440);
+    expect(imported.sessions[0].topicIds).toHaveLength(100);
+    expect(imported.sessions[0].techniqueIds).toHaveLength(200);
+    expect(imported.sessions[0].notes).toHaveLength(10000);
+    expect(imported.sessions[0].nextFocus).toHaveLength(280);
+
+    const csv = exportSessionsCsv(imported);
+    expect(csv).toContain('Salitreeni;Sarjat;Volyymi (kg)');
+    expect(csv).toContain('Voima A;1;400');
+  });
+
   it('round-trips preferences in JSON backups while keeping legacy backups compatible', () => {
     const demo = createDemoAppData(new Date(2026, 11, 6));
     const prefs = {
@@ -352,5 +416,16 @@ describe('storage JSON export/import', () => {
 
     const oversized = 'x'.repeat(MAX_IMPORT_FILE_BYTES + 1);
     expect(() => importAppDataJson(oversized)).toThrow(/liian suuri/);
+  });
+
+  it('rejects invalid customFocusUpdatedAt timestamps and caps dismissedFocusSessionId', () => {
+    const sanitized = sanitizePreferences({
+      customFocusNote: 'Pidä kädet ylhäällä',
+      customFocusUpdatedAt: 'not-a-timestamp',
+      dismissedFocusSessionId: 's'.repeat(200),
+    });
+    expect(sanitized.customFocusNote).toBe('Pidä kädet ylhäällä');
+    expect(sanitized.customFocusUpdatedAt).toBeUndefined();
+    expect(sanitized.dismissedFocusSessionId).toHaveLength(128);
   });
 });

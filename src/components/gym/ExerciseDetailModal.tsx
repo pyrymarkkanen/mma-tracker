@@ -408,6 +408,7 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
               className="textarea"
               rows={4}
               placeholder="esim. Penkin korkeus 4, oteleveys merkkiin, vyö työsarjoissa..."
+              maxLength={2000}
               value={noteDraft}
               onChange={(e) => setNoteDraft(e.target.value)}
             />

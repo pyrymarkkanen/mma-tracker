@@ -7,7 +7,11 @@ import {
   TrainingSession,
 } from '../types/training';
 import { formatFiDate, getSessionLoad, parseISODate } from '../utils/analytics';
-import { calculateWorkoutVolume, countCompletedSets } from '../utils/gymAnalytics';
+import {
+  calculateWorkoutVolume,
+  countCompletedSets,
+  estimateOneRepMax,
+} from '../utils/gymAnalytics';
 import { SmoothCollapse } from './SmoothCollapse';
 
 interface SessionCardProps {
@@ -35,17 +39,20 @@ function summarizeGymExercise(ex: GymWorkoutExercise): string {
   const pool = working.length > 0 ? working : completed;
   if (pool.length === 0) return `${ex.sets.length} sarjaa`;
   let best = pool[0];
+  let bestE1rm = estimateOneRepMax(best.weightKg ?? 0, best.reps ?? 0);
   for (const s of pool) {
-    const score = (s.weightKg ?? 0) * (s.reps ?? 0);
-    const bestScore = (best.weightKg ?? 0) * (best.reps ?? 0);
     const w = s.weightKg ?? 0;
+    const r = s.reps ?? 0;
+    const e1rm = estimateOneRepMax(w, r);
     const bw = best.weightKg ?? 0;
+    const br = best.reps ?? 0;
     if (
-      score > bestScore ||
-      (score === bestScore && w > bw) ||
-      (score === bestScore && w === bw && (s.reps ?? 0) > (best.reps ?? 0))
+      e1rm > bestE1rm ||
+      (e1rm === bestE1rm && w > bw) ||
+      (e1rm === bestE1rm && w === bw && r > br)
     ) {
       best = s;
+      bestE1rm = e1rm;
     }
   }
   const weightStr = (best.weightKg ?? 0) > 0 ? `${best.weightKg} kg` : 'BW';

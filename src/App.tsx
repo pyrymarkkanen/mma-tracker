@@ -61,7 +61,12 @@ interface ErrorBoundaryState {
   hasError: boolean;
 }
 
-class ViewErrorBoundary extends Component<{ children: React.ReactNode }, ErrorBoundaryState> {
+interface ViewErrorBoundaryProps {
+  children: React.ReactNode;
+  onDismiss?: () => void;
+}
+
+class ViewErrorBoundary extends Component<ViewErrorBoundaryProps, ErrorBoundaryState> {
   state: ErrorBoundaryState = { hasError: false };
 
   static getDerivedStateFromError(): ErrorBoundaryState {
@@ -78,13 +83,24 @@ class ViewErrorBoundary extends Component<{ children: React.ReactNode }, ErrorBo
           <p className="error-boundary-desc">
             Treenitietosi ovat tallessa. Lataa sovellus uudelleen tai vaihda näkymää jatkaaksesi.
           </p>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={() => window.location.reload()}
-          >
-            Lataa uudelleen
-          </button>
+          <div className="inline-row">
+            {this.props.onDismiss && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={this.props.onDismiss}
+              >
+                Sulje
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => window.location.reload()}
+            >
+              Lataa uudelleen
+            </button>
+          </div>
         </div>
       );
     }
@@ -176,6 +192,8 @@ const AppContent: React.FC = () => {
   const activeTabRef = useRef<NavTab>(activeTab);
   activeTabRef.current = activeTab;
   const quickLogBeforeCloseRef = useRef<(() => boolean) | null>(null);
+  const quickLogOpenRef = useRef(quickLogOpen);
+  quickLogOpenRef.current = quickLogOpen;
 
   useEffect(() => {
     if (quickLogOpen) setQuickLogMounted(true);
@@ -207,6 +225,12 @@ const AppContent: React.FC = () => {
         return;
       }
       const next = parseRouteFromHash(activeTabRef.current);
+      if (quickLogOpenRef.current && !next.quickLog && quickLogBeforeCloseRef.current) {
+        if (!quickLogBeforeCloseRef.current()) {
+          window.history.pushState(null, '', '#log');
+          return;
+        }
+      }
       setActiveTab(next.tab);
       if (next.subView !== undefined) {
         setHomeSubView(next.subView);
@@ -315,7 +339,6 @@ const AppContent: React.FC = () => {
         quickLogOpen={quickLogOpen || workoutTypePickerOpen || gymStartSheetOpen}
         onTabChange={handleTabChange}
         onOpenQuickLog={() => setWorkoutTypePickerOpen(true)}
-        onOpenAuth={openAuthModal}
         onOpenSyncSettings={handleOpenSettings}
       >
         <div
@@ -393,20 +416,24 @@ const AppContent: React.FC = () => {
       />
 
       {activeWorkout && (
-        <Suspense fallback={null}>
-          <GymWorkoutOverlay onOpenExerciseDetail={setSelectedExerciseId} />
-        </Suspense>
+        <ViewErrorBoundary>
+          <Suspense fallback={null}>
+            <GymWorkoutOverlay onOpenExerciseDetail={setSelectedExerciseId} />
+          </Suspense>
+        </ViewErrorBoundary>
       )}
 
       {renderedExerciseId && (
-        <Suspense fallback={null}>
-          <ExerciseDetailModal
-            exerciseId={renderedExerciseId}
-            open={Boolean(selectedExerciseId)}
-            onClose={() => setSelectedExerciseId(null)}
-            onAfterClose={handleAfterCloseExercise}
-          />
-        </Suspense>
+        <ViewErrorBoundary onDismiss={() => setSelectedExerciseId(null)}>
+          <Suspense fallback={null}>
+            <ExerciseDetailModal
+              exerciseId={renderedExerciseId}
+              open={Boolean(selectedExerciseId)}
+              onClose={() => setSelectedExerciseId(null)}
+              onAfterClose={handleAfterCloseExercise}
+            />
+          </Suspense>
+        </ViewErrorBoundary>
       )}
 
       {quickLogMounted && (
@@ -439,13 +466,15 @@ const AppContent: React.FC = () => {
       )}
 
       {authModalMounted && (
-        <Suspense fallback={null}>
-          <AuthModal
-            open={authModalOpen}
-            onClose={closeAuthModal}
-            onAfterClose={handleAfterCloseAuth}
-          />
-        </Suspense>
+        <ViewErrorBoundary onDismiss={closeAuthModal}>
+          <Suspense fallback={null}>
+            <AuthModal
+              open={authModalOpen}
+              onClose={closeAuthModal}
+              onAfterClose={handleAfterCloseAuth}
+            />
+          </Suspense>
+        </ViewErrorBoundary>
       )}
     </>
   );

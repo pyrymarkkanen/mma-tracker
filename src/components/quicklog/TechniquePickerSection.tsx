@@ -170,6 +170,7 @@ export const TechniquePickerSection: React.FC<TechniquePickerSectionProps> = ({
             className="input flex-1-wide min-w-0"
             aria-label="Uuden tekniikan nimi"
             placeholder="Tekniikan nimi, esim. Calf Kick, D'Arce..."
+            maxLength={120}
             value={newTechName}
             onChange={(e) => setNewTechName(e.target.value)}
             onKeyDown={(e) => {

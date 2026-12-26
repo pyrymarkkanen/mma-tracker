@@ -37,6 +37,7 @@ import { triggerHaptic } from '../../utils/haptics';
 import { runViewTransition, shouldSkipMotion } from '../../utils/motion';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { CustomSelect } from '../CustomSelect';
+import { acquireBodyScrollLock, hasOpenModal, releaseBodyScrollLock } from '../Modal';
 import { RollingNumber } from '../RollingNumber';
 import { SmoothCollapse } from '../SmoothCollapse';
 import { GymExercisePickerModal } from './GymExercisePickerModal';
@@ -965,6 +966,31 @@ export const GymWorkoutOverlay: React.FC<GymWorkoutOverlayProps> = ({
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!isExpanded) {
+      setPickerOpen(false);
+      setFinishOpen(false);
+      setDiscardConfirmOpen(false);
+      return;
+    }
+    acquireBodyScrollLock('gym-workout-overlay');
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (hasOpenModal()) return;
+      e.preventDefault();
+      if (isEdit) {
+        setDiscardConfirmOpen(true);
+      } else {
+        minimize();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      releaseBodyScrollLock('gym-workout-overlay');
+    };
+  }, [isExpanded, isEdit, minimize]);
 
   const sheetWorkout = isExpanded ? activeWorkout : lastExpandedWorkoutRef.current;
 

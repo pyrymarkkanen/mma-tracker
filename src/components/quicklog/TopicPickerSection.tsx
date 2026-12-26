@@ -68,6 +68,7 @@ export const TopicPickerSection: React.FC<TopicPickerSectionProps> = ({
               className="input flex-1-wide min-w-0"
               aria-label="Uuden aihealueen nimi"
               placeholder="Esim. Juoksu, Voimaharjoittelu, Paini..."
+              maxLength={120}
               value={newTopicName}
               onChange={(e) => setNewTopicName(e.target.value)}
               onKeyDown={(e) => {

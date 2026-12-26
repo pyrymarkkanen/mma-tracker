@@ -210,6 +210,7 @@ export const AddTechniqueModal: React.FC<AddTechniqueModalProps> = ({
               type="text"
               className="input"
               placeholder="Esim. Calf Kick, Heel Hook, D'Arce"
+              maxLength={120}
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
@@ -300,6 +301,7 @@ export const AddTechniqueModal: React.FC<AddTechniqueModalProps> = ({
             id="modal-new-tech-notes"
             className="textarea"
             placeholder="Mikä yksityiskohta tekee tekniikasta toimivan?"
+            maxLength={10000}
             value={currentNotes}
             onChange={(e) => handleSetNotes(e.target.value)}
           />

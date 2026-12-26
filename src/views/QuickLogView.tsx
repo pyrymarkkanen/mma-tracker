@@ -1105,6 +1105,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
                     id="session-notes"
                     className="textarea"
                     placeholder="Mikä toimi sparrissa? Mitä täytyy hioa seuraavaksi?"
+                    maxLength={10000}
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                   />

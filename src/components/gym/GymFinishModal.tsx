@@ -103,28 +103,48 @@ export const GymFinishModal: React.FC<GymFinishModalProps> = ({ open, onClose })
     e.preventDefault();
     const parsedDuration = Number(durationInput);
     const safeDuration = Math.min(
-      480,
+      1440,
       Math.max(1, Number.isFinite(parsedDuration) ? Math.round(parsedDuration) || 1 : 1)
     );
     const conditioningTopicId = data.topics.some((t) => t.id === 'topic-conditioning')
       ? ['topic-conditioning']
       : [];
 
-    const payload = {
-      date,
-      durationMinutes: safeDuration,
-      rpe,
-      sessionTypes: ['gym' as const],
-      topicIds: conditioningTopicId,
-      techniqueIds: [],
-      notes: notes.trim(),
-      gymWorkout: workoutSnapshot,
-    };
-
     if (isEdit && activeWorkout.editingSessionId) {
-      updateSession(activeWorkout.editingSessionId, payload);
+      const existing = data.sessions.find((s) => s.id === activeWorkout.editingSessionId);
+      const baseTypes = existing?.sessionTypes ?? activeWorkout.editingSessionTypes ?? ['gym'];
+      const mergedTypes = baseTypes.includes('gym') ? [...baseTypes] : [...baseTypes, 'gym' as const];
+      const mergedTopicIds = existing?.topicIds ?? activeWorkout.editingTopicIds ?? conditioningTopicId;
+      const mergedTechniqueIds = existing?.techniqueIds ?? activeWorkout.editingTechniqueIds ?? [];
+      const mergedNextFocus = existing?.nextFocus ?? activeWorkout.editingNextFocus;
+      const mergedSparringRounds = existing?.sparringRounds ?? activeWorkout.editingSparringRounds;
+      const mergedRoundDuration =
+        existing?.roundDurationMinutes ?? activeWorkout.editingRoundDurationMinutes;
+
+      updateSession(activeWorkout.editingSessionId, {
+        date,
+        durationMinutes: safeDuration,
+        rpe,
+        sessionTypes: mergedTypes,
+        topicIds: mergedTopicIds,
+        techniqueIds: mergedTechniqueIds,
+        notes: notes.trim(),
+        ...(mergedNextFocus !== undefined ? { nextFocus: mergedNextFocus } : {}),
+        ...(mergedSparringRounds !== undefined ? { sparringRounds: mergedSparringRounds } : {}),
+        ...(mergedRoundDuration !== undefined ? { roundDurationMinutes: mergedRoundDuration } : {}),
+        gymWorkout: workoutSnapshot,
+      });
     } else {
-      addSession(payload);
+      addSession({
+        date,
+        durationMinutes: safeDuration,
+        rpe,
+        sessionTypes: ['gym' as const],
+        topicIds: conditioningTopicId,
+        techniqueIds: [],
+        notes: notes.trim(),
+        gymWorkout: workoutSnapshot,
+      });
 
       if (workoutSnapshot.exercises.length > 0) {
         const remainingExisting = existingRoutine ? [...existingRoutine.exercises] : [];
@@ -247,13 +267,13 @@ export const GymFinishModal: React.FC<GymFinishModalProps> = ({ open, onClose })
               type="number"
               className="input tabular-nums"
               min={1}
-              max={480}
+              max={1440}
               value={durationInput}
               onChange={(e) => setDurationInput(e.target.value)}
               onBlur={() => {
                 const parsed = Number(durationInput);
                 const safe = Math.min(
-                  480,
+                  1440,
                   Math.max(1, Number.isFinite(parsed) && durationInput.trim() ? Math.round(parsed) : 1)
                 );
                 setDurationInput(String(safe));
@@ -307,6 +327,7 @@ export const GymFinishModal: React.FC<GymFinishModalProps> = ({ open, onClose })
             className="textarea"
             rows={2}
             placeholder="Fiilis, tekniikkahuomiot, seuraava tavoite…"
+            maxLength={10000}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
           />

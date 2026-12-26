@@ -34,7 +34,6 @@ interface LayoutProps {
   quickLogOpen: boolean;
   onTabChange: (tab: NavTab) => void;
   onOpenQuickLog: () => void;
-  onOpenAuth: () => void;
   onOpenSyncSettings?: () => void;
   children: React.ReactNode;
 }

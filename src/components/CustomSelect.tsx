@@ -381,35 +381,31 @@ export function CustomSelect<T extends string = string>({
         )
       : null;
 
-  const mobileSheet =
-    open && isMobile && typeof document !== 'undefined'
-      ? createPortal(
-          <Modal
-            open={open}
-            onClose={() => setOpen(false)}
-            labelledBy={sheetTitleId}
-            backdropClassName="modal-backdrop-sheet custom-select-sheet-backdrop"
-            cardClassName="modal-card-sheet custom-select-sheet"
-          >
-            <div className="custom-select-sheet-handle" aria-hidden="true" />
-            <div className="custom-select-sheet-header">
-              <h3 id={sheetTitleId} className="custom-select-sheet-title">
-                {sheetTitle ?? ariaLabel ?? 'Valitse'}
-              </h3>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => setOpen(false)}
-                aria-label="Sulje valikko"
-              >
-                <X size={18} />
-              </button>
-            </div>
-            <div className="custom-select-sheet-body">{renderOptionsList(true)}</div>
-          </Modal>,
-          document.body
-        )
-      : null;
+  const mobileSheet = isMobile ? (
+    <Modal
+      open={open && isMobile}
+      onClose={() => setOpen(false)}
+      labelledBy={sheetTitleId}
+      backdropClassName="modal-backdrop-sheet custom-select-sheet-backdrop"
+      cardClassName="modal-card-sheet custom-select-sheet"
+    >
+      <div className="custom-select-sheet-handle" aria-hidden="true" />
+      <div className="custom-select-sheet-header">
+        <h3 id={sheetTitleId} className="custom-select-sheet-title">
+          {sheetTitle ?? ariaLabel ?? 'Valitse'}
+        </h3>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          onClick={() => setOpen(false)}
+          aria-label="Sulje valikko"
+        >
+          <X size={18} />
+        </button>
+      </div>
+      <div className="custom-select-sheet-body">{renderOptionsList(true)}</div>
+    </Modal>
+  ) : null;
 
   return (
     <>

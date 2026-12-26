@@ -144,4 +144,46 @@ describe('GymWorkoutContext', () => {
     expect(added.sets).toHaveLength(2);
     expect(added.restSeconds).toBe(180);
   });
+
+  it('preserves non-gym session fields when starting edit mode for a mixed session', () => {
+    renderGymContext();
+
+    act(() => {
+      latestCtx!.startEditSession({
+        id: 'mixed-1',
+        date: '2026-12-15',
+        durationMinutes: 90,
+        rpe: 8,
+        sessionTypes: ['sparring', 'gym'],
+        topicIds: ['topic-boxing', 'topic-conditioning'],
+        techniqueIds: ['tech-jab'],
+        notes: 'Sparri + puntti',
+        nextFocus: 'Pidä kädet ylhäällä',
+        sparringRounds: 5,
+        roundDurationMinutes: 5,
+        createdAt: '2026-12-15T18:00:00.000Z',
+        gymWorkout: {
+          name: 'Voima A',
+          exercises: [
+            {
+              id: 'gex-1',
+              exerciseId: 'ex-back-squat',
+              exerciseName: 'Back Squat',
+              restSeconds: 180,
+              sets: [{ id: 's-1', weightKg: 100, reps: 5, type: 'normal', completed: true }],
+            },
+          ],
+        },
+      });
+    });
+
+    const aw = latestCtx!.activeWorkout!;
+    expect(aw.mode).toBe('edit');
+    expect(aw.editingSessionTypes).toEqual(['sparring', 'gym']);
+    expect(aw.editingTopicIds).toEqual(['topic-boxing', 'topic-conditioning']);
+    expect(aw.editingTechniqueIds).toEqual(['tech-jab']);
+    expect(aw.editingNextFocus).toBe('Pidä kädet ylhäällä');
+    expect(aw.editingSparringRounds).toBe(5);
+    expect(aw.editingRoundDurationMinutes).toBe(5);
+  });
 });

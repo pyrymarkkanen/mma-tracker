@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { ChronographRing, ChronographTone } from '../components/ChronographRing';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { hasOpenModal } from '../components/Modal';
 import { MobileHeaderActions } from '../components/MobileHeaderActions';
 import { Modal } from '../components/Modal';
 import { RollingNumber } from '../components/RollingNumber';
@@ -171,10 +172,13 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
           target.tagName === 'TEXTAREA' ||
           target.tagName === 'SELECT' ||
           target.tagName === 'BUTTON' ||
-          target.isContentEditable)
+          target.tagName === 'A' ||
+          target.isContentEditable ||
+          Boolean(target.closest('[role="button"], [role="tab"], [role="menuitem"]')))
       ) {
         return;
       }
+      if (hasOpenModal() || document.querySelector('.gym-overlay-root:not(.is-closing)')) return;
       if (pendingConfirm || presetToDelete || showCustomize) return;
       e.preventDefault();
       startOrPause();
@@ -510,7 +514,7 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
           </div>
         )}
 
-        {(phase === 'finished' || completedRounds > 0) && (
+        {completedRounds > 0 && (
           <div className="mt-md">
             <button type="button" className="btn btn-secondary btn-sm" onClick={handleLogSession}>
               <PlusCircle size={15} />

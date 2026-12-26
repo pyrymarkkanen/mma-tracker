@@ -152,8 +152,19 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   }, []);
 
   const toggleRefs = useRef<Map<string, HTMLButtonElement | null>>(new Map());
-  const todayStr = useMemo(() => toISODate(new Date()), []);
-  const yesterdayStr = useMemo(() => toISODate(addDays(new Date(), -1)), []);
+  const [todayKey, setTodayKey] = useState(() => toISODate(new Date()));
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        const next = toISODate(new Date());
+        setTodayKey((prev) => (prev === next ? prev : next));
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, []);
+  const todayStr = todayKey;
+  const yesterdayStr = useMemo(() => toISODate(addDays(parseISODate(todayKey), -1)), [todayKey]);
   const currentYear = useMemo(() => new Date().getFullYear(), []);
 
   const toggleSetEntry = (setter: React.Dispatch<React.SetStateAction<Set<string>>>, key: string) => {

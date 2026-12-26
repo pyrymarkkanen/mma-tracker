@@ -503,4 +503,32 @@ describe('analytics', () => {
     expect(acwr.ratio).not.toBeNull();
     expect(trend[trend.length - 1].ratio).toBe(acwr.ratio);
   });
+
+  it('compares +00:00 and .000Z timestamps numerically in getActiveFocusNote', () => {
+    const prefs = {
+      ...createDefaultPreferences(),
+      customFocusNote: 'Oma fokus',
+      customFocusUpdatedAt: '2026-12-06T12:00:00+00:00',
+    };
+    const sessions = [
+      makeSession({
+        id: 'older-z',
+        date: '2026-12-06',
+        nextFocus: 'Vanha treenifokus',
+        createdAt: '2026-12-06T11:59:59.000Z',
+      }),
+    ];
+    expect(getActiveFocusNote(sessions, prefs, now)?.source).toBe('custom');
+  });
+
+  it('excludes future-dated sessions from rolling 7d/30d/90d ranges while keeping them in all', () => {
+    const sessions = [
+      makeSession({ id: 'past', date: '2026-12-05' }),
+      makeSession({ id: 'future', date: '2026-12-10' }),
+    ];
+    expect(filterSessionsByRange(sessions, '7d', now).map((s) => s.id)).toEqual(['past']);
+    expect(filterSessionsByRange(sessions, '30d', now).map((s) => s.id)).toEqual(['past']);
+    expect(filterSessionsByRange(sessions, '90d', now).map((s) => s.id)).toEqual(['past']);
+    expect(filterSessionsByRange(sessions, 'all', now).map((s) => s.id)).toEqual(['past', 'future']);
+  });
 });

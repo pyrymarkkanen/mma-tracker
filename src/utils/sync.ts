@@ -62,6 +62,9 @@ export function formatSyncSchemaWarning(fallbacks: readonly SyncSchemaFallback[]
       '20261220000000_extend_user_preferences_fields.sql (oletusasetukset ja fokusteksti)'
     );
   }
+  if (set.has('server_synced_at')) {
+    migrations.push('20261223000000_add_server_synced_at.sql (offline-synkronoinnin vesileima)');
+  }
 
   return `Pilvitietokannasta puuttuu uusia sarakkeita — asetukset säilyvät tällä laitteella, mutta eivät synkronoidu muihin laitteisiin ennen Supabase-migraation ajoa (${migrations.join(', ')}).`;
 }
@@ -74,6 +77,7 @@ export interface RemoteTopicRow {
   category: string;
   sort_order: number;
   updated_at: string;
+  synced_at?: string;
   deleted_at: string | null;
 }
 
@@ -91,6 +95,7 @@ export interface RemoteTechniqueRow {
   stances?: unknown;
   created_at: string;
   updated_at: string;
+  synced_at?: string;
   deleted_at: string | null;
 }
 
@@ -110,6 +115,7 @@ export interface RemoteSessionRow {
   gym_workout?: unknown;
   created_at: string;
   updated_at: string;
+  synced_at?: string;
   deleted_at: string | null;
 }
 
@@ -714,7 +720,24 @@ export function mergeAppDataWithRemote(
         (Array.isArray(remotePrefs.pinned_gym_exercise_ids) &&
           remotePrefs.pinned_gym_exercise_ids.length === 0 &&
           (cleanLocal.pinnedGymExerciseIds?.length ?? 0) > 0);
-      if (needsGymPrefsBackfill) {
+      const needsExtendedPrefsBackfill =
+        ((remotePrefs.default_duration_minutes === null ||
+          remotePrefs.default_duration_minutes === undefined) &&
+          cleanLocal.defaultDurationMinutes !== undefined &&
+          cleanLocal.defaultDurationMinutes !== 60) ||
+        ((remotePrefs.default_rpe === null || remotePrefs.default_rpe === undefined) &&
+          cleanLocal.defaultRpe !== undefined &&
+          cleanLocal.defaultRpe !== 7) ||
+        ((remotePrefs.custom_focus_note === null ||
+          remotePrefs.custom_focus_note === undefined) &&
+          Boolean(cleanLocal.customFocusNote)) ||
+        ((remotePrefs.custom_focus_updated_at === null ||
+          remotePrefs.custom_focus_updated_at === undefined) &&
+          Boolean(cleanLocal.customFocusUpdatedAt)) ||
+        ((remotePrefs.dismissed_focus_session_id === null ||
+          remotePrefs.dismissed_focus_session_id === undefined) &&
+          Boolean(cleanLocal.dismissedFocusSessionId));
+      if (needsGymPrefsBackfill || needsExtendedPrefsBackfill) {
         preferencesToUpsert = toRemotePreferences(
           cleanLocal,
           userId,
@@ -761,6 +784,8 @@ export function mergeAppDataWithRemote(
       hasPendingChanges: false,
       lastSyncedAt: now,
       lastSyncedUserId: userId,
+      lastServerSyncedAt: localMeta.lastServerSyncedAt,
+      lastSignedInUserId: userId,
     },
     pushPlan: {
       topicsToUpsert: topicMerge.toUpsert,
@@ -776,8 +801,44 @@ export function mergeAppDataWithRemote(
 }
 
 const PAGE_SIZE = 1000;
+const UPSERT_CHUNK_SIZE = 200;
 const SOFT_DELETE_CHUNK_SIZE = 200;
 const DELTA_CLOCK_SKEW_MS = 60_000;
+
+class SyncQueryError extends Error {
+  code?: string;
+  constructor(message: string, code?: string) {
+    super(message);
+    this.name = 'SyncQueryError';
+    this.code = code;
+  }
+}
+
+function chunkArray<T>(items: T[], size: number): T[][] {
+  if (items.length === 0) return [];
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size));
+  }
+  return chunks;
+}
+
+function getMaxServerSyncedAt(remote: RemoteDataset): string | null {
+  let maxMs = 0;
+  let maxIso: string | null = null;
+  const inspect = (iso: string | undefined) => {
+    if (!iso || typeof iso !== 'string') return;
+    const ms = toMs(iso);
+    if (ms > maxMs) {
+      maxMs = ms;
+      maxIso = iso;
+    }
+  };
+  for (const row of remote.topics) inspect(row.synced_at);
+  for (const row of remote.techniques) inspect(row.synced_at);
+  for (const row of remote.sessions) inspect(row.synced_at);
+  return maxIso;
+}
 
 function isMissingTableOrColumnError(error: { code?: string; message?: string }): boolean {
   if (
@@ -807,7 +868,7 @@ async function fetchAllUserRows<T>(
     let baseQuery = client.from(table).select('*').eq('user_id', userId);
     if (watermark && typeof (baseQuery as { gte?: unknown }).gte === 'function') {
       baseQuery = (baseQuery as typeof baseQuery & { gte: (col: string, val: string) => typeof baseQuery }).gte(
-        'updated_at',
+        'synced_at',
         watermark
       );
     }
@@ -816,10 +877,13 @@ async function fetchAllUserRows<T>(
     const { data, error } =
       typeof query.range === 'function'
         ? await query.range(from, from + PAGE_SIZE - 1)
-        : await (query as unknown as Promise<{ data: T[] | null; error: { message: string } | null }>);
+        : await (query as unknown as Promise<{
+            data: T[] | null;
+            error: { code?: string; message: string } | null;
+          }>);
 
     if (error) {
-      throw new Error(`${errorPrefix}: ${error.message}`);
+      throw new SyncQueryError(`${errorPrefix}: ${error.message}`, error.code);
     }
 
     const page = (data ?? []) as T[];
@@ -864,38 +928,66 @@ async function fetchRemotePreferences(
 export async function pullRemoteDataset(
   client: SupabaseClient,
   userId: string,
-  since?: string | null
-): Promise<RemoteDataset> {
+  since?: string | null,
+  options?: { onSchemaFallback?: (fallback: SyncSchemaFallback) => void }
+): Promise<RemoteDataset & { usedDelta: boolean }> {
   const sinceMs = toMs(since);
   const watermark =
     since && sinceMs > 0 ? new Date(Math.max(0, sinceMs - DELTA_CLOCK_SKEW_MS)).toISOString() : null;
 
-  const [topics, techniques, sessions, preferences] = await Promise.all([
-    fetchAllUserRows<RemoteTopicRow>(
-      client,
-      'topics',
-      userId,
-      'Aihealueiden haku epäonnistui',
-      watermark
-    ),
-    fetchAllUserRows<RemoteTechniqueRow>(
-      client,
-      'techniques',
-      userId,
-      'Tekniikoiden haku epäonnistui',
-      watermark
-    ),
-    fetchAllUserRows<RemoteSessionRow>(
-      client,
-      'training_sessions',
-      userId,
-      'Treenien haku epäonnistui',
-      watermark
-    ),
-    fetchRemotePreferences(client, userId),
-  ]);
+  const preferencesPromise = fetchRemotePreferences(client, userId);
 
-  return { topics, techniques, sessions, preferences };
+  const fetchEntities = async (wm: string | null) =>
+    Promise.all([
+      fetchAllUserRows<RemoteTopicRow>(
+        client,
+        'topics',
+        userId,
+        'Aihealueiden haku epäonnistui',
+        wm
+      ),
+      fetchAllUserRows<RemoteTechniqueRow>(
+        client,
+        'techniques',
+        userId,
+        'Tekniikoiden haku epäonnistui',
+        wm
+      ),
+      fetchAllUserRows<RemoteSessionRow>(
+        client,
+        'training_sessions',
+        userId,
+        'Treenien haku epäonnistui',
+        wm
+      ),
+    ]);
+
+  let usedDelta = Boolean(watermark);
+  let topics: RemoteTopicRow[];
+  let techniques: RemoteTechniqueRow[];
+  let sessions: RemoteSessionRow[];
+
+  try {
+    [topics, techniques, sessions] = await fetchEntities(watermark);
+  } catch (err) {
+    if (
+      watermark &&
+      err instanceof Error &&
+      isMissingTableOrColumnError({
+        code: err instanceof SyncQueryError ? err.code : undefined,
+        message: err.message,
+      })
+    ) {
+      options?.onSchemaFallback?.('server_synced_at');
+      usedDelta = false;
+      [topics, techniques, sessions] = await fetchEntities(null);
+    } else {
+      throw err;
+    }
+  }
+
+  const preferences = await preferencesPromise;
+  return { topics, techniques, sessions, preferences, usedDelta };
 }
 
 export async function applySoftDeletes(
@@ -935,57 +1027,58 @@ export async function pushSyncPlan(
   options?: { onSchemaFallback?: (fallback: SyncSchemaFallback) => void }
 ): Promise<void> {
   if (plan.topicsToUpsert.length > 0) {
-    const { error } = await client
-      .from('topics')
-      .upsert(plan.topicsToUpsert, { onConflict: 'user_id,id' });
-    if (error) {
-      throw new Error(`Aihealueiden tallennus epäonnistui: ${error.message}`);
+    for (const chunk of chunkArray(plan.topicsToUpsert, UPSERT_CHUNK_SIZE)) {
+      const { error } = await client
+        .from('topics')
+        .upsert(chunk, { onConflict: 'user_id,id' });
+      if (error) {
+        throw new Error(`Aihealueiden tallennus epäonnistui: ${error.message}`);
+      }
     }
   }
 
   if (plan.techniquesToUpsert.length > 0) {
-    const { error } = await client
-      .from('techniques')
-      .upsert(plan.techniquesToUpsert, { onConflict: 'user_id,id' });
-    if (error) {
-      if (isMissingTableOrColumnError(error)) {
-        const withoutStances = plan.techniquesToUpsert.map(
-          ({ stance_aware: _sa, stances: _st, ...rest }) => rest
-        );
-        const retryWithoutStances = await client
+    const techStripSteps: Array<Array<keyof RemoteTechniqueRow>> = [
+      [],
+      ['stance_aware', 'stances'],
+      ['stance_aware', 'stances', 'video_url', 'position_tag', 'related_technique_ids'],
+    ];
+    let techStripIdx = 0;
+
+    for (const chunk of chunkArray(plan.techniquesToUpsert, UPSERT_CHUNK_SIZE)) {
+      let lastError: { code?: string; message?: string } | null = null;
+      for (let i = techStripIdx; i < techStripSteps.length; i++) {
+        const keysToStrip = techStripSteps[i];
+        const stripSet = new Set<string>(keysToStrip);
+        const rows =
+          keysToStrip.length === 0
+            ? chunk
+            : chunk.map((row) =>
+                Object.fromEntries(Object.entries(row).filter(([k]) => !stripSet.has(k)))
+              );
+        const { error } = await client
           .from('techniques')
-          .upsert(withoutStances, { onConflict: 'user_id,id' });
-        if (retryWithoutStances.error) {
-          if (isMissingTableOrColumnError(retryWithoutStances.error)) {
-            const legacyRows = plan.techniquesToUpsert.map(
-              ({
-                stance_aware: _sa,
-                stances: _st,
-                video_url: _v,
-                position_tag: _p,
-                related_technique_ids: _r,
-                ...rest
-              }) => rest
-            );
-            const retryLegacy = await client
-              .from('techniques')
-              .upsert(legacyRows, { onConflict: 'user_id,id' });
-            if (retryLegacy.error) {
-              throw new Error(`Tekniikoiden tallennus epäonnistui: ${retryLegacy.error.message}`);
-            }
-            options?.onSchemaFallback?.('technique_stances');
-            options?.onSchemaFallback?.('technique_extended');
-          } else {
-            throw new Error(
-              `Tekniikoiden tallennus epäonnistui: ${retryWithoutStances.error.message}`
-            );
-          }
-        } else {
-          options?.onSchemaFallback?.('technique_stances');
+          .upsert(rows, { onConflict: 'user_id,id' });
+        if (!error) {
+          lastError = null;
+          techStripIdx = i;
+          break;
         }
-      } else {
-        throw new Error(`Tekniikoiden tallennus epäonnistui: ${error.message}`);
+        lastError = error;
+        if (!isMissingTableOrColumnError(error)) {
+          break;
+        }
       }
+      if (lastError) {
+        throw new Error(`Tekniikoiden tallennus epäonnistui: ${lastError.message}`);
+      }
+    }
+
+    if (techStripIdx >= 1) {
+      options?.onSchemaFallback?.('technique_stances');
+    }
+    if (techStripIdx >= 2) {
+      options?.onSchemaFallback?.('technique_extended');
     }
   }
 
@@ -996,53 +1089,64 @@ export async function pushSyncPlan(
       ['gym_workout', 'next_focus'],
       ['gym_workout', 'next_focus', 'sparring_rounds', 'round_duration_minutes'],
     ];
+    let sessionStripIdx = 0;
+    const usedFallbacks = new Set<SyncSchemaFallback>();
 
-    let lastUpsertError: { code?: string; message?: string } | null = null;
-    let prevAttemptKeys = '';
-    let succeededWithStrip: Array<keyof RemoteSessionRow> = [];
+    for (const chunk of chunkArray(plan.sessionsToUpsert, UPSERT_CHUNK_SIZE)) {
+      let lastUpsertError: { code?: string; message?: string } | null = null;
+      let prevAttemptKeys = '';
+      let succeededStripIdx = sessionStripIdx;
 
-    for (const keysToStrip of stripSteps) {
-      const stripSet = new Set<string>(keysToStrip);
-      const rows =
-        keysToStrip.length === 0
-          ? plan.sessionsToUpsert
-          : plan.sessionsToUpsert.map((row) =>
-              Object.fromEntries(
-                Object.entries(row).filter(([k]) => !stripSet.has(k))
-              )
-            );
+      for (let i = sessionStripIdx; i < stripSteps.length; i++) {
+        const keysToStrip = stripSteps[i];
+        const stripSet = new Set<string>(keysToStrip);
+        const rows =
+          keysToStrip.length === 0
+            ? chunk
+            : chunk.map((row) =>
+                Object.fromEntries(
+                  Object.entries(row).filter(([k]) => !stripSet.has(k))
+                )
+              );
 
-      const attemptKeys = rows[0] ? Object.keys(rows[0]).sort().join(',') : '';
-      if (keysToStrip.length > 0 && attemptKeys === prevAttemptKeys) {
-        continue;
+        const attemptKeys = rows[0] ? Object.keys(rows[0]).sort().join(',') : '';
+        if (i > sessionStripIdx && attemptKeys === prevAttemptKeys) {
+          continue;
+        }
+        prevAttemptKeys = attemptKeys;
+
+        const { error } = await client
+          .from('training_sessions')
+          .upsert(rows, { onConflict: 'user_id,id' });
+        if (!error) {
+          lastUpsertError = null;
+          succeededStripIdx = i;
+          break;
+        }
+        lastUpsertError = error;
+        if (!isMissingTableOrColumnError(error)) {
+          break;
+        }
       }
-      prevAttemptKeys = attemptKeys;
 
-      const { error } = await client
-        .from('training_sessions')
-        .upsert(rows, { onConflict: 'user_id,id' });
-      if (!error) {
-        lastUpsertError = null;
-        succeededWithStrip = keysToStrip;
-        break;
+      if (lastUpsertError) {
+        throw new Error(`Treenien tallennus epäonnistui: ${lastUpsertError.message}`);
       }
-      lastUpsertError = error;
-      if (!isMissingTableOrColumnError(error)) {
-        break;
+      sessionStripIdx = succeededStripIdx;
+      const succeededWithStrip = stripSteps[succeededStripIdx];
+      if (succeededWithStrip.includes('gym_workout')) {
+        usedFallbacks.add('session_gym');
+      }
+      if (succeededWithStrip.includes('next_focus')) {
+        usedFallbacks.add('session_learning');
+      }
+      if (succeededWithStrip.includes('sparring_rounds')) {
+        usedFallbacks.add('session_extended');
       }
     }
 
-    if (lastUpsertError) {
-      throw new Error(`Treenien tallennus epäonnistui: ${lastUpsertError.message}`);
-    }
-    if (succeededWithStrip.includes('gym_workout')) {
-      options?.onSchemaFallback?.('session_gym');
-    }
-    if (succeededWithStrip.includes('next_focus')) {
-      options?.onSchemaFallback?.('session_learning');
-    }
-    if (succeededWithStrip.includes('sparring_rounds')) {
-      options?.onSchemaFallback?.('session_extended');
+    for (const fb of usedFallbacks) {
+      options?.onSchemaFallback?.(fb);
     }
   }
 
@@ -1127,12 +1231,21 @@ export async function syncWithSupabase(
   schemaFallbacks: SyncSchemaFallback[];
   didVerifySchema: boolean;
 }> {
-  const useDelta =
+  const wantDelta =
     !options?.forceFull &&
-    Boolean(localMeta.lastSyncedAt) &&
+    Boolean(localMeta.lastServerSyncedAt) &&
     localMeta.lastSyncedUserId === userId;
 
-  const remote = await pullRemoteDataset(client, userId, useDelta ? localMeta.lastSyncedAt : null);
+  const fallbacks = new Set<SyncSchemaFallback>();
+  const remote = await pullRemoteDataset(
+    client,
+    userId,
+    wantDelta ? localMeta.lastServerSyncedAt : null,
+    {
+      onSchemaFallback: (fallback) => fallbacks.add(fallback),
+    }
+  );
+  const useDelta = remote.usedDelta;
   const now = new Date().toISOString();
   const merged = mergeAppDataWithRemote(
     localData,
@@ -1144,7 +1257,27 @@ export async function syncWithSupabase(
     { isDeltaPull: useDelta }
   );
 
-  const fallbacks = new Set<SyncSchemaFallback>();
+  const maxPulledSyncedAt = getMaxServerSyncedAt(remote);
+  let nextServerSyncedAt: string | null;
+  if (fallbacks.has('server_synced_at')) {
+    nextServerSyncedAt = null;
+  } else if (maxPulledSyncedAt !== null) {
+    if (
+      useDelta &&
+      localMeta.lastServerSyncedAt &&
+      toMs(localMeta.lastServerSyncedAt) > toMs(maxPulledSyncedAt)
+    ) {
+      nextServerSyncedAt = localMeta.lastServerSyncedAt;
+    } else {
+      nextServerSyncedAt = maxPulledSyncedAt;
+    }
+  } else if (useDelta) {
+    nextServerSyncedAt = localMeta.lastServerSyncedAt;
+  } else {
+    nextServerSyncedAt = null;
+  }
+  merged.meta.lastServerSyncedAt = nextServerSyncedAt;
+  merged.meta.lastSignedInUserId = userId;
   if (remote.techniques.length > 0) {
     const sampleTech = remote.techniques[0];
     if (sampleTech.stance_aware === undefined) {

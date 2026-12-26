@@ -422,6 +422,7 @@ export const TechniqueDetailModal: React.FC<TechniqueDetailModalProps> = ({
                 ariaLabel="Tekniikkaikkunan välilehdet"
                 fullWidth
                 layoutGroupId={`${tabBaseId}-tabs`}
+                optionIdPrefix={`${tabBaseId}-tab`}
                 value={activeTab}
                 onChange={setActiveTab}
                 options={[
@@ -471,6 +472,7 @@ export const TechniqueDetailModal: React.FC<TechniqueDetailModalProps> = ({
                         type="text"
                         className="input"
                         value={name}
+                        maxLength={120}
                         onChange={(e) => {
                           setName(e.target.value);
                           if (nameError) setNameError(null);
@@ -556,6 +558,7 @@ export const TechniqueDetailModal: React.FC<TechniqueDetailModalProps> = ({
                       type="text"
                       className="input"
                       placeholder="Esim. Closed Guard, Häkki, Etäisyys..."
+                      maxLength={80}
                       value={positionTag}
                       onChange={(e) => setPositionTag(e.target.value)}
                     />
@@ -572,6 +575,7 @@ export const TechniqueDetailModal: React.FC<TechniqueDetailModalProps> = ({
                         inputMode="url"
                         className="input flex-1 min-w-0"
                         placeholder="https://www.youtube.com/watch?v=..."
+                        maxLength={2048}
                         value={videoUrl}
                         onChange={(e) => {
                           setVideoUrl(e.target.value);
@@ -607,6 +611,7 @@ export const TechniqueDetailModal: React.FC<TechniqueDetailModalProps> = ({
                       id="detail-tech-notes"
                       className="textarea textarea-tall"
                       placeholder="Yksityiskohdat, otteet, ajoitus..."
+                      maxLength={10000}
                       value={currentNotes}
                       onChange={(e) => handleSetNotes(e.target.value)}
                     />

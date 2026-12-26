@@ -16,6 +16,7 @@ interface SegmentedControlProps<T extends string> {
   fullWidth?: boolean;
   className?: string;
   layoutGroupId?: string;
+  optionIdPrefix?: string;
 }
 
 interface IndicatorRect {
@@ -35,6 +36,7 @@ export function SegmentedControl<T extends string>({
   size = 'md',
   fullWidth = false,
   className = '',
+  optionIdPrefix,
 }: SegmentedControlProps<T>) {
   const containerRef = useRef<HTMLDivElement>(null);
   const btnRefs = useRef<Map<T, HTMLButtonElement>>(new Map());
@@ -144,6 +146,7 @@ export function SegmentedControl<T extends string>({
               else btnRefs.current.delete(opt.value);
             }}
             type="button"
+            id={optionIdPrefix ? `${optionIdPrefix}-${opt.value}` : undefined}
             role={role === 'tablist' ? 'tab' : undefined}
             aria-label={opt.ariaLabel}
             {...ariaState}

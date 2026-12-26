@@ -13,7 +13,8 @@ export type SyncSchemaFallback =
   | 'session_extended'
   | 'preferences_extended'
   | 'preferences_gym'
-  | 'preferences_table';
+  | 'preferences_table'
+  | 'server_synced_at';
 
 export interface SyncMeta {
   topicUpdatedAt: Record<string, string>;
@@ -26,6 +27,8 @@ export interface SyncMeta {
   hasPendingChanges: boolean;
   lastSyncedAt: string | null;
   lastSyncedUserId: string | null;
+  lastServerSyncedAt: string | null;
+  lastSignedInUserId: string | null;
 }
 
 export function createEmptySyncMeta(): SyncMeta {
@@ -40,6 +43,8 @@ export function createEmptySyncMeta(): SyncMeta {
     hasPendingChanges: false,
     lastSyncedAt: null,
     lastSyncedUserId: null,
+    lastServerSyncedAt: null,
+    lastSignedInUserId: null,
   };
 }
 
@@ -78,6 +83,10 @@ export function loadSyncMeta(): SyncMeta {
       hasPendingChanges: Boolean(parsed.hasPendingChanges),
       lastSyncedAt: typeof parsed.lastSyncedAt === 'string' ? parsed.lastSyncedAt : null,
       lastSyncedUserId: typeof parsed.lastSyncedUserId === 'string' ? parsed.lastSyncedUserId : null,
+      lastServerSyncedAt:
+        typeof parsed.lastServerSyncedAt === 'string' ? parsed.lastServerSyncedAt : null,
+      lastSignedInUserId:
+        typeof parsed.lastSignedInUserId === 'string' ? parsed.lastSignedInUserId : null,
     };
   } catch {
     return createEmptySyncMeta();
@@ -150,5 +159,7 @@ export function buildMetaAfterFullReplace(
     hasPendingChanges: true,
     lastSyncedAt: prevMeta.lastSyncedAt,
     lastSyncedUserId: prevMeta.lastSyncedUserId,
+    lastServerSyncedAt: prevMeta.lastServerSyncedAt,
+    lastSignedInUserId: prevMeta.lastSignedInUserId,
   };
 }

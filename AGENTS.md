@@ -1,6 +1,6 @@
 # Reflexion (`mma-tracker`)
 
-Suomenkielinen, offline-first PWA-sovellus MMA- ja urheilutreenien seurantaan (React 18, TypeScript, Vite 6, Recharts, valinnainen Supabase-pilvisynkronointi).
+Suomenkielinen, offline-first PWA-sovellus MMA- ja urheilutreenien seurantaan (React 18, TypeScript, Vite 6, omat SVG-kaaviot `SvgCharts.tsx`, valinnainen Supabase-pilvisynkronointi).
 
 ## Mistä mikäkin löytyy
 

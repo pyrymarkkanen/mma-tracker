@@ -14,6 +14,7 @@ import {
   TrainingSession,
   UserPreferences,
 } from '../types/training';
+import { calculateWorkoutVolume, countCompletedSets } from './gymAnalytics';
 import { sanitizePreferences } from './preferences';
 import { normalizeTechniqueStanceFields, sanitizeRelatedIds } from './stance';
 
@@ -78,11 +79,17 @@ function sanitizeCreatedAt(raw: unknown): string {
 }
 
 export const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_ID_LENGTH = 128;
 const MAX_IMPORT_TOPICS = 500;
 const MAX_IMPORT_TECHNIQUES = 2_000;
 const MAX_IMPORT_SESSIONS = 10_000;
 const MAX_NOTES_LENGTH = 10_000;
 const MAX_NAME_LENGTH = 120;
+const MAX_VIDEO_URL_LENGTH = 2_048;
+const MAX_DURATION_MINUTES = 1_440;
+const MAX_SESSION_TYPES = 10;
+const MAX_SESSION_TOPIC_IDS = 100;
+const MAX_SESSION_TECHNIQUE_IDS = 200;
 const MAX_GYM_EXERCISES_PER_WORKOUT = 100;
 const MAX_GYM_SETS_PER_EXERCISE = 50;
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
@@ -96,11 +103,12 @@ export function sanitizeHexColor(raw: unknown, fallback: string = '#3b82f6'): st
 export function sanitizeSafeUrl(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined;
   const trimmed = raw.trim();
-  if (!trimmed) return undefined;
+  if (!trimmed || trimmed.length > MAX_VIDEO_URL_LENGTH) return undefined;
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-      return parsed.toString();
+      const normalized = parsed.toString();
+      return normalized.length <= MAX_VIDEO_URL_LENGTH ? normalized : undefined;
     }
     return undefined;
   } catch {
@@ -225,7 +233,7 @@ export function validateAppData(raw: unknown): AppData {
       throw new Error(`Virheellinen aihe indeksissä ${idx}.`);
     }
     return {
-      id: item.id,
+      id: item.id.trim().slice(0, MAX_ID_LENGTH),
       name: item.name.trim().slice(0, MAX_NAME_LENGTH),
       color: sanitizeHexColor(item.color),
       category: item.category === 'other' ? 'other' : 'mma',
@@ -241,6 +249,7 @@ export function validateAppData(raw: unknown): AppData {
     ) {
       throw new Error(`Virheellinen tekniikka indeksissä ${idx}.`);
     }
+    const techId = item.id.trim().slice(0, MAX_ID_LENGTH);
     const proficiency = VALID_PROFICIENCIES.has(item.proficiency as ProficiencyLevel)
       ? (item.proficiency as ProficiencyLevel)
       : 'learning';
@@ -250,14 +259,14 @@ export function validateAppData(raw: unknown): AppData {
       typeof item.positionTag === 'string' && item.positionTag.trim().length > 0
         ? item.positionTag.trim().slice(0, 80)
         : undefined;
-    const relatedTechniqueIds = sanitizeRelatedIds(item.relatedTechniqueIds, item.id);
+    const relatedTechniqueIds = sanitizeRelatedIds(item.relatedTechniqueIds, techId);
     const notes = typeof item.notes === 'string' ? item.notes.slice(0, MAX_NOTES_LENGTH) : '';
     const stanceAware = item.stanceAware === true;
 
     return normalizeTechniqueStanceFields({
-      id: item.id,
+      id: techId,
       name: item.name.trim().slice(0, MAX_NAME_LENGTH),
-      topicId: item.topicId,
+      topicId: item.topicId.trim().slice(0, MAX_ID_LENGTH),
       proficiency,
       notes,
       createdAt: sanitizeCreatedAt(item.createdAt),
@@ -276,7 +285,7 @@ export function validateAppData(raw: unknown): AppData {
       typeof item.durationMinutes === 'number' &&
       Number.isFinite(item.durationMinutes) &&
       item.durationMinutes > 0
-        ? Math.max(1, Math.round(item.durationMinutes))
+        ? Math.min(MAX_DURATION_MINUTES, Math.max(1, Math.round(item.durationMinutes)))
         : 60;
     const rpe =
       typeof item.rpe === 'number' &&
@@ -287,7 +296,9 @@ export function validateAppData(raw: unknown): AppData {
         : 5;
 
     const sessionTypes = Array.isArray(item.sessionTypes)
-      ? item.sessionTypes.filter((t): t is SessionType => VALID_SESSION_TYPES.has(t as SessionType))
+      ? item.sessionTypes
+          .filter((t): t is SessionType => VALID_SESSION_TYPES.has(t as SessionType))
+          .slice(0, MAX_SESSION_TYPES)
       : [];
 
     const sparringRounds = sanitizeSparringRounds(item.sparringRounds);
@@ -299,16 +310,18 @@ export function validateAppData(raw: unknown): AppData {
     const gymWorkout = sanitizeGymWorkout(item.gymWorkout);
 
     return {
-      id: item.id,
+      id: item.id.trim().slice(0, MAX_ID_LENGTH),
       date: item.date,
       durationMinutes,
       rpe,
       sessionTypes: sessionTypes.length > 0 ? sessionTypes : gymWorkout ? ['gym'] : ['technique'],
       topicIds: Array.isArray(item.topicIds)
-        ? item.topicIds.filter((id): id is string => typeof id === 'string')
+        ? item.topicIds.filter((id): id is string => typeof id === 'string').slice(0, MAX_SESSION_TOPIC_IDS)
         : [],
       techniqueIds: Array.isArray(item.techniqueIds)
-        ? item.techniqueIds.filter((id): id is string => typeof id === 'string')
+        ? item.techniqueIds
+            .filter((id): id is string => typeof id === 'string')
+            .slice(0, MAX_SESSION_TECHNIQUE_IDS)
         : [],
       notes: typeof item.notes === 'string' ? item.notes.slice(0, MAX_NOTES_LENGTH) : '',
       ...(nextFocus ? { nextFocus } : {}),
@@ -403,6 +416,9 @@ export function exportSessionsCsv(data: AppData): string {
     'Tekniikat',
     'Muistiinpanot',
     'Seuraava focus',
+    'Salitreeni',
+    'Sarjat',
+    'Volyymi (kg)',
   ];
 
   const sorted = [...data.sessions].sort((a, b) =>
@@ -411,6 +427,7 @@ export function exportSessionsCsv(data: AppData): string {
 
   const lines = [headers.map(escapeCsvCell).join(';')];
   for (const session of sorted) {
+    const gym = session.gymWorkout;
     const row = [
       session.date,
       String(session.durationMinutes),
@@ -423,6 +440,9 @@ export function exportSessionsCsv(data: AppData): string {
       session.techniqueIds.map((id) => techMap.get(id)).filter(Boolean).join(', '),
       session.notes ?? '',
       session.nextFocus ?? '',
+      gym ? gym.name : '',
+      gym ? String(countCompletedSets(gym)) : '',
+      gym ? String(calculateWorkoutVolume(gym)) : '',
     ];
     lines.push(row.map(escapeCsvCell).join(';'));
   }

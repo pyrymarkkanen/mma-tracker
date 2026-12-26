@@ -17,6 +17,7 @@ import {
   GymRoutine,
   GymSet,
   GymWorkoutExercise,
+  SessionType,
   TrainingSession,
 } from '../types/training';
 import { triggerHaptic } from '../utils/haptics';
@@ -40,6 +41,12 @@ export interface ActiveGymWorkout {
   editingRpe?: number;
   editingNotes?: string;
   editingDurationMinutes?: number;
+  editingSessionTypes?: SessionType[];
+  editingTopicIds?: string[];
+  editingTechniqueIds?: string[];
+  editingNextFocus?: string;
+  editingSparringRounds?: number;
+  editingRoundDurationMinutes?: number;
   name: string;
   routineId?: string;
   startedAtMs: number;
@@ -389,6 +396,16 @@ export const GymWorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       editingRpe: session.rpe,
       editingNotes: session.notes,
       editingDurationMinutes: session.durationMinutes,
+      editingSessionTypes: [...session.sessionTypes],
+      editingTopicIds: [...session.topicIds],
+      editingTechniqueIds: [...session.techniqueIds],
+      ...(session.nextFocus !== undefined ? { editingNextFocus: session.nextFocus } : {}),
+      ...(session.sparringRounds !== undefined
+        ? { editingSparringRounds: session.sparringRounds }
+        : {}),
+      ...(session.roundDurationMinutes !== undefined
+        ? { editingRoundDurationMinutes: session.roundDurationMinutes }
+        : {}),
       name: session.gymWorkout.name,
       ...(session.gymWorkout.routineId ? { routineId: session.gymWorkout.routineId } : {}),
       startedAtMs: now,
