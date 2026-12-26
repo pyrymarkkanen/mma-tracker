@@ -10,14 +10,19 @@ initTheme();
 if (typeof document !== 'undefined') {
   const fontsLink = document.getElementById('reflexion-fonts') as HTMLLinkElement | null;
   if (fontsLink) {
+    let fallbackTid: number | null = null;
     const activateFonts = () => {
+      if (fallbackTid !== null) {
+        window.clearTimeout(fallbackTid);
+        fallbackTid = null;
+      }
       fontsLink.media = 'all';
     };
     if (fontsLink.sheet) {
       activateFonts();
     } else {
       fontsLink.addEventListener('load', activateFonts, { once: true });
-      window.setTimeout(activateFonts, 0);
+      fallbackTid = window.setTimeout(activateFonts, 3000);
     }
   }
 

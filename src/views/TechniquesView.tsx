@@ -174,8 +174,23 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
   // Modals / Drawers
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const [addTechOpen, setAddTechOpen] = useState(false);
+  const [addTechMounted, setAddTechMounted] = useState(false);
   const [manageTopicsOpen, setManageTopicsOpen] = useState(false);
+  const [manageTopicsMounted, setManageTopicsMounted] = useState(false);
   const [detailTechId, setDetailTechId] = useState<string | null>(null);
+  const [renderedDetailTechId, setRenderedDetailTechId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (addTechOpen) setAddTechMounted(true);
+  }, [addTechOpen]);
+
+  useEffect(() => {
+    if (manageTopicsOpen) setManageTopicsMounted(true);
+  }, [manageTopicsOpen]);
+
+  useEffect(() => {
+    if (detailTechId) setRenderedDetailTechId(detailTechId);
+  }, [detailTechId]);
 
   // Confirm delete topic / technique
   const [topicToDelete, setTopicToDelete] = useState<Topic | null>(null);
@@ -235,14 +250,14 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
   const searchHaystackMap = useMemo(() => {
     const map = new Map<string, string>();
     for (const tech of data.techniques) {
-      const stanceView = getTechniqueStanceView(tech, activeStance);
+      const stanceView = getTechniqueStanceView(tech, stanceOverrides[tech.id] ?? activeStance);
       map.set(
         tech.id,
         `${tech.name} ${tech.positionTag ?? ''} ${stanceView.notes}`.toLowerCase()
       );
     }
     return map;
-  }, [data.techniques, activeStance]);
+  }, [data.techniques, activeStance, stanceOverrides]);
 
   const topicTechCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -264,14 +279,14 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
   const eliteCount = useMemo(
     () =>
       data.techniques.filter(
-        (t) => getTechniqueStanceView(t, activeStance).proficiency === 'go_to'
+        (t) => getTechniqueStanceView(t, stanceOverrides[t.id] ?? activeStance).proficiency === 'go_to'
       ).length,
-    [data.techniques, activeStance]
+    [data.techniques, activeStance, stanceOverrides]
   );
 
   const detailTechnique = useMemo(
-    () => (detailTechId ? techMap.get(detailTechId) ?? null : null),
-    [detailTechId, techMap]
+    () => (renderedDetailTechId ? techMap.get(renderedDetailTechId) ?? null : null),
+    [renderedDetailTechId, techMap]
   );
 
   const drawerFilterCount =
@@ -296,7 +311,10 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
   const filteredStats = useMemo(() => {
     const q = deferredSearch.trim().toLowerCase();
     const list = stats.filter((item) => {
-      const stanceView = getTechniqueStanceView(item.technique, activeStance);
+      const stanceView = getTechniqueStanceView(
+        item.technique,
+        stanceOverrides[item.technique.id] ?? activeStance
+      );
       if (effectiveTopicFilter !== 'all' && item.technique.topicId !== effectiveTopicFilter) {
         return false;
       }
@@ -319,8 +337,16 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
         return b.totalCount - a.totalCount || a.technique.name.localeCompare(b.technique.name, 'fi');
       }
       if (sortBy === 'proficiency') {
-        const aProf = PROFICIENCY_ORDER[getTechniqueStanceView(a.technique, activeStance).proficiency];
-        const bProf = PROFICIENCY_ORDER[getTechniqueStanceView(b.technique, activeStance).proficiency];
+        const aProf =
+          PROFICIENCY_ORDER[
+            getTechniqueStanceView(a.technique, stanceOverrides[a.technique.id] ?? activeStance)
+              .proficiency
+          ];
+        const bProf =
+          PROFICIENCY_ORDER[
+            getTechniqueStanceView(b.technique, stanceOverrides[b.technique.id] ?? activeStance)
+              .proficiency
+          ];
         return bProf - aProf || b.totalCount - a.totalCount;
       }
       if (sortBy === 'name') {
@@ -330,7 +356,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
       const bDays = b.daysSinceLastPracticed ?? -1;
       return bDays - aDays || b.totalCount - a.totalCount;
     });
-  }, [stats, deferredSearch, effectiveTopicFilter, proficiencyFilter, statusFilter, focusSet, sortBy, activeStance, searchHaystackMap]);
+  }, [stats, deferredSearch, effectiveTopicFilter, proficiencyFilter, statusFilter, focusSet, sortBy, activeStance, stanceOverrides, searchHaystackMap]);
 
   const topicGroups = useMemo(() => {
     const byTopic = new Map<string, TechniqueStat[]>();
@@ -849,7 +875,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
         </div>
       </Modal>
 
-      {addTechOpen && (
+      {addTechMounted && (
         <Suspense fallback={null}>
           <AddTechniqueModal
             open={addTechOpen}
@@ -857,18 +883,20 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
             defaultTopicId={defaultAddTopicId}
             initialStance={activeStance}
             onClose={() => setAddTechOpen(false)}
+            onAfterClose={() => setAddTechMounted(false)}
             onAdd={handleAddTechnique}
           />
         </Suspense>
       )}
 
-      {manageTopicsOpen && (
+      {manageTopicsMounted && (
         <Suspense fallback={null}>
           <ManageTopicsModal
             open={manageTopicsOpen}
             topics={data.topics}
             topicTechCounts={topicTechCounts}
             onClose={() => setManageTopicsOpen(false)}
+            onAfterClose={() => setManageTopicsMounted(false)}
             onAddTopic={addTopic}
             onUpdateTopic={updateTopic}
             onRequestDeleteTopic={openDeleteTopicDialog}
@@ -941,8 +969,14 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
         <Suspense fallback={null}>
           <TechniqueDetailModal
             technique={detailTechnique}
-            initialStance={detailTechId ? (stanceOverrides[detailTechId] ?? activeStance) : activeStance}
+            open={Boolean(detailTechId)}
+            initialStance={
+              renderedDetailTechId
+                ? (stanceOverrides[renderedDetailTechId] ?? activeStance)
+                : activeStance
+            }
             onClose={() => setDetailTechId(null)}
+            onAfterClose={() => setRenderedDetailTechId(null)}
             onSelectTechnique={(nextId) => setDetailTechId(nextId)}
             onDelete={handleRequestDeleteTech}
           />

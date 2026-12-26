@@ -447,7 +447,23 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
   const [exitingSetIds, setExitingSetIds] = useState<Set<string>>(() => new Set());
   const completedTimerRef = useRef<number | null>(null);
   const prTimerRef = useRef<number | null>(null);
-  const removeTimersRef = useRef<Map<string, number>>(new Map());
+  const removeTimersRef = useRef<
+    Map<string, { tid: number; workoutExId: string; setId: string }>
+  >(new Map());
+  const removeSetRef = useRef(removeSet);
+  removeSetRef.current = removeSet;
+
+  const flushPendingSetRemovals = useCallback(() => {
+    const removeTimers = removeTimersRef.current;
+    if (removeTimers.size === 0) return;
+    const entries = Array.from(removeTimers.values());
+    removeTimers.clear();
+    for (const entry of entries) {
+      window.clearTimeout(entry.tid);
+      removeSetRef.current(entry.workoutExId, entry.setId);
+    }
+    setExitingSetIds(new Set());
+  }, []);
 
   const prSetIds = useMemo(() => {
     const result = new Set<string>();
@@ -487,14 +503,12 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
   }, [isClosing]);
 
   useEffect(() => {
-    const removeTimers = removeTimersRef.current;
     return () => {
       if (completedTimerRef.current !== null) window.clearTimeout(completedTimerRef.current);
       if (prTimerRef.current !== null) window.clearTimeout(prTimerRef.current);
-      removeTimers.forEach((tid) => window.clearTimeout(tid));
-      removeTimers.clear();
+      flushPendingSetRemovals();
     };
-  }, []);
+  }, [flushPendingSetRemovals]);
 
   const exercisesRef = useRef(activeWorkout.exercises);
   exercisesRef.current = activeWorkout.exercises;
@@ -577,7 +591,7 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
           return next;
         });
       }, 180);
-      removeTimersRef.current.set(setId, tid);
+      removeTimersRef.current.set(setId, { tid, workoutExId, setId });
     },
     [removeSet]
   );
@@ -741,7 +755,10 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
               <button
                 type="button"
                 className="btn btn-primary btn-sm gym-overlay-finish-btn"
-                onClick={onOpenFinish}
+                onClick={() => {
+                  flushPendingSetRemovals();
+                  onOpenFinish();
+                }}
               >
                 {isEdit ? 'Tallenna' : 'Lopeta'}
               </button>
@@ -962,39 +979,53 @@ export const GymWorkoutOverlay: React.FC<GymWorkoutOverlayProps> = ({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerMounted, setPickerMounted] = useState(false);
   const [finishOpen, setFinishOpen] = useState(false);
+  const [finishMounted, setFinishMounted] = useState(false);
   const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
 
   useEffect(() => {
     if (pickerOpen) setPickerMounted(true);
   }, [pickerOpen]);
 
+  useEffect(() => {
+    if (finishOpen) setFinishMounted(true);
+  }, [finishOpen]);
+
   const exerciseMap = useMemo(
     () => buildGymExerciseMap(preferences.customGymExercises),
     [preferences.customGymExercises]
   );
 
-  const activeExerciseIdsKey = activeWorkout
-    ? Array.from(new Set(activeWorkout.exercises.map((e) => e.exerciseId))).join('|')
-    : '';
+  const activeExerciseIdsRef = useRef<string[]>([]);
+  const activeExerciseIds = useMemo(() => {
+    const next = activeWorkout
+      ? Array.from(new Set(activeWorkout.exercises.map((e) => e.exerciseId)))
+      : [];
+    const prev = activeExerciseIdsRef.current;
+    if (prev.length === next.length && prev.every((id, idx) => id === next[idx])) {
+      return prev;
+    }
+    activeExerciseIdsRef.current = next;
+    return next;
+  }, [activeWorkout]);
   const editingSessionId = activeWorkout?.editingSessionId;
 
   const previousSetsByExercise = useMemo(() => {
-    if (!activeExerciseIdsKey) return new Map<string, GymSet[]>();
+    if (activeExerciseIds.length === 0) return new Map<string, GymSet[]>();
     return getPreviousExerciseSetsMap(
       data.sessions,
-      activeExerciseIdsKey.split('|'),
+      activeExerciseIds,
       editingSessionId
     );
-  }, [activeExerciseIdsKey, data.sessions, editingSessionId]);
+  }, [activeExerciseIds, data.sessions, editingSessionId]);
 
   const historicalBestByExercise = useMemo(() => {
-    if (!activeExerciseIdsKey) return new Map<string, number>();
+    if (activeExerciseIds.length === 0) return new Map<string, number>();
     return getHistoricalBest1RmMap(
       data.sessions,
-      activeExerciseIdsKey.split('|'),
+      activeExerciseIds,
       editingSessionId
     );
-  }, [activeExerciseIdsKey, data.sessions, editingSessionId]);
+  }, [activeExerciseIds, data.sessions, editingSessionId]);
 
   const isExpanded = Boolean(activeWorkout && displayMode === 'expanded');
   const isEdit = activeWorkout?.mode === 'edit';
@@ -1115,7 +1146,13 @@ export const GymWorkoutOverlay: React.FC<GymWorkoutOverlayProps> = ({
             </Suspense>
           )}
 
-          <GymFinishModal open={finishOpen} onClose={() => setFinishOpen(false)} />
+          {finishMounted && (
+            <GymFinishModal
+              open={finishOpen}
+              onClose={() => setFinishOpen(false)}
+              onAfterClose={() => setFinishMounted(false)}
+            />
+          )}
 
           <ConfirmDialog
             open={discardConfirmOpen}

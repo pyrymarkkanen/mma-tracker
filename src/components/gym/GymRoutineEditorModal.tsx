@@ -14,6 +14,7 @@ interface GymRoutineEditorModalProps {
   open: boolean;
   routine: GymRoutine | null;
   onClose: () => void;
+  onAfterClose?: () => void;
 }
 
 interface RoutineExerciseDraft {
@@ -40,6 +41,7 @@ export const GymRoutineEditorModal: React.FC<GymRoutineEditorModalProps> = ({
   open,
   routine,
   onClose,
+  onAfterClose,
 }) => {
   const titleId = useId();
   const { preferences, saveGymRoutine } = useTraining();
@@ -129,6 +131,7 @@ export const GymRoutineEditorModal: React.FC<GymRoutineEditorModalProps> = ({
       <Modal
         open={open}
         onClose={onClose}
+        onAfterClose={onAfterClose}
         labelledBy={titleId}
         cardClassName="modal-card-wide gym-routine-editor-modal"
       >
@@ -158,7 +161,7 @@ export const GymRoutineEditorModal: React.FC<GymRoutineEditorModalProps> = ({
                   type="text"
                   className="input"
                   placeholder="esim. Voima A"
-                  maxLength={120}
+                  maxLength={60}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   required
@@ -174,6 +177,7 @@ export const GymRoutineEditorModal: React.FC<GymRoutineEditorModalProps> = ({
                   type="text"
                   className="input"
                   placeholder="esim. Koko kehon perusvoima"
+                  maxLength={280}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                 />

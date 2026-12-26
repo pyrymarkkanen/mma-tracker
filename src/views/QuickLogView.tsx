@@ -267,6 +267,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
         duration: defaultDuration,
         rpe: defaultRpe,
       });
+      submittedRef.current = false;
       setShowDraftBanner(false);
       setDate(next.date);
       setDurationInput(next.durationInput);
@@ -283,6 +284,40 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
       );
       setTechniquesExpanded(next.techniqueIds.length > 0);
       setNotesExpanded(next.notes.trim() !== '');
+    } else {
+      const draft = loadDraftSession(defaultDuration, defaultRpe);
+      const meaningful = isMeaningfulDraft(draft, defaultDuration, defaultRpe);
+      const next: QuickLogFormState = meaningful && draft
+        ? draft
+        : {
+            date: todayStr,
+            durationInput: String(defaultDuration),
+            rpe: defaultRpe,
+            sessionTypes: ['technique'],
+            topicIds: [],
+            techniqueIds: [],
+            notes: '',
+            nextFocus: '',
+            sparringRoundsInput: '',
+            roundDurationInput: '5',
+          };
+      submittedRef.current = false;
+      setShowDraftBanner(meaningful);
+      setDate(next.date);
+      setDurationInput(next.durationInput);
+      setRpe(next.rpe);
+      setSessionTypes(next.sessionTypes);
+      setTopicIds(next.topicIds);
+      setTechniqueIds(next.techniqueIds);
+      setNotes(next.notes);
+      setNextFocus(next.nextFocus);
+      setSparringRoundsInput(next.sparringRoundsInput);
+      setRoundDurationInput(next.roundDurationInput);
+      setRoundsExpanded(
+        next.sessionTypes.includes('sparring') || next.sparringRoundsInput.trim() !== ''
+      );
+      setTechniquesExpanded(next.techniqueIds.length > 0);
+      setNotesExpanded(next.notes.trim() !== '' || next.nextFocus.trim() !== '');
     }
   }, [editingSession, preselect, todayStr, defaultDuration, defaultRpe]);
 
@@ -328,7 +363,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
       pendingDraftRef.current = null;
       return;
     }
-    pendingDraftRef.current = {
+    const nextDraft: StoredDraft = {
       date,
       durationInput,
       rpe,
@@ -341,6 +376,20 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
       roundDurationInput,
       updatedAt: Date.now(),
     };
+    if (!isMeaningfulDraft(nextDraft, defaultDuration, defaultRpe)) {
+      if (draftTimerRef.current !== null) {
+        window.clearTimeout(draftTimerRef.current);
+        draftTimerRef.current = null;
+      }
+      pendingDraftRef.current = null;
+      try {
+        window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+      } catch {
+        // Ignore storage errors
+      }
+      return;
+    }
+    pendingDraftRef.current = nextDraft;
     if (draftTimerRef.current !== null) {
       window.clearTimeout(draftTimerRef.current);
     }
@@ -348,6 +397,8 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
   }, [
     editingSession,
     preselect,
+    defaultDuration,
+    defaultRpe,
     date,
     durationInput,
     rpe,

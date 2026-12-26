@@ -113,4 +113,47 @@ describe('sessionIndex', () => {
     const bestExcluded = getHistoricalBest1RmMap(sessions, ['ex-back-squat'], 's3');
     expect(bestExcluded.get('ex-back-squat')).toBe(Math.round(110 * (1 + 5 / 30) * 10) / 10);
   });
+
+  it('combines duplicate exercise blocks in the same session consistently in live and edit modes', () => {
+    const dupSession: TrainingSession = {
+      id: 'dup-1',
+      date: '2026-12-10',
+      durationMinutes: 60,
+      rpe: 8,
+      sessionTypes: ['gym'],
+      topicIds: ['topic-conditioning'],
+      techniqueIds: [],
+      notes: '',
+      createdAt: '2026-12-10T10:00:00.000Z',
+      gymWorkout: {
+        name: 'Dup Test',
+        exercises: [
+          {
+            id: 'gex-1',
+            exerciseId: 'ex-bench',
+            exerciseName: 'Bench Press',
+            restSeconds: 120,
+            sets: [{ id: 's1', weightKg: 80, reps: 5, type: 'normal', completed: true }],
+          },
+          {
+            id: 'gex-2',
+            exerciseId: 'ex-bench',
+            exerciseName: 'Bench Press',
+            restSeconds: 120,
+            sets: [{ id: 's2', weightKg: 85, reps: 3, type: 'normal', completed: true }],
+          },
+        ],
+      },
+    };
+    const newer = makeGymSession('dup-2', '2026-12-12', '2026-12-12T10:00:00.000Z', 100, 5);
+    const sessions = [dupSession, newer];
+
+    const liveSets = getGymHistoryIndex(sessions).latestSetsByExerciseId.get('ex-bench');
+    expect(liveSets?.map((s) => s.weightKg)).toEqual([80, 85]);
+
+    const editPrevSets = getPreviousExerciseSetsMap(sessions, ['ex-bench'], 'dup-2').get(
+      'ex-bench'
+    );
+    expect(editPrevSets?.map((s) => s.weightKg)).toEqual([80, 85]);
+  });
 });

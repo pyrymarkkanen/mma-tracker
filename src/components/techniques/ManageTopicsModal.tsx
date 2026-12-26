@@ -9,6 +9,7 @@ interface ManageTopicsModalProps {
   topics: Topic[];
   topicTechCounts: Map<string, number>;
   onClose: () => void;
+  onAfterClose?: () => void;
   onAddTopic: (name: string, color: string, category: TopicCategory) => void;
   onUpdateTopic: (id: string, patch: Partial<Pick<Topic, 'name' | 'color' | 'category'>>) => void;
   onRequestDeleteTopic: (topic: Topic) => void;
@@ -19,6 +20,7 @@ export const ManageTopicsModal: React.FC<ManageTopicsModalProps> = ({
   topics,
   topicTechCounts,
   onClose,
+  onAfterClose,
   onAddTopic,
   onUpdateTopic,
   onRequestDeleteTopic,
@@ -75,6 +77,7 @@ export const ManageTopicsModal: React.FC<ManageTopicsModalProps> = ({
     <Modal
       open={open}
       onClose={onClose}
+      onAfterClose={onAfterClose}
       labelledBy={titleId}
       cardClassName="modal-card-tabbed"
       initialFocusRef={newNameInputRef}

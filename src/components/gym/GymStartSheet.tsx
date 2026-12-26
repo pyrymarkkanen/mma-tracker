@@ -13,14 +13,16 @@ const GymRoutineEditorModal = lazy(() =>
 interface GymStartSheetProps {
   open: boolean;
   onClose: () => void;
+  onAfterClose?: () => void;
 }
 
-export const GymStartSheet: React.FC<GymStartSheetProps> = ({ open, onClose }) => {
+export const GymStartSheet: React.FC<GymStartSheetProps> = ({ open, onClose, onAfterClose }) => {
   const titleId = useId();
   const { preferences, deleteGymRoutine } = useTraining();
   const { startEmptyWorkout, startFromRoutine } = useGymWorkoutState();
 
   const [editorOpen, setEditorOpen] = useState(false);
+  const [editorMounted, setEditorMounted] = useState(false);
   const [editingRoutine, setEditingRoutine] = useState<GymRoutine | null>(null);
 
   const exerciseMap = useMemo(
@@ -35,6 +37,7 @@ export const GymStartSheet: React.FC<GymStartSheetProps> = ({ open, onClose }) =
       <Modal
         open={open}
         onClose={onClose}
+        onAfterClose={onAfterClose}
         labelledBy={titleId}
         backdropClassName="modal-backdrop-sheet"
         cardClassName="modal-card-sheet gym-start-sheet"
@@ -76,6 +79,7 @@ export const GymStartSheet: React.FC<GymStartSheetProps> = ({ open, onClose }) =
               className="btn btn-ghost btn-sm"
               onClick={() => {
                 setEditingRoutine(null);
+                setEditorMounted(true);
                 setEditorOpen(true);
               }}
             >
@@ -110,6 +114,7 @@ export const GymStartSheet: React.FC<GymStartSheetProps> = ({ open, onClose }) =
                         aria-label={`Muokkaa rutiinia ${routine.name}`}
                         onClick={() => {
                           setEditingRoutine(routine);
+                          setEditorMounted(true);
                           setEditorOpen(true);
                         }}
                       >
@@ -143,13 +148,14 @@ export const GymStartSheet: React.FC<GymStartSheetProps> = ({ open, onClose }) =
         </div>
       </Modal>
 
-      {editorOpen && (
+      {editorMounted && (
         <Suspense fallback={null}>
           <GymRoutineEditorModal
             open={editorOpen}
             routine={editingRoutine}
-            onClose={() => {
-              setEditorOpen(false);
+            onClose={() => setEditorOpen(false)}
+            onAfterClose={() => {
+              setEditorMounted(false);
               setEditingRoutine(null);
             }}
           />

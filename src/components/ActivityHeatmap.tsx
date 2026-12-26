@@ -213,7 +213,7 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = React.memo(({
   }, [weeks]);
 
   return (
-    <div className="card">
+    <div className="card activity-heatmap-card">
       <div className="card-header">
         <div>
           <h2 className="card-title">Aktiivisuus</h2>

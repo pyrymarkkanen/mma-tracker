@@ -262,13 +262,23 @@ export function getPreviousExerciseSetsMap(
     if (session.id === excludeSessionId) continue;
     const exercises = session.gymWorkout?.exercises;
     if (!exercises) continue;
+    // Combine duplicate blocks of the same exercise within this session to match getGymHistoryIndex
+    const combinedInSession = new Map<string, GymSet[]>();
     for (const ex of exercises) {
       if (!pending.has(ex.exerciseId)) continue;
       const completed = ex.sets.filter((s) => s.completed);
       if (completed.length > 0) {
-        result.set(ex.exerciseId, completed);
-        pending.delete(ex.exerciseId);
+        const existing = combinedInSession.get(ex.exerciseId);
+        if (existing) {
+          existing.push(...completed);
+        } else {
+          combinedInSession.set(ex.exerciseId, [...completed]);
+        }
       }
+    }
+    for (const [exerciseId, completedSets] of combinedInSession.entries()) {
+      result.set(exerciseId, completedSets);
+      pending.delete(exerciseId);
     }
   }
 

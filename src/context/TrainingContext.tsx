@@ -249,6 +249,8 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   });
   const [syncError, setSyncError] = useState<string | null>(null);
   const [syncSchemaWarning, setSyncSchemaWarning] = useState<string | null>(null);
+  const syncSchemaWarningRef = useRef<string | null>(null);
+  syncSchemaWarningRef.current = syncSchemaWarning;
   const [mutationTick, setMutationTick] = useState(0);
 
   const dataRef = useRef<AppData>(data);
@@ -402,13 +404,17 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return true;
       }
 
+      const syncOpts =
+        syncSchemaWarningRef.current !== null && !opts?.forceFull
+          ? { ...opts, forceFull: true }
+          : opts;
       const result = await syncMod.syncWithSupabase(
         supabaseClient,
         activeUserId,
         dataRef.current,
         metaRef.current,
         prefsRef.current,
-        opts
+        syncOpts
       );
 
       if (userRef.current?.id !== activeUserId) {
@@ -430,8 +436,11 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           setPreferences(result.preferences);
         }
         if (result.schemaFallbacks.length > 0) {
-          setSyncSchemaWarning(syncMod.formatSyncSchemaWarning(result.schemaFallbacks));
-        } else if (opts?.forceFull || result.didVerifySchema) {
+          const msg = syncMod.formatSyncSchemaWarning(result.schemaFallbacks);
+          syncSchemaWarningRef.current = msg;
+          setSyncSchemaWarning(msg);
+        } else if (syncOpts?.forceFull || result.didVerifySchema) {
+          syncSchemaWarningRef.current = null;
           setSyncSchemaWarning(null);
         }
         setSyncStatus('synced');

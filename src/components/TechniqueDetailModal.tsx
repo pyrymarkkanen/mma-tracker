@@ -28,8 +28,10 @@ import { SegmentedControl } from './SegmentedControl';
 
 interface TechniqueDetailModalProps {
   technique: Technique | null;
+  open?: boolean;
   initialStance?: Stance;
   onClose: () => void;
+  onAfterClose?: () => void;
   onSelectTechnique?: (id: string) => void;
   onDelete?: (technique: Technique) => void;
 }
@@ -68,8 +70,10 @@ function createEmptyStances(): TechniqueStances {
 
 export const TechniqueDetailModal: React.FC<TechniqueDetailModalProps> = ({
   technique,
+  open,
   initialStance = 'orthodox',
   onClose,
+  onAfterClose,
   onSelectTechnique,
   onDelete,
 }) => {
@@ -366,8 +370,9 @@ export const TechniqueDetailModal: React.FC<TechniqueDetailModalProps> = ({
   return (
     <>
       <Modal
-        open={Boolean(technique)}
+        open={open ?? Boolean(technique)}
         onClose={() => requestGuardedAction(onClose)}
+        onAfterClose={onAfterClose}
         labelledBy={titleId}
         cardClassName="modal-card-tabbed"
         initialFocusRef={nameInputRef}

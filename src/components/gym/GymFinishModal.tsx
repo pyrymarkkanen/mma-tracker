@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { Award, CheckCircle2, Trash2, X } from 'lucide-react';
-import { useGymWorkout } from '../../context/GymWorkoutContext';
+import { useGymWorkoutState } from '../../context/GymWorkoutContext';
 import { useTraining } from '../../context/TrainingContext';
 import { buildGymExerciseMap } from '../../data/gymExercises';
 import { GymRoutineExercise, GymWorkoutData, RPE_LABELS } from '../../types/training';
@@ -16,12 +16,13 @@ import { Modal } from '../Modal';
 interface GymFinishModalProps {
   open: boolean;
   onClose: () => void;
+  onAfterClose?: () => void;
 }
 
-export const GymFinishModal: React.FC<GymFinishModalProps> = ({ open, onClose }) => {
+export const GymFinishModal: React.FC<GymFinishModalProps> = ({ open, onClose, onAfterClose }) => {
   const titleId = useId();
   const { data, preferences, addSession, updateSession, saveGymRoutine, showToast } = useTraining();
-  const { activeWorkout, elapsedSeconds, discardWorkout } = useGymWorkout();
+  const { activeWorkout, discardWorkout } = useGymWorkoutState();
 
   const [date, setDate] = useState(() => toISODate(new Date()));
   const [durationInput, setDurationInput] = useState('45');
@@ -48,8 +49,9 @@ export const GymFinishModal: React.FC<GymFinishModalProps> = ({ open, onClose })
       setRpe(activeWorkout.editingRpe ?? (preferences.defaultRpe ?? 7));
       setNotes(activeWorkout.editingNotes ?? '');
     } else {
+      const elapsedSec = Math.max(0, Math.floor((Date.now() - activeWorkout.startedAtMs) / 1000));
       setDate(toISODate(new Date()));
-      setDurationInput(String(Math.max(1, Math.round(elapsedSeconds / 60) || 1)));
+      setDurationInput(String(Math.max(1, Math.round(elapsedSec / 60) || 1)));
       setRpe(preferences.defaultRpe ?? 7);
       setNotes('');
     }
@@ -121,7 +123,7 @@ export const GymFinishModal: React.FC<GymFinishModalProps> = ({ open, onClose })
       const mergedRoundDuration =
         existing?.roundDurationMinutes ?? activeWorkout.editingRoundDurationMinutes;
 
-      updateSession(activeWorkout.editingSessionId, {
+      const payload = {
         date,
         durationMinutes: safeDuration,
         rpe,
@@ -133,7 +135,17 @@ export const GymFinishModal: React.FC<GymFinishModalProps> = ({ open, onClose })
         ...(mergedSparringRounds !== undefined ? { sparringRounds: mergedSparringRounds } : {}),
         ...(mergedRoundDuration !== undefined ? { roundDurationMinutes: mergedRoundDuration } : {}),
         gymWorkout: workoutSnapshot,
-      });
+      };
+
+      if (existing) {
+        updateSession(activeWorkout.editingSessionId, payload);
+      } else {
+        addSession(payload);
+        showToast(
+          'Alkuperäinen merkintä oli poistettu — tallennettu uutena salitreeninä.',
+          'info'
+        );
+      }
     } else {
       addSession({
         date,
@@ -194,7 +206,13 @@ export const GymFinishModal: React.FC<GymFinishModalProps> = ({ open, onClose })
 
   return (
     <>
-      <Modal open={open} onClose={onClose} labelledBy={titleId} cardClassName="modal-card-wide">
+      <Modal
+        open={open}
+        onClose={onClose}
+        onAfterClose={onAfterClose}
+        labelledBy={titleId}
+        cardClassName="modal-card-wide"
+      >
       <div className="modal-header modal-header-compact">
         <div>
           <h2 id={titleId} className="card-title modal-title-reset">

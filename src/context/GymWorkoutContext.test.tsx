@@ -186,4 +186,73 @@ describe('GymWorkoutContext', () => {
     expect(aw.editingSparringRounds).toBe(5);
     expect(aw.editingRoundDurationMinutes).toBe(5);
   });
+
+  it('restores edit-mode session metadata from localStorage on reload', () => {
+    const persisted = {
+      activeWorkout: {
+        mode: 'edit',
+        editingSessionId: 'mixed-2',
+        editingDate: '2026-12-15',
+        editingRpe: 8,
+        editingNotes: 'Sparri + sali',
+        editingDurationMinutes: 90,
+        editingSessionTypes: ['sparring', 'gym'],
+        editingTopicIds: ['topic-boxing'],
+        editingTechniqueIds: ['tech-jab'],
+        editingNextFocus: 'Etukäsi',
+        editingSparringRounds: 4,
+        editingRoundDurationMinutes: 5,
+        name: 'Voima B',
+        startedAtMs: Date.now() - 60000,
+        exercises: [
+          {
+            id: 'gex-1',
+            exerciseId: 'ex-back-squat',
+            exerciseName: 'Back Squat',
+            restSeconds: 180,
+            sets: [{ id: 's-1', weightKg: 100, reps: 5, type: 'normal', completed: true }],
+          },
+        ],
+      },
+      displayMode: 'expanded',
+      restTimer: null,
+    };
+    window.localStorage.setItem('reflexion_active_gym_v1', JSON.stringify(persisted));
+
+    renderGymContext();
+
+    const aw = latestCtx!.activeWorkout!;
+    expect(aw.mode).toBe('edit');
+    expect(aw.editingSessionTypes).toEqual(['sparring', 'gym']);
+    expect(aw.editingTopicIds).toEqual(['topic-boxing']);
+    expect(aw.editingTechniqueIds).toEqual(['tech-jab']);
+    expect(aw.editingNextFocus).toBe('Etukäsi');
+    expect(aw.editingSparringRounds).toBe(4);
+    expect(aw.editingRoundDurationMinutes).toBe(5);
+  });
+
+  it('resets immediatePersistRef after debounced text edits so structural changes persist immediately', () => {
+    renderGymContext();
+
+    act(() => {
+      latestCtx!.startEmptyWorkout('Alku');
+      latestCtx!.addExercise(BUILTIN_GYM_EXERCISES[0]);
+    });
+
+    // Trigger a debounced name edit
+    act(() => {
+      latestCtx!.setWorkoutName('Uusi nimi');
+    });
+
+    // Immediately trigger a structural change (minimize) before 250ms debounce elapses
+    act(() => {
+      latestCtx!.minimize();
+    });
+
+    const raw = window.localStorage.getItem('reflexion_active_gym_v1');
+    expect(raw).not.toBeNull();
+    const parsed = JSON.parse(raw!);
+    expect(parsed.displayMode).toBe('minimized');
+    expect(parsed.activeWorkout.name).toBe('Uusi nimi');
+  });
 });

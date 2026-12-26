@@ -261,8 +261,6 @@ export function getGymHistoryIndex(sessions: TrainingSession[]): GymHistoryIndex
         } else {
           groupedHistory.set(ex.exerciseId, { completedSets: [...completed] });
         }
-        // In chronological ascending order, later entries overwrite earlier ones -> latest sets
-        latestSetsByExerciseId.set(ex.exerciseId, completed);
       }
 
       const working = ex.sets.filter(
@@ -276,6 +274,11 @@ export function getGymHistoryIndex(sessions: TrainingSession[]): GymHistoryIndex
           groupedWorking.set(ex.exerciseId, { name: ex.exerciseName, sets: [...working] });
         }
       }
+    }
+
+    // In chronological ascending order, later sessions overwrite earlier ones -> combined latest sets
+    for (const [exerciseId, { completedSets }] of groupedHistory.entries()) {
+      latestSetsByExerciseId.set(exerciseId, completedSets);
     }
 
     // Build ExerciseHistoryEntry for each exercise with completed sets

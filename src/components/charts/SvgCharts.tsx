@@ -496,6 +496,7 @@ export function SvgAreaChart<T>({
   const containerRef = useRef<HTMLDivElement>(null);
   const { width, height: chartHeight } = useChartDimensions(containerRef, height, 520, 240);
   const svgRectRef = useRef<DOMRect | null>(null);
+  const svgRectTsRef = useRef<number>(0);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   const padLeft = margin.left + yAxisWidth;
@@ -551,14 +552,22 @@ export function SvgAreaChart<T>({
 
   const handlePointerEnter = (e: React.PointerEvent<SVGSVGElement>) => {
     svgRectRef.current = e.currentTarget.getBoundingClientRect();
+    svgRectTsRef.current = performance.now();
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    svgRectRef.current = e.currentTarget.getBoundingClientRect();
+    svgRectTsRef.current = performance.now();
   };
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
     if (data.length === 0) return;
+    const now = performance.now();
     let rect = svgRectRef.current;
-    if (!rect || rect.width <= 0) {
+    if (!rect || rect.width <= 0 || now - svgRectTsRef.current > 150) {
       rect = e.currentTarget.getBoundingClientRect();
       svgRectRef.current = rect;
+      svgRectTsRef.current = now;
     }
     if (rect.width <= 0) return;
     const relX = ((e.clientX - rect.left) / rect.width) * width - padLeft;
@@ -577,6 +586,18 @@ export function SvgAreaChart<T>({
   useEffect(() => {
     svgRectRef.current = null;
   }, [width, chartHeight]);
+
+  useEffect(() => {
+    const clearRect = () => {
+      svgRectRef.current = null;
+    };
+    window.addEventListener('scroll', clearRect, { capture: true, passive: true });
+    window.addEventListener('resize', clearRect, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', clearRect, { capture: true });
+      window.removeEventListener('resize', clearRect);
+    };
+  }, []);
 
   useEffect(() => {
     setHoverIdx(null);
@@ -599,6 +620,7 @@ export function SvgAreaChart<T>({
         viewBox={`0 0 ${width} ${chartHeight}`}
         className="svg-chart-canvas"
         onPointerEnter={handlePointerEnter}
+        onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
       >
         {useGradientFill && (

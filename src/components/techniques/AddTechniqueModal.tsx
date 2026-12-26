@@ -35,6 +35,7 @@ interface AddTechniqueModalProps {
   defaultTopicId: string;
   initialStance?: Stance;
   onClose: () => void;
+  onAfterClose?: () => void;
   onAdd: (
     name: string,
     topicId: string,
@@ -50,6 +51,7 @@ export const AddTechniqueModal: React.FC<AddTechniqueModalProps> = ({
   defaultTopicId,
   initialStance = 'orthodox',
   onClose,
+  onAfterClose,
   onAdd,
 }) => {
   const titleId = useId();
@@ -168,6 +170,7 @@ export const AddTechniqueModal: React.FC<AddTechniqueModalProps> = ({
     <Modal
       open={open}
       onClose={onClose}
+      onAfterClose={onAfterClose}
       labelledBy={titleId}
       cardClassName="modal-card-tabbed"
       initialFocusRef={nameInputRef}

@@ -117,7 +117,9 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
   const metricUnit = 'kg';
 
   const handleSaveNote = () => {
-    setGymExerciseNote(exerciseId, noteDraft);
+    const trimmed = noteDraft.trim().slice(0, 500);
+    setGymExerciseNote(exerciseId, trimmed);
+    setNoteDraft(trimmed);
     showToast('Liikkeen muistiinpano tallennettu.');
   };
 
@@ -408,12 +410,13 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
               className="textarea"
               rows={4}
               placeholder="esim. Penkin korkeus 4, oteleveys merkkiin, vyö työsarjoissa..."
-              maxLength={2000}
+              maxLength={500}
               value={noteDraft}
               onChange={(e) => setNoteDraft(e.target.value)}
             />
             <p className="field-hint">
-              Tämä muistiinpano näkyy aina liikkeen yläreunassa aktiivisen salitreenin aikana.
+              Tämä muistiinpano näkyy aina liikkeen yläreunassa aktiivisen salitreenin aikana.{' '}
+              <span className="tabular-nums">({noteDraft.length}/500)</span>
             </p>
           </div>
           <div className="confirm-dialog-actions">

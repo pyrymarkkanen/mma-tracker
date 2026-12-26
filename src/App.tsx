@@ -66,6 +66,7 @@ interface ErrorBoundaryState {
 interface ViewErrorBoundaryProps {
   children: React.ReactNode;
   onDismiss?: () => void;
+  asModal?: boolean;
 }
 
 class ViewErrorBoundary extends Component<ViewErrorBoundaryProps, ErrorBoundaryState> {
@@ -75,11 +76,19 @@ class ViewErrorBoundary extends Component<ViewErrorBoundaryProps, ErrorBoundaryS
     return { hasError: true };
   }
 
+  private handleDismiss = () => {
+    this.setState({ hasError: false });
+    this.props.onDismiss?.();
+  };
+
   render() {
     if (this.state.hasError) {
-      return (
-        <div className="card empty-state" role="alert">
-          <p className="error-boundary-title">
+      const content = (
+        <div className={this.props.asModal ? 'empty-state' : 'card empty-state'} role="alert">
+          <p
+            id={this.props.asModal ? 'error-boundary-modal-title' : undefined}
+            className="error-boundary-title"
+          >
             Jokin meni pieleen näkymää ladattaessa.
           </p>
           <p className="error-boundary-desc">
@@ -90,7 +99,7 @@ class ViewErrorBoundary extends Component<ViewErrorBoundaryProps, ErrorBoundaryS
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={this.props.onDismiss}
+                onClick={this.handleDismiss}
               >
                 Sulje
               </button>
@@ -105,6 +114,21 @@ class ViewErrorBoundary extends Component<ViewErrorBoundaryProps, ErrorBoundaryS
           </div>
         </div>
       );
+
+      if (this.props.asModal) {
+        return (
+          <Modal
+            open
+            onClose={this.handleDismiss}
+            labelledBy="error-boundary-modal-title"
+            cardClassName="modal-card-compact"
+          >
+            {content}
+          </Modal>
+        );
+      }
+
+      return content;
     }
     return this.props.children;
   }
@@ -170,7 +194,7 @@ function hashForTab(tab: NavTab, subView: HomeSubView): string {
 
 const AppContent: React.FC = () => {
   const { isPasswordRecovery } = useAuth();
-  const { activeWorkout, expand: expandGymWorkout, startEditSession } =
+  const { activeWorkout, expand: expandGymWorkout, minimize: minimizeGymWorkout, startEditSession } =
     useGymWorkoutState();
   const [initialRoute] = useState<ParsedRoute>(() => parseRouteFromHash('today'));
   const [activeTab, setActiveTab] = useState<NavTab>(initialRoute.tab);
@@ -179,6 +203,7 @@ const AppContent: React.FC = () => {
   );
   const [quickLogOpen, setQuickLogOpen] = useState<boolean>(initialRoute.quickLog);
   const [quickLogMounted, setQuickLogMounted] = useState<boolean>(initialRoute.quickLog);
+  const [quickLogSessionKey, setQuickLogSessionKey] = useState(0);
   const [editingSession, setEditingSession] = useState<TrainingSession | null>(null);
   const [preselect, setPreselect] = useState<QuickLogPreselect | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -309,6 +334,7 @@ const AppContent: React.FC = () => {
   const handleOpenQuickLog = (opts?: QuickLogPreselect) => {
     setEditingSession(null);
     setPreselect(opts ?? null);
+    setQuickLogSessionKey((k) => k + 1);
     setQuickLogMounted(true);
     setQuickLogOpen(true);
     setHashSilentlyIfNeeded('#log');
@@ -325,6 +351,7 @@ const AppContent: React.FC = () => {
     }
     setPreselect(null);
     setEditingSession(session);
+    setQuickLogSessionKey((k) => k + 1);
     setQuickLogMounted(true);
     setQuickLogOpen(true);
     setHashSilentlyIfNeeded('#log');
@@ -428,11 +455,18 @@ const AppContent: React.FC = () => {
       />
 
       {gymStartSheetMounted && (
-        <ViewErrorBoundary onDismiss={() => setGymStartSheetOpen(false)}>
+        <ViewErrorBoundary
+          asModal
+          onDismiss={() => {
+            setGymStartSheetOpen(false);
+            setGymStartSheetMounted(false);
+          }}
+        >
           <Suspense fallback={null}>
             <GymStartSheet
               open={gymStartSheetOpen}
               onClose={() => setGymStartSheetOpen(false)}
+              onAfterClose={() => setGymStartSheetMounted(false)}
             />
           </Suspense>
         </ViewErrorBoundary>
@@ -456,7 +490,7 @@ const AppContent: React.FC = () => {
       />
 
       {activeWorkout && (
-        <ViewErrorBoundary>
+        <ViewErrorBoundary asModal onDismiss={minimizeGymWorkout}>
           <Suspense fallback={null}>
             <GymWorkoutOverlay onOpenExerciseDetail={setSelectedExerciseId} />
           </Suspense>
@@ -464,7 +498,13 @@ const AppContent: React.FC = () => {
       )}
 
       {renderedExerciseId && (
-        <ViewErrorBoundary onDismiss={() => setSelectedExerciseId(null)}>
+        <ViewErrorBoundary
+          asModal
+          onDismiss={() => {
+            setSelectedExerciseId(null);
+            setRenderedExerciseId(null);
+          }}
+        >
           <Suspense fallback={null}>
             <ExerciseDetailModal
               exerciseId={renderedExerciseId}
@@ -490,7 +530,7 @@ const AppContent: React.FC = () => {
             {editingSession ? 'Muokkaa treeniä' : 'Kirjaa treeni'}
           </span>
           <div className="quicklog-sheet-scroll">
-            <ViewErrorBoundary key={`quicklog-${editingSession?.id ?? 'new'}`}>
+            <ViewErrorBoundary key={`quicklog-${quickLogSessionKey}-${editingSession?.id ?? 'new'}`}>
               <Suspense fallback={<ViewSkeleton />}>
                 <QuickLogView
                   editingSession={editingSession}
@@ -506,7 +546,13 @@ const AppContent: React.FC = () => {
       )}
 
       {authModalMounted && (
-        <ViewErrorBoundary onDismiss={closeAuthModal}>
+        <ViewErrorBoundary
+          asModal
+          onDismiss={() => {
+            closeAuthModal();
+            setAuthModalMounted(false);
+          }}
+        >
           <Suspense fallback={null}>
             <AuthModal
               open={authModalOpen}

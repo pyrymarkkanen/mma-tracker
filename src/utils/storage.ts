@@ -38,12 +38,27 @@ function makeTrustedSig(rawJson: string): string {
   return `v1:${rawJson.length}:${computeFastHash(rawJson)}`;
 }
 
+const SESSION_STORAGE_FILTER_KEYS = [
+  'reflexion_history_filters_v1',
+  'reflexion_techniques_filters_v1',
+  'reflexion_gym_library_filters_v1',
+  'reflexion_dashboard_filters_v1',
+  'reflexion_home_subview_v1',
+];
+
 export function clearLocalDrafts(): void {
   try {
     if (typeof window === 'undefined') return;
     window.localStorage.removeItem(QUICKLOG_DRAFT_STORAGE_KEY);
     window.localStorage.removeItem(ACTIVE_GYM_DRAFT_STORAGE_KEY);
     window.localStorage.removeItem(STORAGE_SIG_KEY);
+    try {
+      for (const key of SESSION_STORAGE_FILTER_KEYS) {
+        window.sessionStorage.removeItem(key);
+      }
+    } catch {
+      // Ignore sessionStorage errors
+    }
     window.dispatchEvent(new Event(LOCAL_CACHE_CLEARED_EVENT));
   } catch {
     // Ignore storage errors in restricted browser modes
@@ -381,7 +396,9 @@ export function loadAppData(): AppData {
     ) {
       return parsed as unknown as AppData;
     }
-    return validateAppData(parsed);
+    const validated = validateAppData(parsed);
+    saveAppData(validated);
+    return validated;
   } catch {
     try {
       window.localStorage.removeItem(STORAGE_SIG_KEY);

@@ -359,12 +359,14 @@ export const Layout: React.FC<LayoutProps> = ({
 
         {floatingBarCount > 0 && (
           <div className="floating-bars-stack">
-            <GymMiniBar />
-            <TimerMiniBar
-              activeTab={activeTab}
-              quickLogOpen={quickLogOpen}
-              onOpenTimer={() => onTabChange('timer')}
-            />
+            {showGymBar && <GymMiniBar />}
+            {showTimerBar && (
+              <TimerMiniBar
+                activeTab={activeTab}
+                quickLogOpen={quickLogOpen}
+                onOpenTimer={() => onTabChange('timer')}
+              />
+            )}
           </div>
         )}
 

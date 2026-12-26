@@ -1,6 +1,7 @@
 :root {
   --bg-sidebar: #08080A;
   --bg-base: #0B0B0D;
+  --bg-app: var(--bg-base);
   --bg-surface: #121215;
   --bg-elevated: #19191D;
   --bg-hover: #212127;
@@ -11488,13 +11489,15 @@ body:has(> .timer-focus-mode) {
 
 .tech-row-surface,
 .gym-lib-row-surface {
-  background: var(--bg-app);
+  background: var(--bg-base);
   border-bottom: 1px solid var(--border-subtle);
 }
 
-:root[data-theme='amoled'] .tech-row-surface,
-:root[data-theme='amoled'] .gym-lib-row-surface {
-  background: #000000;
+@media (hover: hover) {
+  .tech-row-surface:hover,
+  .gym-lib-row-surface:hover {
+    background: var(--bg-row-hover);
+  }
 }
 
 .tech-row-title-btn {
@@ -11893,21 +11896,13 @@ body:has(> .timer-focus-mode) {
 }
 
 .gym-overlay-expanded {
-  background: var(--bg-app);
+  background: var(--bg-base);
   border-top: 1px solid var(--border-default);
 }
 
-:root[data-theme='amoled'] .gym-overlay-expanded {
-  background: #000000;
-}
-
 .gym-overlay-top {
-  background: var(--bg-app);
+  background: var(--bg-overlay-bar);
   border-bottom: 1px solid var(--border-subtle);
-}
-
-:root[data-theme='amoled'] .gym-overlay-top {
-  background: #000000;
 }
 
 .gym-overlay-name-input {

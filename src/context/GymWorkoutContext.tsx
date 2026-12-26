@@ -168,6 +168,38 @@ function loadPersistedGymState(): PersistedGymState | null {
         ...(typeof aw.editingDurationMinutes === 'number'
           ? { editingDurationMinutes: aw.editingDurationMinutes }
           : {}),
+        ...(Array.isArray(aw.editingSessionTypes)
+          ? {
+              editingSessionTypes: aw.editingSessionTypes.filter(
+                (t): t is SessionType => typeof t === 'string'
+              ),
+            }
+          : {}),
+        ...(Array.isArray(aw.editingTopicIds)
+          ? {
+              editingTopicIds: aw.editingTopicIds.filter(
+                (id): id is string => typeof id === 'string'
+              ),
+            }
+          : {}),
+        ...(Array.isArray(aw.editingTechniqueIds)
+          ? {
+              editingTechniqueIds: aw.editingTechniqueIds.filter(
+                (id): id is string => typeof id === 'string'
+              ),
+            }
+          : {}),
+        ...(typeof aw.editingNextFocus === 'string'
+          ? { editingNextFocus: aw.editingNextFocus }
+          : {}),
+        ...(typeof aw.editingSparringRounds === 'number' &&
+        Number.isFinite(aw.editingSparringRounds)
+          ? { editingSparringRounds: aw.editingSparringRounds }
+          : {}),
+        ...(typeof aw.editingRoundDurationMinutes === 'number' &&
+        Number.isFinite(aw.editingRoundDurationMinutes)
+          ? { editingRoundDurationMinutes: aw.editingRoundDurationMinutes }
+          : {}),
         name: sanitizedWorkout.name,
         ...(sanitizedWorkout.routineId ? { routineId: sanitizedWorkout.routineId } : {}),
         startedAtMs: aw.startedAtMs,
@@ -280,6 +312,7 @@ export const GymWorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return;
     }
 
+    immediatePersistRef.current = true;
     pendingPersistRef.current = payload;
     if (persistTimerRef.current !== null) {
       window.clearTimeout(persistTimerRef.current);

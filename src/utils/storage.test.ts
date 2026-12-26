@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { createDemoAppData } from '../data/defaultSeed';
 import { createDefaultPreferences, sanitizePreferences } from './preferences';
 import {
+  clearLocalDrafts,
   exportAppDataJson,
   exportSessionsCsv,
   importAppDataJson,
+  loadAppData,
   MAX_IMPORT_FILE_BYTES,
   sanitizeHexColor,
   sanitizeSafeUrl,
+  STORAGE_KEY,
 } from './storage';
 
 describe('storage JSON export/import', () => {
@@ -427,5 +430,58 @@ describe('storage JSON export/import', () => {
     expect(sanitized.customFocusNote).toBe('Pidä kädet ylhäällä');
     expect(sanitized.customFocusUpdatedAt).toBeUndefined();
     expect(sanitized.dismissedFocusSessionId).toHaveLength(128);
+  });
+
+  it('writes back storage signature when loading unsigned legacy payload and clears sessionStorage filters on clearLocalDrafts', () => {
+    const createMemoryStorage = () => {
+      const store = new Map<string, string>();
+      return {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, v);
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+        clear: () => {
+          store.clear();
+        },
+      };
+    };
+
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    const mockLocal = createMemoryStorage();
+    const mockSession = createMemoryStorage();
+    (globalThis as { window?: unknown }).window = {
+      localStorage: mockLocal,
+      sessionStorage: mockSession,
+      dispatchEvent: () => true,
+    };
+
+    try {
+      const demo = createDemoAppData(new Date(2026, 11, 16));
+      mockLocal.setItem(STORAGE_KEY, JSON.stringify(demo));
+      mockLocal.removeItem('reflexion_data_v1_sig');
+
+      const loaded = loadAppData();
+      expect(loaded.version).toBe(1);
+      expect(mockLocal.getItem('reflexion_data_v1_sig')).toBeTruthy();
+
+      mockSession.setItem('reflexion_history_filters_v1', '{"q":"sparri"}');
+      mockSession.setItem('reflexion_techniques_filters_v1', '{"q":"jab"}');
+      mockSession.setItem('reflexion_gym_library_filters_v1', '{"q":"squat"}');
+      mockSession.setItem('reflexion_dashboard_filters_v1', '{"range":"30d"}');
+      mockSession.setItem('reflexion_home_subview_v1', 'trends');
+
+      clearLocalDrafts();
+
+      expect(mockSession.getItem('reflexion_history_filters_v1')).toBeNull();
+      expect(mockSession.getItem('reflexion_techniques_filters_v1')).toBeNull();
+      expect(mockSession.getItem('reflexion_gym_library_filters_v1')).toBeNull();
+      expect(mockSession.getItem('reflexion_dashboard_filters_v1')).toBeNull();
+      expect(mockSession.getItem('reflexion_home_subview_v1')).toBeNull();
+    } finally {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
   });
 });

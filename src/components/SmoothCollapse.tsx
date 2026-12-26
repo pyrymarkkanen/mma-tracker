@@ -18,6 +18,18 @@ export const SmoothCollapse: React.FC<SmoothCollapseProps> = ({
   const [mounted, setMounted] = useState(open);
   const [isOpen, setIsOpen] = useState(open);
   const prevOpenRef = useRef(open);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    if (!open && document.activeElement instanceof HTMLElement && el.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+    if ('inert' in el) {
+      (el as HTMLDivElement & { inert: boolean }).inert = !open;
+    }
+  }, [open, mounted]);
 
   useEffect(() => {
     if (prevOpenRef.current === open) return undefined;
@@ -69,7 +81,7 @@ export const SmoothCollapse: React.FC<SmoothCollapseProps> = ({
     .join(' ');
 
   return (
-    <div className={classes} aria-hidden={!open || undefined}>
+    <div ref={rootRef} className={classes} aria-hidden={!open || undefined}>
       <div className="smooth-collapse-inner">{children}</div>
     </div>
   );

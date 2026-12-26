@@ -39,4 +39,20 @@ describe('RollingNumber', () => {
     expect(container.querySelector('.rolling-number')?.textContent).toBe('1 250');
     expect(container.querySelectorAll('.rolling-digit')).toHaveLength(4);
   });
+
+  it('aligns digits segment-by-segment across / separators without cross-rolling', () => {
+    vi.spyOn(motion, 'shouldSkipMotion').mockReturnValue(false);
+    const { container, rerender } = render(<RollingNumber value="9/10" />);
+    expect(container.querySelector('.rolling-number')?.textContent).toBe('9/10');
+
+    rerender(<RollingNumber value="10/10" />);
+    expect(container.querySelector('.rolling-number')?.textContent).toBe('10/10');
+    const rollingDigits = container.querySelectorAll(
+      '.rolling-digit.is-rolling-up, .rolling-digit.is-rolling-down'
+    );
+    // Only the '0' in '10' (replacing '9') rolls; the denominator '10' must not roll
+    expect(rollingDigits).toHaveLength(1);
+    expect(rollingDigits[0].textContent).toBe('0');
+    expect(rollingDigits[0]).toHaveAttribute('data-prev', '9');
+  });
 });
