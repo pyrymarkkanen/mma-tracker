@@ -6,6 +6,7 @@ import {
   KpiStats,
   SparringStats,
 } from '../../utils/analytics';
+import { RollingNumber } from '../RollingNumber';
 
 interface TrendsTelemetryStripProps {
   kpis: KpiStats;
@@ -43,7 +44,8 @@ const TelemetryDeltaBadge: React.FC<{
 
   return (
     <span
-      className={`telemetry-delta tabular-nums ${toneClass}`}
+      key={`${signedText}-${toneClass}`}
+      className={`telemetry-delta telemetry-delta-animate tabular-nums ${toneClass}`}
       title={`Muutos verrattuna ${compareLabel}`}
       aria-label={`Muutos ${signedText} verrattuna ${compareLabel}`}
     >
@@ -59,7 +61,7 @@ const TelemetryDurationValue: React.FC<{ minutes: number }> = ({ minutes }) => {
   if (h === 0) {
     return (
       <>
-        {m}
+        <RollingNumber value={String(m)} />
         <span className="telemetry-cell-unit"> min</span>
       </>
     );
@@ -67,15 +69,15 @@ const TelemetryDurationValue: React.FC<{ minutes: number }> = ({ minutes }) => {
   if (m === 0) {
     return (
       <>
-        {h}
+        <RollingNumber value={String(h)} />
         <span className="telemetry-cell-unit">h</span>
       </>
     );
   }
   return (
     <>
-      {h}
-      <span className="telemetry-cell-unit">h</span> {m}
+      <RollingNumber value={String(h)} />
+      <span className="telemetry-cell-unit">h</span> <RollingNumber value={String(m)} />
       <span className="telemetry-cell-unit">m</span>
     </>
   );
@@ -105,7 +107,9 @@ export const TrendsTelemetryStrip: React.FC<TrendsTelemetryStripProps> = React.m
             <span>Treenit</span>
           </div>
           <div className="telemetry-cell-value-row">
-            <div className="telemetry-cell-value tabular-nums">{kpis.sessionCount}</div>
+            <div className="telemetry-cell-value tabular-nums">
+              <RollingNumber value={String(kpis.sessionCount)} />
+            </div>
             <TelemetryDeltaBadge
               value={kpiDeltas?.sessionCountPct}
               suffix=" %"
@@ -144,7 +148,7 @@ export const TrendsTelemetryStrip: React.FC<TrendsTelemetryStripProps> = React.m
           </div>
           <div className="telemetry-cell-value-row">
             <div className="telemetry-cell-value tabular-nums">
-              {kpis.totalLoad.toLocaleString('fi-FI')}
+              <RollingNumber value={kpis.totalLoad.toLocaleString('fi-FI')} />
             </div>
             <TelemetryDeltaBadge
               value={kpiDeltas?.totalLoadPct}
@@ -163,7 +167,7 @@ export const TrendsTelemetryStrip: React.FC<TrendsTelemetryStripProps> = React.m
           </div>
           <div className="telemetry-cell-value-row">
             <div className="telemetry-cell-value tabular-nums">
-              {kpis.avgRpe > 0 ? formatDecimalFi(kpis.avgRpe, 1) : '—'}
+              {kpis.avgRpe > 0 ? <RollingNumber value={formatDecimalFi(kpis.avgRpe, 1)} /> : '—'}
             </div>
             <TelemetryDeltaBadge
               value={kpiDeltas?.avgRpeDiff}

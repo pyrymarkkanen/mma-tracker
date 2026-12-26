@@ -245,6 +245,14 @@ describe('StrengthTrendsSection', () => {
     expect(within(balanceCard).getByText('1 : 1,0')).toBeInTheDocument();
     expect(within(balanceCard).getByText('Tasapainossa')).toBeInTheDocument();
 
+    // Multi-session lift renders sparkline; single-session lift omits it
+    const overloadRegion = screen.getByRole('region', { name: 'Progressive Overload -lista' });
+    const squatRow = within(overloadRegion).getByRole('button', { name: /Back Squat/i });
+    const benchRow = within(overloadRegion).getByRole('button', { name: /Bench Press/i });
+    expect(squatRow.querySelector('.strength-overload-sparkline polyline')).toBeInTheDocument();
+    expect(squatRow.querySelector('.strength-overload-sparkline circle')).toBeInTheDocument();
+    expect(benchRow.querySelector('.strength-overload-sparkline')).not.toBeInTheDocument();
+
     // Open Valitse liikkeet modal and pin an exercise
     fireEvent.click(screen.getByRole('button', { name: /Valitse liikkeet/i }));
     const modal = screen.getByRole('dialog');

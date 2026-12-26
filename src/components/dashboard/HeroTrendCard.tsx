@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useTabDirection } from '../../hooks/useTabDirection';
 import {
   AcwrResult,
   AcwrStatus,
@@ -15,6 +16,7 @@ import {
 import { SegmentedControl } from '../SegmentedControl';
 
 type HeroTrendTab = 'load' | 'acwr' | 'volume_rpe';
+const HERO_TABS: readonly HeroTrendTab[] = ['load', 'acwr', 'volume_rpe'];
 
 interface HeroTrendCardProps {
   weeklyTrend: WeeklyTrendPoint[];
@@ -31,6 +33,13 @@ const ACWR_STATUS_BADGE: Record<AcwrStatus, { label: string; badgeClass: string 
   elevated: { label: 'Kohonnut kuorma', badgeClass: 'badge-warn' },
   high: { label: 'Ylikuormitusriski', badgeClass: 'badge-danger' },
 };
+
+function getAcwrZoneColor(ratio: number | null): string {
+  if (ratio === null || ratio < 0.8) return CHART_COLORS.slate;
+  if (ratio <= 1.3) return CHART_COLORS.success;
+  if (ratio <= 1.5) return CHART_COLORS.warning;
+  return CHART_COLORS.danger;
+}
 
 interface GlassTooltipProps {
   active?: boolean;
@@ -70,12 +79,20 @@ const HeroTrendTooltip: React.FC<GlassTooltipProps> = ({ active, payload, label,
   if (mode === 'acwr') {
     const point = firstPayload as AcwrTrendPoint | undefined;
     if (!point || point.ratio === null) return null;
+    const zoneColor = getAcwrZoneColor(point.ratio);
     return (
       <div className="trends-tooltip">
         <div className="trends-tooltip-label">{point.label}</div>
         <div className="trends-tooltip-row tabular-nums">
           <span className="trends-tooltip-key">ACWR</span>
-          <span className="trends-tooltip-val">{formatDecimalFi(point.ratio, 2)}</span>
+          <span className="trends-tooltip-val trends-tooltip-val-dot">
+            <span
+              className="trends-tooltip-zone-dot"
+              style={{ backgroundColor: zoneColor }}
+              aria-hidden="true"
+            />
+            {formatDecimalFi(point.ratio, 2)}
+          </span>
         </div>
         <div className="trends-tooltip-sub tabular-nums">
           7 pv {point.acuteLoad.toLocaleString('fi-FI')} &middot; 28 pv ka{' '}
@@ -113,6 +130,7 @@ const HeroTrendTooltip: React.FC<GlassTooltipProps> = ({ active, payload, label,
 export const HeroTrendCard: React.FC<HeroTrendCardProps> = React.memo(
   ({ weeklyTrend, trendWeeks, acwr, acwrTrend, acwrDays }) => {
     const [heroTab, setHeroTab] = useState<HeroTrendTab>('load');
+    const heroDir = useTabDirection(heroTab, HERO_TABS);
 
     const hasLoadData = weeklyTrend.some((w) => w.load > 0);
     const hasMinutesData = weeklyTrend.some((w) => w.minutes > 0);
@@ -170,14 +188,28 @@ export const HeroTrendCard: React.FC<HeroTrendCardProps> = React.memo(
           )}
 
           {heroTab === 'acwr' && (
-            <div className="hero-acwr-status-row">
-              <span className={`badge ${acwrBadge.badgeClass}`}>{acwrBadge.label}</span>
-              {acwr.ratio !== null && (
-                <span className="hero-acwr-ratio-pill tabular-nums">
-                  Suhde {formatDecimalFi(acwr.ratio, 2)}
-                </span>
+            <>
+              <div className="hero-acwr-status-row">
+                <span className={`badge ${acwrBadge.badgeClass}`}>{acwrBadge.label}</span>
+                {acwr.ratio !== null && (
+                  <span className="hero-acwr-ratio-pill tabular-nums">
+                    Suhde {formatDecimalFi(acwr.ratio, 2)}
+                  </span>
+                )}
+              </div>
+              {hasAcwrCurve && (
+                <div className="hero-inline-legend tabular-nums">
+                  <span className="hero-legend-item">
+                    <span className="hero-legend-swatch hero-legend-swatch-emerald" aria-hidden="true" />
+                    Optimaalinen 0,8–1,3
+                  </span>
+                  <span className="hero-legend-item">
+                    <span className="hero-legend-swatch hero-legend-swatch-amber" aria-hidden="true" />
+                    Korkea kuorma &gt; 1,5
+                  </span>
+                </div>
               )}
-            </div>
+            </>
           )}
 
           {heroTab === 'volume_rpe' && (
@@ -194,46 +226,50 @@ export const HeroTrendCard: React.FC<HeroTrendCardProps> = React.memo(
           )}
         </div>
 
-        {heroTab === 'load' ? (
-          hasLoadData ? (
-            <div
-              className="hero-trend-chart-wrap"
-              role="img"
-              aria-label={`Viikoittainen kuormitustrendi viimeiseltä ${trendWeeks} viikolta, huippu ${maxLoad.toLocaleString('fi-FI')}`}
-            >
-              <SvgBarChart
-                data={weeklyTrend}
-                margin={{ top: 12, right: 10, left: 0, bottom: 0 }}
-                yAxisWidth={48}
-                getLabel={(d) => d.weekLabel}
-                getValue={(d) => d.load}
-                getBarColor={(_d, idx, total) =>
-                  idx === total - 1 ? CHART_COLORS.accent : CHART_COLORS.barCrimson
-                }
-                yTickFormatter={(v) => Number(v).toLocaleString('fi-FI')}
-                maxBarSize={38}
-                barRadius={4}
-                minTickGap={42}
-                referenceLineY={acwr.chronicWeeklyLoad > 0 ? acwr.chronicWeeklyLoad : undefined}
-                referenceLineColor={CHART_COLORS.slate}
-                renderTooltip={(point) => (
-                  <HeroTrendTooltip
-                    active
-                    label={point.weekLabel}
-                    payload={[{ value: point.load, payload: point }]}
-                    mode="load"
-                  />
-                )}
-              />
-            </div>
-          ) : (
-            <div className="empty-state">
-              <p className="modal-subtitle-reset">Ei vielä kuormitusdataa tältä jaksolta.</p>
-            </div>
-          )
-        ) : heroTab === 'acwr' ? (
-          hasAcwrCurve ? (
-            <>
+        <div
+          key={heroTab}
+          className={`hero-trend-stage subpanel-slide ${heroDir !== 'none' ? `is-dir-${heroDir}` : ''}`}
+        >
+          {heroTab === 'load' ? (
+            hasLoadData ? (
+              <div
+                className="hero-trend-chart-wrap"
+                role="img"
+                aria-label={`Viikoittainen kuormitustrendi viimeiseltä ${trendWeeks} viikolta, huippu ${maxLoad.toLocaleString('fi-FI')}`}
+              >
+                <SvgBarChart
+                  data={weeklyTrend}
+                  margin={{ top: 12, right: 10, left: 0, bottom: 0 }}
+                  yAxisWidth={48}
+                  getLabel={(d) => d.weekLabel}
+                  getValue={(d) => d.load}
+                  getBarColor={(_d, idx, total) =>
+                    idx === total - 1 ? CHART_COLORS.accent : CHART_COLORS.barCrimson
+                  }
+                  yTickFormatter={(v) => Number(v).toLocaleString('fi-FI')}
+                  maxBarSize={38}
+                  barRadius={4}
+                  minTickGap={42}
+                  referenceLineY={acwr.chronicWeeklyLoad > 0 ? acwr.chronicWeeklyLoad : undefined}
+                  referenceLineColor={CHART_COLORS.slate}
+                  highlightPeak
+                  renderTooltip={(point) => (
+                    <HeroTrendTooltip
+                      active
+                      label={point.weekLabel}
+                      payload={[{ value: point.load, payload: point }]}
+                      mode="load"
+                    />
+                  )}
+                />
+              </div>
+            ) : (
+              <div className="empty-state">
+                <p className="modal-subtitle-reset">Ei vielä kuormitusdataa tältä jaksolta.</p>
+              </div>
+            )
+          ) : heroTab === 'acwr' ? (
+            hasAcwrCurve ? (
               <div
                 className="hero-trend-chart-wrap"
                 role="img"
@@ -245,6 +281,7 @@ export const HeroTrendCard: React.FC<HeroTrendCardProps> = React.memo(
                   yAxisWidth={42}
                   getLabel={(d) => d.label}
                   getValue={(d) => d.ratio}
+                  getPointTone={(pt) => getAcwrZoneColor(pt.ratio)}
                   strokeColor={CHART_COLORS.accent}
                   fillColor={CHART_COLORS.accent}
                   fillOpacity={0.1}
@@ -270,60 +307,50 @@ export const HeroTrendCard: React.FC<HeroTrendCardProps> = React.memo(
                   )}
                 />
               </div>
-              <div className="hero-acwr-zone-footer tabular-nums">
-                <span className="hero-legend-item">
-                  <span className="hero-legend-swatch hero-legend-swatch-emerald" aria-hidden="true" />
-                  Optimaalinen 0,8–1,3
-                </span>
-                <span className="hero-legend-item">
-                  <span className="hero-legend-swatch hero-legend-swatch-amber" aria-hidden="true" />
-                  Korkea kuorma &gt; 1,5
-                </span>
+            ) : (
+              <div className="empty-state">
+                <p className="modal-subtitle-reset">
+                  ACWR-käyrä aktivoituu, kun sinulla on vähintään 4 treeniä ja 2 viikon
+                  harjoitushistoria.
+                </p>
               </div>
-            </>
+            )
+          ) : hasMinutesData ? (
+            <div
+              className="hero-trend-chart-wrap"
+              role="img"
+              aria-label={`Viikoittainen treeniaika ja keskimääräinen RPE viimeiseltä ${trendWeeks} viikolta`}
+            >
+              <SvgComposedBarLineChart
+                data={weeklyTrend}
+                margin={{ top: 12, right: 4, left: 0, bottom: 0 }}
+                leftAxisWidth={44}
+                rightAxisWidth={34}
+                getLabel={(d) => d.weekLabel}
+                getBarValue={(d) => d.minutes}
+                getLineValue={(d) => d.avgRpe}
+                barColor={CHART_COLORS.barCrimsonSoft}
+                lineColor={CHART_COLORS.labelText}
+                maxBarSize={34}
+                rightDomainMax={10}
+                rightTicks={[2, 4, 6, 8, 10]}
+                minTickGap={42}
+                renderTooltip={(point) => (
+                  <HeroTrendTooltip
+                    active
+                    label={point.weekLabel}
+                    payload={[{ value: point.minutes, payload: point }]}
+                    mode="volume_rpe"
+                  />
+                )}
+              />
+            </div>
           ) : (
             <div className="empty-state">
-              <p className="modal-subtitle-reset">
-                ACWR-käyrä aktivoituu, kun sinulla on vähintään 4 treeniä ja 2 viikon
-                harjoitushistoria.
-              </p>
+              <p className="modal-subtitle-reset">Ei vielä harjoitusminuutteja tältä jaksolta.</p>
             </div>
-          )
-        ) : hasMinutesData ? (
-          <div
-            className="hero-trend-chart-wrap"
-            role="img"
-            aria-label={`Viikoittainen treeniaika ja keskimääräinen RPE viimeiseltä ${trendWeeks} viikolta`}
-          >
-            <SvgComposedBarLineChart
-              data={weeklyTrend}
-              margin={{ top: 12, right: 4, left: 0, bottom: 0 }}
-              leftAxisWidth={44}
-              rightAxisWidth={34}
-              getLabel={(d) => d.weekLabel}
-              getBarValue={(d) => d.minutes}
-              getLineValue={(d) => d.avgRpe}
-              barColor={CHART_COLORS.barCrimsonSoft}
-              lineColor={CHART_COLORS.labelText}
-              maxBarSize={34}
-              rightDomainMax={10}
-              rightTicks={[2, 4, 6, 8, 10]}
-              minTickGap={42}
-              renderTooltip={(point) => (
-                <HeroTrendTooltip
-                  active
-                  label={point.weekLabel}
-                  payload={[{ value: point.minutes, payload: point }]}
-                  mode="volume_rpe"
-                />
-              )}
-            />
-          </div>
-        ) : (
-          <div className="empty-state">
-            <p className="modal-subtitle-reset">Ei vielä harjoitusminuutteja tältä jaksolta.</p>
-          </div>
-        )}
+          )}
+        </div>
       </section>
     );
   }

@@ -3,6 +3,7 @@ import { Edit3, PlusCircle, X } from 'lucide-react';
 import { SmoothCollapse } from './SmoothCollapse';
 import { useTrainingData } from '../context/TrainingContext';
 import { SESSION_TYPE_LABELS, TrainingSession } from '../types/training';
+import { triggerHaptic } from '../utils/haptics';
 import {
   formatFiDate,
   getHeatmapData,
@@ -285,6 +286,7 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = React.memo(({
                       onKeyDown={(e) => handleCellKeyDown(e, cell.date)}
                       onClick={() => {
                         if (cell.isFuture) return;
+                        triggerHaptic('selection');
                         setFocusedDate(cell.date);
                         setSelectedDate((prev) => (prev === cell.date ? null : cell.date));
                       }}
@@ -328,6 +330,7 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = React.memo(({
       <SmoothCollapse open={Boolean(selectedDate)} durationMs={220}>
         {previewDate && (
         <div className="heatmap-day-preview">
+          <div key={previewDate} className="heatmap-day-preview-stage">
           <div className="heatmap-day-preview-header">
             <div className="heatmap-day-preview-title">
               {formatFinnishDate(previewDate)} (
@@ -435,6 +438,7 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = React.memo(({
               Tälle päivälle ei ole vielä kirjattu treenejä.
             </p>
           )}
+          </div>
         </div>
         )}
       </SmoothCollapse>

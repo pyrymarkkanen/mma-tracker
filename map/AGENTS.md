@@ -25,6 +25,9 @@ Kevyt, käveltävä kartta `mma-tracker`-koodipohjasta (`src/`, `supabase/`, inf
 | Synkronointimetadata | `SyncMeta` (`reflexion_sync_meta_v1`) | [sync-meta](objects/sync/sync-meta.md) |
 | Tänään / Trendit (kotinäkymä) | `DashboardView` + lazy `TrendsPanel` (`#today` / `#trends`) | [views](objects/ui/views.md) |
 | Pikakirjaus (`+ Kirjaa treeni`) | `QuickLogView`-overlay (`Modal`-sheet, `#log`) | [views](objects/ui/views.md) |
+| Kirjasto (Laji / Voima) | `LibraryView` (`#library`, `TechniquesView` + lazy `GymLibraryPanel`) | [views](objects/ui/views.md) |
+| Salitreeni / Salitila | `GymWorkoutData` (`gym_workout`) + `GymWorkoutOverlay` | [training-session](objects/domain/training-session.md) |
+| Saliliike / Rutiini | `GymExercise` / `GymRoutine` (`public.user_preferences`) | [views](objects/ui/views.md) |
 
 ## Reititys
 

@@ -3,6 +3,7 @@ import { Award, Calendar, Edit3, Star, StickyNote, Trash2, X } from 'lucide-reac
 import { useOptionalGymWorkoutState } from '../../context/GymWorkoutContext';
 import { useTraining } from '../../context/TrainingContext';
 import { buildGymExerciseMap } from '../../data/gymExercises';
+import { useTabDirection } from '../../hooks/useTabDirection';
 import { EQUIPMENT_LABELS, GYM_SET_TYPE_SHORT, MUSCLE_GROUP_LABELS } from '../../types/training';
 import { formatDecimalFi, parseISODate } from '../../utils/analytics';
 import { CHART_COLORS } from '../../utils/chartTheme';
@@ -21,6 +22,7 @@ interface ExerciseDetailModalProps {
 
 type DetailTab = 'charts' | 'history' | 'note';
 type ChartMetric = '1rm' | 'weight' | 'volume';
+const DETAIL_TABS: readonly DetailTab[] = ['charts', 'history', 'note'];
 
 function formatFiDate(isoDate: string): string {
   return parseISODate(isoDate).toLocaleDateString('fi-FI', {
@@ -48,6 +50,7 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
   const activeWorkout = gymWorkoutState?.activeWorkout ?? null;
 
   const [tab, setTab] = useState<DetailTab>('charts');
+  const tabDir = useTabDirection(tab, DETAIL_TABS);
   const [metric, setMetric] = useState<ChartMetric>('1rm');
   const [noteDraft, setNoteDraft] = useState('');
   const [editOpen, setEditOpen] = useState(false);
@@ -225,7 +228,10 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
         </div>
 
       {tab === 'charts' && (
-        <div className="exercise-detail-panel">
+        <div
+          key="charts"
+          className={`exercise-detail-panel subpanel-slide ${tabDir !== 'none' ? `is-dir-${tabDir}` : ''}`}
+        >
           <div className="pr-grid" role="region" aria-label="Liikkeen ennätykset">
             <div className="pr-card">
               <div className="pr-card-label">
@@ -318,6 +324,7 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
                   fillColor={CHART_COLORS.accent}
                   useGradientFill
                   showDots
+                  highlightPeak
                   renderTooltip={(pt) => {
                     const val = pt[dataKey];
                     return (
@@ -349,7 +356,10 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
       )}
 
       {tab === 'history' && (
-        <div className="exercise-detail-panel">
+        <div
+          key="history"
+          className={`exercise-detail-panel subpanel-slide ${tabDir !== 'none' ? `is-dir-${tabDir}` : ''}`}
+        >
           {historyDesc.length === 0 ? (
             <div className="empty-state-compact">
               Liikettä ei ole vielä kirjattu yhteenkään treeniin.
@@ -399,7 +409,10 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
       )}
 
       {exercise && tab === 'note' && (
-        <div className="exercise-detail-panel">
+        <div
+          key="note"
+          className={`exercise-detail-panel subpanel-slide ${tabDir !== 'none' ? `is-dir-${tabDir}` : ''}`}
+        >
           <div>
             <label className="field-label" htmlFor="exercise-persistent-note">
               <StickyNote size={14} className="field-label-icon" />

@@ -370,7 +370,7 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
     <div
       className={`timer-instrument ${phaseClass} ${
         isWarningActive ? 'timer-phase-warning' : ''
-      } ${focusMode ? 'timer-focus-mode' : ''}`}
+      } ${isSessionInProgress ? 'is-session-active' : ''} ${focusMode ? 'timer-focus-mode' : ''}`}
     >
         {focusMode && (
           <div className="timer-focus-top-controls">

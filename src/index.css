@@ -1546,7 +1546,9 @@ body.keyboard-open .sticky-action-bar {
 }
 
 .heatmap-cell-selected {
-  box-shadow: 0 0 0 2px var(--info);
+  box-shadow: 0 0 0 1.5px var(--bg-base), 0 0 0 3px var(--text-primary);
+  transform: scale(1.08);
+  z-index: 2;
 }
 
 .heatmap-cell:focus-visible {
@@ -5809,7 +5811,7 @@ body.keyboard-open .sticky-action-bar {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  gap: 6px 14px;
   min-height: 24px;
 }
 
@@ -5885,6 +5887,13 @@ body.keyboard-open .sticky-action-bar {
   border-radius: 0;
 }
 
+.hero-trend-stage {
+  min-height: 312px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
 .hero-trend-chart-wrap {
   width: 100%;
   height: 312px;
@@ -5892,6 +5901,10 @@ body.keyboard-open .sticky-action-bar {
 }
 
 @media (max-width: 559px) {
+  .hero-trend-stage {
+    min-height: 240px;
+  }
+
   .hero-trend-chart-wrap {
     height: 240px;
   }
@@ -5933,6 +5946,19 @@ body.keyboard-open .sticky-action-bar {
 .trends-tooltip-val {
   font-weight: 500;
   color: var(--text-primary);
+}
+
+.trends-tooltip-val-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.trends-tooltip-zone-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
 }
 
 .trends-tooltip-sub {
@@ -6044,11 +6070,17 @@ body.keyboard-open .sticky-action-bar {
   border-radius: var(--radius-full);
   background: rgba(255, 255, 255, 0.06);
   overflow: hidden;
+  contain: layout paint;
 }
 
 .distribution-rank-fill {
   height: 100%;
   border-radius: var(--radius-full);
+  transform-origin: left center;
+  animation: meterFillIn 320ms var(--ease-out) both;
+  transition:
+    width 260ms var(--ease-out),
+    background-color 200ms ease;
 }
 
 .stacked-mix-wrap {
@@ -6248,12 +6280,18 @@ body.keyboard-open .sticky-action-bar {
   border-radius: var(--radius-full);
   background: rgba(255, 255, 255, 0.06);
   overflow: hidden;
+  contain: layout paint;
 }
 
 .tech-overview-bar-fill {
   height: 100%;
   border-radius: var(--radius-full);
   opacity: 0.85;
+  transform-origin: left center;
+  animation: meterFillIn 320ms var(--ease-out) both;
+  transition:
+    width 260ms var(--ease-out),
+    background-color 200ms ease;
 }
 
 .sr-only {
@@ -9390,7 +9428,7 @@ body:has(> .timer-focus-mode) {
 
 .strength-overload-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1.35fr) auto auto 16px;
+  grid-template-columns: minmax(0, 1.38fr) minmax(0, 1.25fr) 52px auto auto 16px;
   align-items: center;
   gap: 12px;
   width: 100%;
@@ -9400,7 +9438,26 @@ body:has(> .timer-focus-mode) {
   background: transparent;
   color: var(--text-primary);
   text-align: left;
-  transition: background-color 0.14s ease;
+  transition: background-color 0.14s ease, transform 90ms var(--ease-out);
+}
+
+.strength-overload-spark-col {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  flex-shrink: 0;
+}
+
+.strength-overload-sparkline {
+  display: block;
+  overflow: visible;
+}
+
+.strength-overload-sparkline-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: svgLineDraw 380ms var(--ease-out) both;
 }
 
 .strength-overload-row:hover {
@@ -9519,12 +9576,21 @@ body:has(> .timer-focus-mode) {
 
 @media (max-width: 639px) {
   .strength-overload-row {
-    grid-template-columns: minmax(0, 1fr) auto 16px;
+    grid-template-columns: minmax(0, 1fr) auto auto 16px;
     grid-template-areas:
-      'id status chevron'
-      'set delta chevron';
-    gap: 4px 10px;
+      'id status status chevron'
+      'set spark delta chevron';
+    gap: 4px 8px;
     padding: 12px 4px;
+  }
+
+  .strength-overload-spark-col {
+    grid-area: spark;
+    width: auto;
+  }
+
+  .strength-overload-spark-col:empty {
+    display: none;
   }
 
   .strength-overload-identity {
@@ -9675,12 +9741,18 @@ body:has(> .timer-focus-mode) {
   border-radius: var(--radius-full);
   background: rgba(255, 255, 255, 0.06);
   overflow: hidden;
+  contain: layout paint;
 }
 
 .strength-balance-fill {
   height: 100%;
   border-radius: var(--radius-full);
   opacity: 0.88;
+  transform-origin: left center;
+  animation: meterFillIn 320ms var(--ease-out) both;
+  transition:
+    width 260ms var(--ease-out),
+    background-color 200ms ease;
 }
 
 .strength-balance-footer {
@@ -10144,15 +10216,75 @@ body:has(> .timer-focus-mode) {
 
 .svg-chart-tooltip {
   position: absolute;
+  left: 0;
   top: 8px;
-  transform: translateX(8px);
   pointer-events: none;
   z-index: 12;
   white-space: nowrap;
+  will-change: transform;
+  transition:
+    transform 110ms var(--ease-out),
+    opacity 120ms ease-out;
+  animation: svgTooltipIn 140ms var(--ease-out) both;
 }
 
-.svg-chart-tooltip.is-right {
-  transform: translateX(calc(-100% - 8px));
+@keyframes svgTooltipIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes meterFillIn {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes telemetryDeltaIn {
+  from {
+    opacity: 0.35;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.telemetry-delta-animate {
+  animation: telemetryDeltaIn 180ms var(--ease-out) both;
+}
+
+.svg-chart-hover-col,
+.svg-chart-cursor-line,
+.svg-chart-active-marker {
+  transition:
+    transform 110ms var(--ease-out),
+    opacity 140ms ease-out;
+}
+
+.svg-chart-ref-group {
+  transition: transform 240ms var(--ease-out);
+}
+
+.svg-chart-bar-slot {
+  transition: opacity 150ms var(--ease-out);
+}
+
+.svg-chart-canvas.has-hover .svg-chart-bar-slot:not(.is-hovered) {
+  opacity: 0.42;
+}
+
+.svg-chart-peak-ring {
+  transition:
+    cx 240ms var(--ease-out),
+    cy 240ms var(--ease-out);
 }
 
 .card,
@@ -10241,6 +10373,99 @@ body:has(> .timer-focus-mode) {
 .gym-mini-bar,
 .gym-overlay-expanded {
   view-transition-name: gym-surface;
+}
+
+.timer-mini-bar,
+.app-shell:not(.has-live-timer-mini) .timer-instrument.is-session-active:not(.timer-focus-mode) {
+  view-transition-name: timer-surface;
+}
+
+.app-shell.has-live-timer-mini .timer-instrument {
+  view-transition-name: none;
+}
+
+html[data-vt-dir] .tab-view-stage {
+  animation: none;
+}
+
+/* Mobile bottom-nav sliding active hairline */
+.bottom-nav-indicator {
+  position: absolute;
+  top: -1px;
+  left: 0;
+  height: 2px;
+  pointer-events: none;
+  opacity: 1;
+  z-index: 2;
+}
+
+.bottom-nav-indicator::before {
+  content: '';
+  position: absolute;
+  left: 20%;
+  right: 20%;
+  top: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.bottom-nav-indicator.is-animated {
+  transition:
+    transform 240ms var(--ease-out),
+    width 240ms var(--ease-out),
+    opacity 160ms ease;
+}
+
+.bottom-nav-indicator.is-hidden {
+  opacity: 0;
+}
+
+/* Card & modal sub-panel micro-slides (6px, 180ms) */
+@keyframes subpanelSlideFromRight {
+  from {
+    opacity: 0;
+    transform: translate3d(6px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes subpanelSlideFromLeft {
+  from {
+    opacity: 0;
+    transform: translate3d(-6px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.subpanel-slide.is-dir-right {
+  animation: subpanelSlideFromRight 180ms var(--ease-out) backwards;
+}
+
+.subpanel-slide.is-dir-left {
+  animation: subpanelSlideFromLeft 180ms var(--ease-out) backwards;
+}
+
+/* Heatmap day-to-day preview crossfade */
+@keyframes heatmapPreviewSwap {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 3px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.heatmap-day-preview-stage {
+  animation: heatmapPreviewSwap 150ms var(--ease-out) both;
 }
 
 /* 3. Directional Tab & Sub-View Slides */
@@ -10860,6 +11085,41 @@ body:has(> .timer-focus-mode) {
   transform: scale(0.98);
 }
 
+.strength-overload-row:active,
+.session-card-mono-toggle:active,
+.session-gym-exercise-btn:active,
+.workout-type-card:active,
+.gym-picker-item:active,
+.modal-list-row-btn:active,
+.tech-row:active:not(:has(.tech-row-quicklog-btn:active, .tech-row-stance-btn:active, .tech-row-link:active)),
+.gym-lib-row-surface:active:not(:has(.gym-lib-pin-btn:active, .gym-lib-action-btn:active)) {
+  transform: scale(0.988);
+}
+
+.tech-row-quicklog-btn:active,
+.gym-lib-pin-btn:active,
+.gym-lib-action-btn:active,
+.heatmap-grid .heatmap-cell:not(:disabled):active {
+  transform: scale(0.92);
+}
+
+.session-card-mono-toggle,
+.session-gym-exercise-btn,
+.workout-type-card,
+.gym-picker-item,
+.modal-list-row-btn,
+.tech-row,
+.gym-lib-row-surface,
+.tech-row-quicklog-btn,
+.gym-lib-pin-btn,
+.gym-lib-action-btn {
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    transform 90ms var(--ease-out);
+}
+
 .btn,
 .pill-btn,
 .mono-filter-pill,
@@ -10888,6 +11148,10 @@ body:has(> .timer-focus-mode) {
   .tab-panel-slide.is-dir-left,
   .tab-view-stage.is-dir-right,
   .tab-view-stage.is-dir-left,
+  .subpanel-slide.is-dir-right,
+  .subpanel-slide.is-dir-left,
+  .strength-overload-sparkline-line,
+  .heatmap-day-preview-stage,
   .rolling-digit.is-rolling-up,
   .rolling-digit.is-rolling-down,
   .rolling-digit.is-rolling-up::before,
@@ -10897,6 +11161,11 @@ body:has(> .timer-focus-mode) {
   .svg-chart-area-fade,
   .svg-chart-dot-pop,
   .svg-chart-radar-enter,
+  .svg-chart-tooltip,
+  .distribution-rank-fill,
+  .strength-balance-fill,
+  .tech-overview-bar-fill,
+  .telemetry-delta-animate,
   .week-rhythm-bar-animate,
   .heatmap-grid .heatmap-cell,
   .gym-set-row.is-just-completed::after,
@@ -10916,21 +11185,61 @@ body:has(> .timer-focus-mode) {
 
   .segmented-btn-indicator.is-animated,
   .sidebar-nav-indicator.is-animated,
+  .bottom-nav-indicator.is-animated,
   .smooth-collapse,
   .acwr-needle-group,
   .acwr-needle-group.is-calibrating,
   .today-goal-scale-fill,
+  .distribution-rank-fill,
+  .strength-balance-fill,
+  .tech-overview-bar-fill,
+  .svg-chart-tooltip,
+  .svg-chart-hover-col,
+  .svg-chart-cursor-line,
+  .svg-chart-active-marker,
+  .svg-chart-ref-group,
+  .svg-chart-bar-slot,
+  .svg-chart-peak-ring,
   .gym-set-row-fill,
   .gym-set-check-icon,
   .gym-set-check-btn,
   .bottom-nav-fab,
   .heatmap-grid .heatmap-cell,
+  .strength-overload-row,
+  .session-card-mono-toggle,
+  .session-gym-exercise-btn,
+  .workout-type-card,
+  .gym-picker-item,
+  .modal-list-row-btn,
+  .tech-row,
+  .gym-lib-row-surface,
+  .tech-row-quicklog-btn,
+  .gym-lib-pin-btn,
+  .gym-lib-action-btn,
   .chronograph-halo {
     transition: none !important;
   }
 
+  .strength-overload-row:active,
+  .session-card-mono-toggle:active,
+  .session-gym-exercise-btn:active,
+  .workout-type-card:active,
+  .gym-picker-item:active,
+  .modal-list-row-btn:active,
+  .tech-row:active,
+  .gym-lib-row-surface:active,
+  .tech-row-quicklog-btn:active,
+  .gym-lib-pin-btn:active,
+  .gym-lib-action-btn:active,
+  .heatmap-grid .heatmap-cell:active,
+  .heatmap-cell-selected {
+    transform: none !important;
+  }
+
   ::view-transition-old(gym-surface),
-  ::view-transition-new(gym-surface) {
+  ::view-transition-new(gym-surface),
+  ::view-transition-old(timer-surface),
+  ::view-transition-new(timer-surface) {
     animation: none !important;
   }
 }

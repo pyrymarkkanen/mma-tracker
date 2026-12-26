@@ -249,6 +249,7 @@ const AppContent: React.FC = () => {
     const prefetch = () => {
       void import('./views/QuickLogView');
       void import('./components/dashboard/TrendsPanel');
+      void import('./views/TimerView');
       void import('./views/HistoryView');
       void import('./views/LibraryView');
     };

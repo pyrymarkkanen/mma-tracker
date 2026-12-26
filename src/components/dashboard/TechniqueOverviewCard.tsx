@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowRight, PlusCircle } from 'lucide-react';
+import { useTabDirection } from '../../hooks/useTabDirection';
 import {
   PROFICIENCY_LABELS,
   PROFICIENCY_ORDER,
@@ -9,6 +10,7 @@ import { TechniqueStat } from '../../utils/analytics';
 import { SegmentedControl } from '../SegmentedControl';
 
 type TechniqueTab = 'top' | 'rusty' | 'unpracticed';
+const TECH_TABS: readonly TechniqueTab[] = ['top', 'rusty', 'unpracticed'];
 
 interface TechniqueOverviewCardProps {
   topTechniques: TechniqueStat[];
@@ -43,6 +45,7 @@ export const TechniqueOverviewCard: React.FC<TechniqueOverviewCardProps> = React
     onOpenTechniques,
   }) => {
     const [activeTab, setActiveTab] = useState<TechniqueTab>('top');
+    const tabDir = useTabDirection(activeTab, TECH_TABS);
 
     const topItems = topTechniques.slice(0, 8);
     const rustyItems = allRustyTechniques.slice(0, 8);
@@ -88,7 +91,11 @@ export const TechniqueOverviewCard: React.FC<TechniqueOverviewCardProps> = React
           />
         </div>
 
-        <div role="tabpanel">
+        <div
+          key={activeTab}
+          role="tabpanel"
+          className={`subpanel-slide ${tabDir !== 'none' ? `is-dir-${tabDir}` : ''}`}
+        >
           {activeTab === 'top' ? (
             topItems.length > 0 ? (
               <div className="tech-overview-list">

@@ -1,5 +1,7 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CHART_AXIS_TICK, CHART_COLORS } from '../../utils/chartTheme';
+import { triggerHaptic } from '../../utils/haptics';
+import { shouldSkipMotion } from '../../utils/motion';
 
 interface Point2D {
   x: number;
@@ -53,6 +55,304 @@ function useChartDimensions(
   }, [containerRef, fixedHeight]);
 
   return fixedHeight !== undefined ? { width: size.width, height: fixedHeight } : size;
+}
+
+/**
+ * Interpolates an array of normalized numeric targets with cubic ease-out via requestAnimationFrame.
+ * Snaps immediately on first mount, when motion is skipped, or when array length changes.
+ */
+function useAnimatedNumbers(targets: number[], durationMs = 240): number[] {
+  const [displayed, setDisplayed] = useState<number[]>(targets);
+  const displayedRef = useRef<number[]>(targets);
+  const hasMountedRef = useRef(false);
+  const rafRef = useRef<number | null>(null);
+  const prevTargetsRef = useRef<number[]>(targets);
+
+  const signature = targets.map((v) => (Number.isFinite(v) ? v.toFixed(4) : '0')).join(',');
+
+  useEffect(() => {
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+
+    const prevTargets = prevTargetsRef.current;
+    prevTargetsRef.current = targets;
+
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      displayedRef.current = targets;
+      setDisplayed(targets);
+      return undefined;
+    }
+
+    if (shouldSkipMotion() || targets.length !== prevTargets.length) {
+      displayedRef.current = targets;
+      setDisplayed(targets);
+      return undefined;
+    }
+
+    const from =
+      displayedRef.current.length === targets.length ? displayedRef.current : prevTargets;
+    let changed = false;
+    for (let i = 0; i < targets.length; i += 1) {
+      if (Math.abs((from[i] ?? 0) - targets[i]) > 1e-4) {
+        changed = true;
+        break;
+      }
+    }
+
+    if (!changed) {
+      displayedRef.current = targets;
+      setDisplayed(targets);
+      return undefined;
+    }
+
+    const startFrom = from.slice();
+    const startTs = performance.now();
+
+    const tick = (now: number) => {
+      const elapsed = now - startTs;
+      const t = Math.min(1, Math.max(0, elapsed / durationMs));
+      const eased = 1 - Math.pow(1 - t, 3);
+      const next = targets.map((target, idx) => {
+        const startVal = startFrom[idx] ?? target;
+        return startVal + (target - startVal) * eased;
+      });
+      displayedRef.current = next;
+      setDisplayed(next);
+
+      if (t < 1) {
+        rafRef.current = window.requestAnimationFrame(tick);
+      } else {
+        rafRef.current = null;
+        displayedRef.current = targets;
+        setDisplayed(targets);
+      }
+    };
+
+    rafRef.current = window.requestAnimationFrame(tick);
+
+    return () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signature, durationMs]);
+
+  if (!hasMountedRef.current || shouldSkipMotion() || displayed.length !== targets.length) {
+    return targets;
+  }
+  return displayed;
+}
+
+interface TouchDragState {
+  x: number;
+  y: number;
+  dragged: boolean;
+  wasSameIdx: boolean;
+}
+
+interface UseChartPointerScrubOptions {
+  containerRef: React.RefObject<HTMLDivElement | null>;
+  count: number;
+  padLeft: number;
+  plotW: number;
+  width: number;
+  height: number;
+  mode: 'slot' | 'point';
+}
+
+function useChartPointerScrub({
+  containerRef,
+  count,
+  padLeft,
+  plotW,
+  width,
+  height,
+  mode,
+}: UseChartPointerScrubOptions) {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const [touchPinned, setTouchPinned] = useState(false);
+  const hoverIdxRef = useRef<number | null>(null);
+  hoverIdxRef.current = hoverIdx;
+
+  const svgRectRef = useRef<DOMRect | null>(null);
+  const svgRectTsRef = useRef<number>(0);
+  const touchDragRef = useRef<TouchDragState | null>(null);
+  const lastHapticTsRef = useRef<number>(0);
+
+  const getIndexFromClientX = useCallback(
+    (svgEl: SVGSVGElement, clientX: number, forceFresh = false): number | null => {
+      if (count <= 0) return null;
+      const now = performance.now();
+      let rect = svgRectRef.current;
+      if (forceFresh || !rect || rect.width <= 0 || now - svgRectTsRef.current > 150) {
+        rect = svgEl.getBoundingClientRect();
+        svgRectRef.current = rect;
+        svgRectTsRef.current = now;
+      }
+      if (rect.width <= 0) return null;
+
+      const relX = ((clientX - rect.left) / rect.width) * width - padLeft;
+      if (mode === 'slot') {
+        if (relX < -8 || relX > plotW + 8) return null;
+        const slotW = plotW / Math.max(1, count);
+        return Math.max(0, Math.min(count - 1, Math.floor(relX / Math.max(slotW, 1e-4))));
+      }
+      return count === 1
+        ? 0
+        : Math.max(0, Math.min(count - 1, Math.round((relX / Math.max(plotW, 1e-4)) * (count - 1))));
+    },
+    [count, padLeft, plotW, width, mode]
+  );
+
+  const commitHoverIdx = useCallback((idx: number | null, fireHaptic = false) => {
+    const prev = hoverIdxRef.current;
+    if (prev === idx) return;
+    hoverIdxRef.current = idx;
+    setHoverIdx(idx);
+    if (fireHaptic && idx !== null) {
+      const now = performance.now();
+      if (now - lastHapticTsRef.current >= 40) {
+        lastHapticTsRef.current = now;
+        triggerHaptic('selection');
+      }
+    }
+  }, []);
+
+  const handlePointerEnter = useCallback(
+    (e: React.PointerEvent<SVGSVGElement>) => {
+      svgRectRef.current = e.currentTarget.getBoundingClientRect();
+      svgRectTsRef.current = performance.now();
+      if (e.pointerType !== 'touch') {
+        const idx = getIndexFromClientX(e.currentTarget, e.clientX);
+        commitHoverIdx(idx, false);
+      }
+    },
+    [getIndexFromClientX, commitHoverIdx]
+  );
+
+  const handlePointerDown = useCallback(
+    (e: React.PointerEvent<SVGSVGElement>) => {
+      svgRectRef.current = e.currentTarget.getBoundingClientRect();
+      svgRectTsRef.current = performance.now();
+      const idx = getIndexFromClientX(e.currentTarget, e.clientX);
+      if (e.pointerType === 'touch') {
+        touchDragRef.current = {
+          x: e.clientX,
+          y: e.clientY,
+          dragged: false,
+          wasSameIdx: hoverIdxRef.current === idx && idx !== null,
+        };
+        if (idx !== null) {
+          setTouchPinned(true);
+          commitHoverIdx(idx, false);
+        }
+      } else if (idx !== null) {
+        commitHoverIdx(idx, false);
+      }
+    },
+    [getIndexFromClientX, commitHoverIdx]
+  );
+
+  const handlePointerMove = useCallback(
+    (e: React.PointerEvent<SVGSVGElement>) => {
+      if (count <= 0) return;
+      if (e.pointerType === 'touch') {
+        const start = touchDragRef.current;
+        if (!start) return;
+        const dx = Math.abs(e.clientX - start.x);
+        const dy = Math.abs(e.clientY - start.y);
+        if (dy > dx && dy > 10 && !start.dragged) {
+          return;
+        }
+        if (dx > 6 && dx >= dy) {
+          start.dragged = true;
+          const idx = getIndexFromClientX(e.currentTarget, e.clientX);
+          if (idx !== null) {
+            commitHoverIdx(idx, true);
+          }
+        }
+        return;
+      }
+      const idx = getIndexFromClientX(e.currentTarget, e.clientX);
+      commitHoverIdx(idx, false);
+    },
+    [count, getIndexFromClientX, commitHoverIdx]
+  );
+
+  const handlePointerUp = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.pointerType !== 'touch') return;
+    const start = touchDragRef.current;
+    touchDragRef.current = null;
+    if (start && !start.dragged && start.wasSameIdx) {
+      setTouchPinned(false);
+      hoverIdxRef.current = null;
+      setHoverIdx(null);
+    }
+  }, []);
+
+  const handlePointerLeave = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'touch') return;
+    svgRectRef.current = null;
+    hoverIdxRef.current = null;
+    setHoverIdx(null);
+  }, []);
+
+  useEffect(() => {
+    svgRectRef.current = null;
+  }, [width, height]);
+
+  useEffect(() => {
+    const clearRect = () => {
+      svgRectRef.current = null;
+    };
+    window.addEventListener('scroll', clearRect, { capture: true, passive: true });
+    window.addEventListener('resize', clearRect, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', clearRect, { capture: true });
+      window.removeEventListener('resize', clearRect);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!touchPinned || hoverIdx === null) return undefined;
+    const handleOutside = (e: PointerEvent) => {
+      const container = containerRef.current;
+      if (container && !container.contains(e.target as Node)) {
+        setTouchPinned(false);
+        hoverIdxRef.current = null;
+        setHoverIdx(null);
+      }
+    };
+    document.addEventListener('pointerdown', handleOutside, { passive: true });
+    return () => document.removeEventListener('pointerdown', handleOutside);
+  }, [touchPinned, hoverIdx, containerRef]);
+
+  useEffect(() => {
+    setTouchPinned(false);
+    hoverIdxRef.current = null;
+    setHoverIdx(null);
+  }, [count]);
+
+  const safeHoverIdx = hoverIdx !== null && hoverIdx < count ? hoverIdx : null;
+
+  return {
+    safeHoverIdx,
+    svgPointerProps: {
+      onPointerEnter: handlePointerEnter,
+      onPointerDown: handlePointerDown,
+      onPointerMove: handlePointerMove,
+      onPointerUp: handlePointerUp,
+      onPointerCancel: handlePointerUp,
+    },
+    containerPointerProps: {
+      onPointerLeave: handlePointerLeave,
+    },
+  };
 }
 
 function computeNiceTicks(
@@ -219,13 +519,29 @@ const ChartTooltipOverlay: React.FC<ChartTooltipOverlayProps> = ({
   containerWidth,
   content,
 }) => {
+  const tooltipRef = useRef<HTMLDivElement>(null);
+  const [tooltipWidth, setTooltipWidth] = useState(156);
+
+  useLayoutEffect(() => {
+    const el = tooltipRef.current;
+    if (el && el.offsetWidth > 0) {
+      setTooltipWidth((prev) => (Math.abs(prev - el.offsetWidth) > 2 ? el.offsetWidth : prev));
+    }
+  }, [content]);
+
   if (content === null || content === undefined || content === false) return null;
-  const clampedPct = Math.min(82, Math.max(18, (x / Math.max(1, containerWidth)) * 100));
-  const alignRight = x > containerWidth * 0.62;
+
+  const pad = 8;
+  const halfW = tooltipWidth / 2;
+  const minCenter = pad + halfW;
+  const maxCenter = Math.max(minCenter, containerWidth - pad - halfW);
+  const clampedX = Math.min(maxCenter, Math.max(minCenter, x));
+
   return (
     <div
-      className={`svg-chart-tooltip${alignRight ? ' is-right' : ''}`}
-      style={{ left: `${clampedPct}%` }}
+      ref={tooltipRef}
+      className="svg-chart-tooltip"
+      style={{ transform: `translate3d(${clampedX}px, 0, 0) translateX(-50%)` }}
     >
       {content}
     </div>
@@ -250,6 +566,7 @@ export interface SvgBarChartProps<T> {
   minTickGap?: number;
   referenceLineY?: number;
   referenceLineColor?: string;
+  highlightPeak?: boolean;
   renderTooltip?: (item: T, index: number) => React.ReactNode;
 }
 
@@ -267,11 +584,11 @@ export function SvgBarChart<T>({
   minTickGap = 42,
   referenceLineY,
   referenceLineColor = CHART_COLORS.slate,
+  highlightPeak = false,
   renderTooltip,
 }: SvgBarChartProps<T>) {
   const containerRef = useRef<HTMLDivElement>(null);
   const { width, height: chartHeight } = useChartDimensions(containerRef, height, 520, 250);
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   const padLeft = margin.left + yAxisWidth;
   const padRight = margin.right;
@@ -280,6 +597,16 @@ export function SvgBarChart<T>({
   const plotW = Math.max(10, width - padLeft - padRight);
   const plotH = Math.max(10, chartHeight - padTop - padBottom);
   const baselineY = padTop + plotH;
+
+  const { safeHoverIdx, svgPointerProps, containerPointerProps } = useChartPointerScrub({
+    containerRef,
+    count: data.length,
+    padLeft,
+    plotW,
+    width,
+    height: chartHeight,
+    mode: 'slot',
+  });
 
   const { maxVal, yTicks } = useMemo(() => {
     let hi = referenceLineY && referenceLineY > 0 ? referenceLineY : 0;
@@ -292,6 +619,26 @@ export function SvgBarChart<T>({
     return { maxVal: domainMax, yTicks: ticks };
   }, [data, getValue, referenceLineY]);
 
+  const rawRatios = useMemo(
+    () => data.map((d) => Math.max(0, getValue(d)) / maxVal),
+    [data, getValue, maxVal]
+  );
+  const animatedRatios = useAnimatedNumbers(rawRatios, 240);
+
+  const peakIdx = useMemo(() => {
+    if (!highlightPeak || data.length < 2) return null;
+    let bestIdx = -1;
+    let bestVal = 0;
+    for (let i = 0; i < data.length; i += 1) {
+      const v = Math.max(0, getValue(data[i]));
+      if (v > 0 && v >= bestVal) {
+        bestVal = v;
+        bestIdx = i;
+      }
+    }
+    return bestIdx >= 0 ? bestIdx : null;
+  }, [highlightPeak, data, getValue]);
+
   const slotW = plotW / Math.max(1, data.length);
   const barW = Math.min(maxBarSize, Math.max(4, slotW * 0.68));
   const yToPx = (val: number) => baselineY - (Math.max(0, val) / maxVal) * plotH;
@@ -300,13 +647,8 @@ export function SvgBarChart<T>({
     [data.length, plotW, minTickGap]
   );
 
-  const safeHoverIdx = hoverIdx !== null && hoverIdx < data.length ? hoverIdx : null;
   const activeItem = safeHoverIdx !== null ? data[safeHoverIdx] : undefined;
   const activeCenterX = safeHoverIdx !== null ? padLeft + safeHoverIdx * slotW + slotW / 2 : 0;
-
-  useEffect(() => {
-    setHoverIdx(null);
-  }, [data.length]);
 
   return (
     <div
@@ -314,13 +656,14 @@ export function SvgBarChart<T>({
       className="svg-chart-root recharts-wrapper"
       data-elastic-ignore=""
       style={height !== undefined ? { height } : undefined}
-      onPointerLeave={() => setHoverIdx(null)}
+      {...containerPointerProps}
     >
       <svg
         width="100%"
         height={chartHeight}
         viewBox={`0 0 ${width} ${chartHeight}`}
-        className="svg-chart-canvas"
+        className={`svg-chart-canvas${safeHoverIdx !== null ? ' has-hover' : ''}`}
+        {...svgPointerProps}
       >
         {/* Horizontal dashed grid & Y labels */}
         {yTicks.map((tick) => {
@@ -352,19 +695,22 @@ export function SvgBarChart<T>({
         {/* Hover column highlight */}
         {safeHoverIdx !== null && activeItem !== undefined && (
           <rect
-            x={padLeft + safeHoverIdx * slotW}
+            x={0}
             y={padTop}
             width={slotW}
             height={plotH}
             fill="rgba(239, 238, 233, 0.04)"
+            className="svg-chart-hover-col"
+            style={{ transform: `translate3d(${padLeft + safeHoverIdx * slotW}px, 0, 0)` }}
+            pointerEvents="none"
           />
         )}
 
         {/* Bars */}
-        <g key={`${data.length}-${data[0] ? getLabel(data[0]) : ''}-${data.length > 0 ? getLabel(data[data.length - 1]) : ''}`}>
+        <g key={`n-${data.length}`}>
           {data.map((item, idx) => {
-            const val = Math.max(0, getValue(item));
-            const barH = (val / maxVal) * plotH;
+            const ratio = Math.max(0, animatedRatios[idx] ?? 0);
+            const barH = ratio * plotH;
             const x = padLeft + idx * slotW + (slotW - barW) / 2;
             const y = baselineY - barH;
             const fill = getBarColor
@@ -372,26 +718,42 @@ export function SvgBarChart<T>({
               : idx === data.length - 1
                 ? CHART_COLORS.accent
                 : CHART_COLORS.barNeutral;
+            const isHovered = safeHoverIdx === idx;
+            const isPeak = peakIdx === idx && barH > 0;
 
             return (
               <g
                 key={idx}
-                onPointerEnter={() => setHoverIdx(idx)}
-                onPointerMove={() => setHoverIdx(idx)}
+                className={`svg-chart-bar-slot${isHovered ? ' is-hovered' : ''}`}
+                pointerEvents="none"
               >
-                <rect
-                  x={padLeft + idx * slotW}
-                  y={padTop}
-                  width={slotW}
-                  height={plotH}
-                  fill="transparent"
-                />
                 {barH > 0 && (
-                  <path
-                    d={buildRoundedTopRectPath(x, y, barW, barH, barRadius)}
-                    fill={fill}
-                    className="svg-chart-bar-enter"
-                    style={{ '--bar-idx': idx } as React.CSSProperties}
+                  <>
+                    <path
+                      d={buildRoundedTopRectPath(x, y, barW, barH, barRadius)}
+                      fill={fill}
+                      className="svg-chart-bar-enter"
+                      style={{ '--bar-idx': idx } as React.CSSProperties}
+                    />
+                    {isHovered && (
+                      <line
+                        x1={x + Math.min(barRadius, barW / 2)}
+                        x2={x + barW - Math.min(barRadius, barW / 2)}
+                        y1={y + 0.5}
+                        y2={y + 0.5}
+                        stroke="rgba(245, 244, 240, 0.48)"
+                        strokeWidth={1}
+                      />
+                    )}
+                  </>
+                )}
+                {isPeak && (
+                  <circle
+                    cx={x + barW / 2}
+                    cy={Math.max(padTop + 3, y - 6)}
+                    r={2.5}
+                    fill={CHART_COLORS.gold}
+                    className="svg-chart-peak-ring"
                   />
                 )}
               </g>
@@ -401,15 +763,21 @@ export function SvgBarChart<T>({
 
         {/* Reference line */}
         {referenceLineY !== undefined && referenceLineY > 0 && (
-          <line
-            x1={padLeft}
-            x2={padLeft + plotW}
-            y1={yToPx(referenceLineY)}
-            y2={yToPx(referenceLineY)}
-            stroke={referenceLineColor}
-            strokeDasharray="4 4"
-            strokeWidth={1.25}
-          />
+          <g
+            className="svg-chart-ref-group"
+            style={{ transform: `translate3d(0, ${yToPx(referenceLineY)}px, 0)` }}
+            pointerEvents="none"
+          >
+            <line
+              x1={padLeft}
+              x2={padLeft + plotW}
+              y1={0}
+              y2={0}
+              stroke={referenceLineColor}
+              strokeDasharray="4 4"
+              strokeWidth={1.25}
+            />
+          </g>
         )}
 
         {/* X axis ticks */}
@@ -454,6 +822,8 @@ export interface SvgAreaChartProps<T> {
   yAxisWidth?: number;
   getLabel: (item: T) => string;
   getValue: (item: T) => number | null;
+  getPointTone?: (item: T, index: number) => string;
+  highlightPeak?: boolean;
   strokeColor?: string;
   fillColor?: string;
   fillOpacity?: number;
@@ -477,6 +847,8 @@ export function SvgAreaChart<T>({
   yAxisWidth = 42,
   getLabel,
   getValue,
+  getPointTone,
+  highlightPeak = false,
   strokeColor = CHART_COLORS.accent,
   fillColor = CHART_COLORS.accent,
   fillOpacity = 0.1,
@@ -495,9 +867,6 @@ export function SvgAreaChart<T>({
   const gradId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
   const { width, height: chartHeight } = useChartDimensions(containerRef, height, 520, 240);
-  const svgRectRef = useRef<DOMRect | null>(null);
-  const svgRectTsRef = useRef<number>(0);
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   const padLeft = margin.left + yAxisWidth;
   const padRight = margin.right;
@@ -506,6 +875,16 @@ export function SvgAreaChart<T>({
   const plotW = Math.max(10, width - padLeft - padRight);
   const plotH = Math.max(10, chartHeight - padTop - padBottom);
   const baselineY = padTop + plotH;
+
+  const { safeHoverIdx, svgPointerProps, containerPointerProps } = useChartPointerScrub({
+    containerRef,
+    count: data.length,
+    padLeft,
+    plotW,
+    width,
+    height: chartHeight,
+    mode: 'point',
+  });
 
   const { maxVal, yTicks } = useMemo(() => {
     let rawMax = 0;
@@ -522,9 +901,20 @@ export function SvgAreaChart<T>({
     return { maxVal: domainMax, yTicks: ticks };
   }, [data, getValue, yDomainMax, referenceArea, referenceLineY, allowYDecimals]);
 
+  const rawRatios = useMemo(
+    () =>
+      data.map((d) => {
+        const v = getValue(d);
+        return v !== null && Number.isFinite(v) ? Math.max(0, v) / maxVal : 0;
+      }),
+    [data, getValue, maxVal]
+  );
+  const animatedRatios = useAnimatedNumbers(rawRatios, 240);
+
   const xForIndex = (idx: number) =>
     data.length <= 1 ? padLeft + plotW / 2 : padLeft + (idx / (data.length - 1)) * plotW;
   const yToPx = (val: number) => baselineY - (Math.max(0, val) / maxVal) * plotH;
+  const yForRatio = (ratio: number) => baselineY - Math.max(0, ratio) * plotH;
 
   const segments = useMemo(() => {
     const out: Point2D[][] = [];
@@ -538,70 +928,43 @@ export function SvgAreaChart<T>({
         }
         continue;
       }
-      current.push({ x: xForIndex(i), y: yToPx(v) });
+      current.push({ x: xForIndex(i), y: yForRatio(animatedRatios[i] ?? 0) });
     }
     if (current.length > 0) out.push(current);
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, getValue, connectNulls, padLeft, plotW, plotH, maxVal]);
+  }, [data, getValue, animatedRatios, connectNulls, padLeft, plotW, plotH, maxVal]);
+
+  const peakIdx = useMemo(() => {
+    if (!highlightPeak || data.length < 2) return null;
+    let bestIdx = -1;
+    let bestVal = 0;
+    for (let i = 0; i < data.length; i += 1) {
+      const v = getValue(data[i]);
+      if (v !== null && Number.isFinite(v) && v > 0 && v >= bestVal) {
+        bestVal = v;
+        bestIdx = i;
+      }
+    }
+    return bestIdx >= 0 ? bestIdx : null;
+  }, [highlightPeak, data, getValue]);
 
   const xTickIndices = useMemo(
     () => selectXAxisIndices(data.length, plotW, minTickGap),
     [data.length, plotW, minTickGap]
   );
 
-  const handlePointerEnter = (e: React.PointerEvent<SVGSVGElement>) => {
-    svgRectRef.current = e.currentTarget.getBoundingClientRect();
-    svgRectTsRef.current = performance.now();
-  };
-
-  const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
-    svgRectRef.current = e.currentTarget.getBoundingClientRect();
-    svgRectTsRef.current = performance.now();
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (data.length === 0) return;
-    const now = performance.now();
-    let rect = svgRectRef.current;
-    if (!rect || rect.width <= 0 || now - svgRectTsRef.current > 150) {
-      rect = e.currentTarget.getBoundingClientRect();
-      svgRectRef.current = rect;
-      svgRectTsRef.current = now;
-    }
-    if (rect.width <= 0) return;
-    const relX = ((e.clientX - rect.left) / rect.width) * width - padLeft;
-    const idx =
-      data.length === 1
-        ? 0
-        : Math.max(0, Math.min(data.length - 1, Math.round((relX / plotW) * (data.length - 1))));
-    setHoverIdx((prev) => (prev === idx ? prev : idx));
-  };
-
-  const safeHoverIdx = hoverIdx !== null && hoverIdx < data.length ? hoverIdx : null;
   const activeItem = safeHoverIdx !== null ? data[safeHoverIdx] : undefined;
   const activeVal = activeItem !== undefined ? getValue(activeItem) : null;
   const activeX = safeHoverIdx !== null ? xForIndex(safeHoverIdx) : 0;
-
-  useEffect(() => {
-    svgRectRef.current = null;
-  }, [width, chartHeight]);
-
-  useEffect(() => {
-    const clearRect = () => {
-      svgRectRef.current = null;
-    };
-    window.addEventListener('scroll', clearRect, { capture: true, passive: true });
-    window.addEventListener('resize', clearRect, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', clearRect, { capture: true });
-      window.removeEventListener('resize', clearRect);
-    };
-  }, []);
-
-  useEffect(() => {
-    setHoverIdx(null);
-  }, [data.length]);
+  const activeY =
+    safeHoverIdx !== null && activeVal !== null && Number.isFinite(activeVal)
+      ? yForRatio(animatedRatios[safeHoverIdx] ?? 0)
+      : 0;
+  const activeTone =
+    activeItem !== undefined && safeHoverIdx !== null && getPointTone
+      ? getPointTone(activeItem, safeHoverIdx)
+      : strokeColor;
 
   return (
     <div
@@ -609,19 +972,14 @@ export function SvgAreaChart<T>({
       className="svg-chart-root recharts-wrapper"
       data-elastic-ignore=""
       style={height !== undefined ? { height } : undefined}
-      onPointerLeave={() => {
-        svgRectRef.current = null;
-        setHoverIdx(null);
-      }}
+      {...containerPointerProps}
     >
       <svg
         width="100%"
         height={chartHeight}
         viewBox={`0 0 ${width} ${chartHeight}`}
-        className="svg-chart-canvas"
-        onPointerEnter={handlePointerEnter}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
+        className={`svg-chart-canvas${safeHoverIdx !== null ? ' has-hover' : ''}`}
+        {...svgPointerProps}
       >
         {useGradientFill && (
           <defs>
@@ -674,19 +1032,25 @@ export function SvgAreaChart<T>({
 
         {/* Optional reference line */}
         {referenceLineY !== undefined && (
-          <line
-            x1={padLeft}
-            x2={padLeft + plotW}
-            y1={yToPx(referenceLineY)}
-            y2={yToPx(referenceLineY)}
-            stroke={referenceLineColor}
-            strokeDasharray="4 4"
-            strokeWidth={1.25}
-          />
+          <g
+            className="svg-chart-ref-group"
+            style={{ transform: `translate3d(0, ${yToPx(referenceLineY)}px, 0)` }}
+            pointerEvents="none"
+          >
+            <line
+              x1={padLeft}
+              x2={padLeft + plotW}
+              y1={0}
+              y2={0}
+              stroke={referenceLineColor}
+              strokeDasharray="4 4"
+              strokeWidth={1.25}
+            />
+          </g>
         )}
 
         {/* Area & Line segments */}
-        <g key={`${data.length}-${data[0] ? getLabel(data[0]) : ''}-${data.length > 0 ? getLabel(data[data.length - 1]) : ''}`}>
+        <g key={`n-${data.length}`}>
           {segments.map((seg, idx) => (
             <g key={idx}>
               <path
@@ -719,19 +1083,51 @@ export function SvgAreaChart<T>({
           ))}
         </g>
 
-        {/* Hover cursor & active dot */}
+        {/* Persistent peak / PR reticle ring */}
+        {peakIdx !== null && (
+          <circle
+            cx={xForIndex(peakIdx)}
+            cy={yForRatio(animatedRatios[peakIdx] ?? 0)}
+            r={5.5}
+            fill="none"
+            stroke={CHART_COLORS.gold}
+            strokeWidth={1.5}
+            className="svg-chart-peak-ring"
+            pointerEvents="none"
+          />
+        )}
+
+        {/* Hover crosshair & dual-ring active marker */}
         {safeHoverIdx !== null && activeItem !== undefined && (
-          <g>
-            <line
-              x1={activeX}
-              x2={activeX}
-              y1={padTop}
-              y2={baselineY}
-              stroke="rgba(239, 238, 233, 0.16)"
-              strokeWidth={1}
-            />
+          <g pointerEvents="none">
+            <g
+              className="svg-chart-cursor-line"
+              style={{ transform: `translate3d(${activeX}px, 0, 0)` }}
+            >
+              <line
+                x1={0}
+                x2={0}
+                y1={padTop}
+                y2={baselineY}
+                stroke="rgba(239, 238, 233, 0.2)"
+                strokeWidth={1}
+              />
+            </g>
             {activeVal !== null && Number.isFinite(activeVal) && (
-              <circle cx={activeX} cy={yToPx(activeVal)} r={4.5} fill={strokeColor} />
+              <g
+                className="svg-chart-active-marker"
+                style={{ transform: `translate3d(${activeX}px, ${activeY}px, 0)` }}
+              >
+                <circle cx={0} cy={0} r={8.5} fill={activeTone} fillOpacity={0.22} />
+                <circle
+                  cx={0}
+                  cy={0}
+                  r={4.5}
+                  fill="var(--bg-surface)"
+                  stroke={activeTone}
+                  strokeWidth={2.25}
+                />
+              </g>
             )}
           </g>
         )}
@@ -807,7 +1203,6 @@ export function SvgComposedBarLineChart<T>({
 }: SvgComposedBarLineChartProps<T>) {
   const containerRef = useRef<HTMLDivElement>(null);
   const { width, height: chartHeight } = useChartDimensions(containerRef, height, 520, 250);
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   const padLeft = margin.left + leftAxisWidth;
   const padRight = margin.right + rightAxisWidth;
@@ -816,6 +1211,16 @@ export function SvgComposedBarLineChart<T>({
   const plotW = Math.max(10, width - padLeft - padRight);
   const plotH = Math.max(10, chartHeight - padTop - padBottom);
   const baselineY = padTop + plotH;
+
+  const { safeHoverIdx, svgPointerProps, containerPointerProps } = useChartPointerScrub({
+    containerRef,
+    count: data.length,
+    padLeft,
+    plotW,
+    width,
+    height: chartHeight,
+    mode: 'slot',
+  });
 
   const { leftMax, leftTicks } = useMemo(() => {
     let hi = 0;
@@ -827,6 +1232,21 @@ export function SvgComposedBarLineChart<T>({
     return { leftMax: ticks[ticks.length - 1] || 1, leftTicks: ticks };
   }, [data, getBarValue]);
 
+  const rawBarRatios = useMemo(
+    () => data.map((d) => Math.max(0, getBarValue(d)) / leftMax),
+    [data, getBarValue, leftMax]
+  );
+  const rawLineRatios = useMemo(
+    () =>
+      data.map((d) => {
+        const v = getLineValue(d);
+        return v !== null && Number.isFinite(v) ? Math.max(0, v) / rightDomainMax : 0;
+      }),
+    [data, getLineValue, rightDomainMax]
+  );
+  const animatedBarRatios = useAnimatedNumbers(rawBarRatios, 240);
+  const animatedLineRatios = useAnimatedNumbers(rawLineRatios, 240);
+
   const slotW = plotW / Math.max(1, data.length);
   const barW = Math.min(maxBarSize, Math.max(4, slotW * 0.62));
   const leftY = (v: number) => baselineY - (Math.max(0, v) / leftMax) * plotH;
@@ -837,25 +1257,28 @@ export function SvgComposedBarLineChart<T>({
     for (let i = 0; i < data.length; i += 1) {
       const v = getLineValue(data[i]);
       if (v !== null && Number.isFinite(v)) {
-        pts.push({ x: padLeft + i * slotW + slotW / 2, y: rightY(v) });
+        pts.push({
+          x: padLeft + i * slotW + slotW / 2,
+          y: baselineY - Math.max(0, animatedLineRatios[i] ?? 0) * plotH,
+        });
       }
     }
     return pts;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, getLineValue, padLeft, slotW, plotH, rightDomainMax]);
+  }, [data, getLineValue, animatedLineRatios, padLeft, slotW, plotH, baselineY]);
 
   const xTickIndices = useMemo(
     () => selectXAxisIndices(data.length, plotW, minTickGap),
     [data.length, plotW, minTickGap]
   );
 
-  const safeHoverIdx = hoverIdx !== null && hoverIdx < data.length ? hoverIdx : null;
   const activeItem = safeHoverIdx !== null ? data[safeHoverIdx] : undefined;
   const activeCenterX = safeHoverIdx !== null ? padLeft + safeHoverIdx * slotW + slotW / 2 : 0;
-
-  useEffect(() => {
-    setHoverIdx(null);
-  }, [data.length]);
+  const activeLineVal = activeItem !== undefined ? getLineValue(activeItem) : null;
+  const activeLineY =
+    safeHoverIdx !== null && activeLineVal !== null && Number.isFinite(activeLineVal)
+      ? baselineY - Math.max(0, animatedLineRatios[safeHoverIdx] ?? 0) * plotH
+      : 0;
 
   return (
     <div
@@ -863,13 +1286,14 @@ export function SvgComposedBarLineChart<T>({
       className="svg-chart-root recharts-wrapper"
       data-elastic-ignore=""
       style={height !== undefined ? { height } : undefined}
-      onPointerLeave={() => setHoverIdx(null)}
+      {...containerPointerProps}
     >
       <svg
         width="100%"
         height={chartHeight}
         viewBox={`0 0 ${width} ${chartHeight}`}
-        className="svg-chart-canvas"
+        className={`svg-chart-canvas${safeHoverIdx !== null ? ' has-hover' : ''}`}
+        {...svgPointerProps}
       >
         {/* Grid & left Y axis */}
         {leftTicks.map((tick) => {
@@ -916,41 +1340,49 @@ export function SvgComposedBarLineChart<T>({
         {/* Hover column */}
         {safeHoverIdx !== null && activeItem !== undefined && (
           <rect
-            x={padLeft + safeHoverIdx * slotW}
+            x={0}
             y={padTop}
             width={slotW}
             height={plotH}
             fill="rgba(239, 238, 233, 0.04)"
+            className="svg-chart-hover-col"
+            style={{ transform: `translate3d(${padLeft + safeHoverIdx * slotW}px, 0, 0)` }}
+            pointerEvents="none"
           />
         )}
 
         {/* Bars */}
-        <g key={`c-${data.length}-${data[0] ? getLabel(data[0]) : ''}-${data.length > 0 ? getLabel(data[data.length - 1]) : ''}`}>
-          {data.map((item, idx) => {
-            const val = Math.max(0, getBarValue(item));
-            const barH = (val / leftMax) * plotH;
+        <g key={`c-${data.length}`}>
+          {data.map((_item, idx) => {
+            const barH = Math.max(0, animatedBarRatios[idx] ?? 0) * plotH;
             const x = padLeft + idx * slotW + (slotW - barW) / 2;
             const y = baselineY - barH;
+            const isHovered = safeHoverIdx === idx;
             return (
               <g
                 key={idx}
-                onPointerEnter={() => setHoverIdx(idx)}
-                onPointerMove={() => setHoverIdx(idx)}
+                className={`svg-chart-bar-slot${isHovered ? ' is-hovered' : ''}`}
+                pointerEvents="none"
               >
-                <rect
-                  x={padLeft + idx * slotW}
-                  y={padTop}
-                  width={slotW}
-                  height={plotH}
-                  fill="transparent"
-                />
                 {barH > 0 && (
-                  <path
-                    d={buildRoundedTopRectPath(x, y, barW, barH, 4)}
-                    fill={barColor}
-                    className="svg-chart-bar-enter"
-                    style={{ '--bar-idx': idx } as React.CSSProperties}
-                  />
+                  <>
+                    <path
+                      d={buildRoundedTopRectPath(x, y, barW, barH, 4)}
+                      fill={barColor}
+                      className="svg-chart-bar-enter"
+                      style={{ '--bar-idx': idx } as React.CSSProperties}
+                    />
+                    {isHovered && (
+                      <line
+                        x1={x + Math.min(4, barW / 2)}
+                        x2={x + barW - Math.min(4, barW / 2)}
+                        y1={y + 0.5}
+                        y2={y + 0.5}
+                        stroke="rgba(245, 244, 240, 0.48)"
+                        strokeWidth={1}
+                      />
+                    )}
+                  </>
                 )}
               </g>
             );
@@ -959,10 +1391,7 @@ export function SvgComposedBarLineChart<T>({
 
         {/* Overlay Line */}
         {linePoints.length > 0 && (
-          <g
-            key={`l-${data.length}-${data[0] ? getLabel(data[0]) : ''}-${data.length > 0 ? getLabel(data[data.length - 1]) : ''}`}
-            pointerEvents="none"
-          >
+          <g key={`l-${data.length}`} pointerEvents="none">
             <path
               d={buildMonotonePath(linePoints)}
               fill="none"
@@ -984,6 +1413,28 @@ export function SvgComposedBarLineChart<T>({
             ))}
           </g>
         )}
+
+        {/* Active line marker */}
+        {safeHoverIdx !== null &&
+          activeItem !== undefined &&
+          activeLineVal !== null &&
+          Number.isFinite(activeLineVal) && (
+            <g
+              className="svg-chart-active-marker"
+              style={{ transform: `translate3d(${activeCenterX}px, ${activeLineY}px, 0)` }}
+              pointerEvents="none"
+            >
+              <circle cx={0} cy={0} r={8} fill={lineColor} fillOpacity={0.22} />
+              <circle
+                cx={0}
+                cy={0}
+                r={4.25}
+                fill="var(--bg-surface)"
+                stroke={lineColor}
+                strokeWidth={2}
+              />
+            </g>
+          )}
 
         {/* X axis ticks */}
         {data.map((item, idx) => {
@@ -1056,7 +1507,6 @@ export function SvgStackedBarChart<T>({
 }: SvgStackedBarChartProps<T>) {
   const containerRef = useRef<HTMLDivElement>(null);
   const { width } = useChartDimensions(containerRef, undefined, 520, 240);
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   const padLeft = margin.left + yAxisWidth;
   const padRight = margin.right;
@@ -1065,6 +1515,16 @@ export function SvgStackedBarChart<T>({
   const plotW = Math.max(10, width - padLeft - padRight);
   const plotH = Math.max(10, height - padTop - padBottom);
   const baselineY = padTop + plotH;
+
+  const { safeHoverIdx, svgPointerProps, containerPointerProps } = useChartPointerScrub({
+    containerRef,
+    count: data.length,
+    padLeft,
+    plotW,
+    width,
+    height,
+    mode: 'slot',
+  });
 
   const { maxVal, yTicks } = useMemo(() => {
     let hi = referenceLineY && referenceLineY > 0 ? referenceLineY : 0;
@@ -1079,6 +1539,19 @@ export function SvgStackedBarChart<T>({
     return { maxVal: ticks[ticks.length - 1] || 1, yTicks: ticks };
   }, [data, series, referenceLineY]);
 
+  const rawTotalRatios = useMemo(
+    () =>
+      data.map((d) => {
+        let sum = 0;
+        for (const s of series) {
+          sum += Math.max(0, s.getValue(d));
+        }
+        return sum / maxVal;
+      }),
+    [data, series, maxVal]
+  );
+  const animatedTotalRatios = useAnimatedNumbers(rawTotalRatios, 240);
+
   const slotW = plotW / Math.max(1, data.length);
   const barW = Math.min(maxBarSize, Math.max(4, slotW * 0.66));
   const yToPx = (val: number) => baselineY - (Math.max(0, val) / maxVal) * plotH;
@@ -1087,13 +1560,10 @@ export function SvgStackedBarChart<T>({
     [data.length, plotW]
   );
 
-  const safeHoverIdx = hoverIdx !== null && hoverIdx < data.length ? hoverIdx : null;
   const activeItem = safeHoverIdx !== null ? data[safeHoverIdx] : undefined;
   const activeCenterX = safeHoverIdx !== null ? padLeft + safeHoverIdx * slotW + slotW / 2 : 0;
-
-  useEffect(() => {
-    setHoverIdx(null);
-  }, [data.length]);
+  const refLineY = referenceLineY !== undefined && referenceLineY > 0 ? yToPx(referenceLineY) : 0;
+  const refLabelOffsetY = refLineY - 5 < padTop + 9 ? 11 : -5;
 
   return (
     <div
@@ -1101,13 +1571,14 @@ export function SvgStackedBarChart<T>({
       className="svg-chart-root recharts-wrapper"
       data-elastic-ignore=""
       style={{ height }}
-      onPointerLeave={() => setHoverIdx(null)}
+      {...containerPointerProps}
     >
       <svg
         width="100%"
         height={height}
         viewBox={`0 0 ${width} ${height}`}
-        className="svg-chart-canvas"
+        className={`svg-chart-canvas${safeHoverIdx !== null ? ' has-hover' : ''}`}
+        {...svgPointerProps}
       >
         {/* Grid & Y labels */}
         {yTicks.map((tick) => {
@@ -1139,44 +1610,45 @@ export function SvgStackedBarChart<T>({
         {/* Hover column */}
         {safeHoverIdx !== null && activeItem !== undefined && (
           <rect
-            x={padLeft + safeHoverIdx * slotW}
+            x={0}
             y={padTop}
             width={slotW}
             height={plotH}
             fill="rgba(255, 255, 255, 0.04)"
+            className="svg-chart-hover-col"
+            style={{ transform: `translate3d(${padLeft + safeHoverIdx * slotW}px, 0, 0)` }}
+            pointerEvents="none"
           />
         )}
 
         {/* Stacked bars */}
-        <g key={`sb-${data.length}-${series.map((s) => s.key).join(',')}-${data[0] ? getLabel(data[0]) : ''}`}>
+        <g key={`sb-${data.length}`}>
           {data.map((item, idx) => {
             const x = padLeft + idx * slotW + (slotW - barW) / 2;
             const isCurrent = Boolean(isCurrentItem?.(item));
+            const isHovered = safeHoverIdx === idx;
             const positiveSegments = series
               .map((s) => ({ key: s.key, color: s.color, value: Math.max(0, s.getValue(item)) }))
               .filter((seg) => seg.value > 0);
+            const rawTotalRatio = rawTotalRatios[idx] ?? 0;
+            const scaleFactor =
+              rawTotalRatio > 0 ? Math.max(0, animatedTotalRatios[idx] ?? rawTotalRatio) / rawTotalRatio : 0;
 
             let runningVal = 0;
             return (
               <g
                 key={idx}
-                onPointerEnter={() => setHoverIdx(idx)}
-                onPointerMove={() => setHoverIdx(idx)}
+                className={`svg-chart-bar-slot${isHovered ? ' is-hovered' : ''}`}
+                pointerEvents="none"
               >
-                <rect
-                  x={padLeft + idx * slotW}
-                  y={padTop}
-                  width={slotW}
-                  height={plotH}
-                  fill="transparent"
-                />
                 <g
                   className="svg-chart-bar-enter"
                   style={{ '--bar-idx': idx } as React.CSSProperties}
                 >
                   {positiveSegments.map((seg, sIdx) => {
+                    const scaledVal = seg.value * scaleFactor;
                     const segBottomY = yToPx(runningVal);
-                    runningVal += seg.value;
+                    runningVal += scaledVal;
                     const segTopY = yToPx(runningVal);
                     const segH = Math.max(0, segBottomY - segTopY);
                     if (segH <= 0) return null;
@@ -1207,7 +1679,9 @@ export function SvgStackedBarChart<T>({
                             x2={x + barW - 0.5}
                             y1={segTopY + 0.5}
                             y2={segTopY + 0.5}
-                            stroke="rgba(255, 255, 255, 0.28)"
+                            stroke={
+                              isHovered ? 'rgba(245, 244, 240, 0.52)' : 'rgba(255, 255, 255, 0.28)'
+                            }
                             strokeWidth={1}
                           />
                         )}
@@ -1222,12 +1696,16 @@ export function SvgStackedBarChart<T>({
 
         {/* Average reference line */}
         {referenceLineY !== undefined && referenceLineY > 0 && (
-          <g pointerEvents="none">
+          <g
+            className="svg-chart-ref-group"
+            style={{ transform: `translate3d(0, ${refLineY}px, 0)` }}
+            pointerEvents="none"
+          >
             <line
               x1={padLeft}
               x2={padLeft + plotW}
-              y1={yToPx(referenceLineY)}
-              y2={yToPx(referenceLineY)}
+              y1={0}
+              y2={0}
               stroke="rgba(244, 244, 242, 0.34)"
               strokeDasharray="4 4"
               strokeWidth={1.25}
@@ -1235,7 +1713,7 @@ export function SvgStackedBarChart<T>({
             {referenceLineLabel && (
               <text
                 x={padLeft + plotW - 2}
-                y={Math.max(padTop + 9, yToPx(referenceLineY) - 5)}
+                y={refLabelOffsetY}
                 textAnchor="end"
                 fill="rgba(244, 244, 242, 0.62)"
                 fontSize={10}
@@ -1312,6 +1790,7 @@ export function SvgRadarChart<T>({
   useEffect(() => {
     setHoverIdx(null);
   }, [count]);
+
   const cx = width / 2;
   const cy = chartHeight / 2;
   const radius = Math.max(36, Math.min(width - 130, chartHeight - 52) / 2);
@@ -1325,6 +1804,12 @@ export function SvgRadarChart<T>({
     return hi > 0 ? hi : 1;
   }, [data, getValue]);
 
+  const rawRatios = useMemo(
+    () => data.map((d) => Math.max(0, getValue(d)) / maxVal),
+    [data, getValue, maxVal]
+  );
+  const animatedRatios = useAnimatedNumbers(rawRatios, 240);
+
   const angleFor = (idx: number) => -Math.PI / 2 + (idx * 2 * Math.PI) / Math.max(1, count);
   const vertex = (idx: number, r: number): Point2D => {
     const a = angleFor(idx);
@@ -1332,18 +1817,11 @@ export function SvgRadarChart<T>({
   };
 
   const rings = [0.25, 0.5, 0.75, 1];
-  const polygonPoints = data
-    .map((d, idx) => {
-      const pt = vertex(idx, (Math.max(0, getValue(d)) / maxVal) * radius);
-      return `${pt.x},${pt.y}`;
-    })
-    .join(' ');
+  const vertices = data.map((_, idx) => vertex(idx, Math.max(0, animatedRatios[idx] ?? 0) * radius));
+  const polygonPoints = vertices.map((pt) => `${pt.x},${pt.y}`).join(' ');
 
   const activeItem = hoverIdx !== null ? data[hoverIdx] : undefined;
-  const activePt =
-    hoverIdx !== null && activeItem !== undefined
-      ? vertex(hoverIdx, (Math.max(0, getValue(activeItem)) / maxVal) * radius)
-      : null;
+  const activePt = hoverIdx !== null && activeItem !== undefined ? vertices[hoverIdx] ?? null : null;
 
   return (
     <div
@@ -1401,7 +1879,7 @@ export function SvgRadarChart<T>({
                 y2={outer.y}
                 stroke={CHART_COLORS.polarGridStroke}
               />
-              <circle cx={outer.x} cy={outer.y} r={16} fill="transparent" />
+              <circle cx={outer.x} cy={outer.y} r={18} fill="transparent" />
               <text
                 x={labelPt.x}
                 y={labelPt.y + dy}
@@ -1417,21 +1895,37 @@ export function SvgRadarChart<T>({
 
         {/* Data polygon */}
         {count >= 3 && (
-          <polygon
-            key={`r-${data.length}`}
-            points={polygonPoints}
-            stroke={strokeColor}
-            strokeWidth={1.75}
-            fill={fillColor}
-            fillOpacity={fillOpacity}
-            pointerEvents="none"
-            className="svg-chart-radar-enter"
-          />
+          <g key={`r-${data.length}`} pointerEvents="none" className="svg-chart-radar-enter">
+            <polygon
+              points={polygonPoints}
+              stroke={strokeColor}
+              strokeWidth={1.75}
+              fill={fillColor}
+              fillOpacity={fillOpacity}
+            />
+            {vertices.map((pt, idx) => (
+              <circle key={idx} cx={pt.x} cy={pt.y} r={2.75} fill={strokeColor} />
+            ))}
+          </g>
         )}
 
-        {/* Active vertex dot */}
+        {/* Active vertex dual-ring halo */}
         {activePt && (
-          <circle cx={activePt.x} cy={activePt.y} r={4} fill={strokeColor} pointerEvents="none" />
+          <g
+            className="svg-chart-active-marker"
+            style={{ transform: `translate3d(${activePt.x}px, ${activePt.y}px, 0)` }}
+            pointerEvents="none"
+          >
+            <circle cx={0} cy={0} r={8.5} fill={strokeColor} fillOpacity={0.22} />
+            <circle
+              cx={0}
+              cy={0}
+              r={4.25}
+              fill="var(--bg-surface)"
+              stroke={strokeColor}
+              strokeWidth={2}
+            />
+          </g>
         )}
       </svg>
 

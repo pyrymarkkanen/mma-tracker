@@ -671,4 +671,56 @@ describe('gymAnalytics', () => {
     expect(classifyMovementPattern('ex-custom-psoutu', 'Penkkisoutu')).toBe('pull');
     expect(classifyMovementPattern('ex-custom-brow', 'Bench Row')).toBe('pull');
   });
+
+  it('returns recentE1rmPoints in chronological order, excluding warmups/0-weight sets and capping to 8', () => {
+    const now = new Date(2026, 11, 27);
+    const map = buildGymExerciseMap();
+    const squat = map.get('ex-back-squat')!;
+
+    const sessions: TrainingSession[] = [];
+    for (let i = 0; i < 10; i += 1) {
+      const day = String(10 + i).padStart(2, '0');
+      sessions.push(
+        makeGymSession(`seq-${i}`, `2026-12-${day}`, {
+          name: `Voima ${i}`,
+          exercises: [
+            {
+              id: `e-${i}`,
+              exerciseId: 'ex-back-squat',
+              exerciseName: 'Back Squat',
+              restSeconds: 180,
+              sets: [
+                { id: `ws-${i}`, weightKg: 150, reps: 1, type: 'warmup', completed: true },
+                { id: `s-${i}`, weightKg: 80 + i * 5, reps: 5, type: 'normal', completed: true },
+              ],
+            },
+          ],
+        })
+      );
+    }
+
+    // Also include a bodyweight / 0-weight working session that should be filtered out of sparkline
+    sessions.push(
+      makeGymSession('seq-bw', '2026-12-21', {
+        name: 'BW',
+        exercises: [
+          {
+            id: 'e-bw',
+            exerciseId: 'ex-back-squat',
+            exerciseName: 'Back Squat',
+            restSeconds: 60,
+            sets: [{ id: 's-bw', weightKg: 0, reps: 10, type: 'normal', completed: true }],
+          },
+        ],
+      })
+    );
+
+    const row = getExerciseOverloadRow(sessions, squat, now);
+    expect(row.recentE1rmPoints).toHaveLength(8);
+    expect(row.recentE1rmPoints[0]).toBe(estimateOneRepMax(90, 5));
+    expect(row.recentE1rmPoints[7]).toBe(estimateOneRepMax(125, 5));
+    for (let i = 1; i < row.recentE1rmPoints.length; i += 1) {
+      expect(row.recentE1rmPoints[i]).toBeGreaterThan(row.recentE1rmPoints[i - 1]);
+    }
+  });
 });

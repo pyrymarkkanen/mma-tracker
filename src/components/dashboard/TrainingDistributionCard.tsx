@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Clock, Hash } from 'lucide-react';
+import { useTabDirection } from '../../hooks/useTabDirection';
 import { SESSION_TYPE_COLORS, SESSION_TYPE_LABELS } from '../../types/training';
 import { SessionTypeBreakdownItem, TopicDistributionItem } from '../../utils/analytics';
 import { CHART_COLORS } from '../../utils/chartTheme';
@@ -7,6 +8,7 @@ import { SvgRadarChart } from '../charts/SvgCharts';
 import { SegmentedControl } from '../SegmentedControl';
 
 type DistributionTab = 'topics' | 'types';
+const DIST_TABS: readonly DistributionTab[] = ['topics', 'types'];
 
 interface TrainingDistributionCardProps {
   topicDist: TopicDistributionItem[];
@@ -53,6 +55,7 @@ const DistributionRadarTooltip: React.FC<RadarTooltipProps> = ({
 export const TrainingDistributionCard: React.FC<TrainingDistributionCardProps> = React.memo(
   ({ topicDist, topicMetric, onChangeMetric, typeBreakdown }) => {
     const [activeTab, setActiveTab] = useState<DistributionTab>('topics');
+    const tabDir = useTabDirection(activeTab, DIST_TABS);
     const [isDesktop, setIsDesktop] = useState(() =>
       typeof window !== 'undefined' ? window.innerWidth >= 720 : true
     );
@@ -158,7 +161,11 @@ export const TrainingDistributionCard: React.FC<TrainingDistributionCardProps> =
           </div>
         </div>
 
-        <div role="tabpanel">
+        <div
+          key={activeTab}
+          role="tabpanel"
+          className={`subpanel-slide ${tabDir !== 'none' ? `is-dir-${tabDir}` : ''}`}
+        >
           {activeTab === 'topics' ? (
             rankedTopics.length > 0 ? (
               <div

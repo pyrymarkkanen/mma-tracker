@@ -1,4 +1,5 @@
 export type HapticKind =
+  | 'selection'
   | 'tap'
   | 'success'
   | 'warning'
@@ -7,6 +8,7 @@ export type HapticKind =
   | 'swipeAction';
 
 const HAPTIC_PATTERNS: Record<HapticKind, number | number[]> = {
+  selection: 5,
   tap: 10,
   success: [12, 40, 18],
   warning: [20, 60, 20],

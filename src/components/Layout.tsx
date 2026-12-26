@@ -21,6 +21,7 @@ import { useTimerSessionActive } from '../context/TimerContext';
 import { useSyncStatus, useToast } from '../context/TrainingContext';
 import { useElasticOverscroll } from '../hooks/useElasticOverscroll';
 import { triggerHaptic } from '../utils/haptics';
+import { runViewTransition } from '../utils/motion';
 import { GymMiniBar } from './gym/GymMiniBar';
 import { HeaderActionsContext, MobileHeaderSyncPill } from './MobileHeaderActions';
 import { ReflexionLogo } from './ReflexionLogo';
@@ -173,6 +174,63 @@ export const Layout: React.FC<LayoutProps> = ({
     sidebarHasMeasuredRef.current = true;
   }
 
+  const bottomNavRef = useRef<HTMLElement>(null);
+  const bottomBtnRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const [bottomIndicator, setBottomIndicator] = useState<{ left: number; width: number } | null>(
+    null
+  );
+  const bottomHasMeasuredRef = useRef(false);
+
+  const measureBottomIndicator = useCallback(() => {
+    if (activeTab === 'settings') return;
+    const btn = bottomBtnRefs.current.get(activeTab);
+    if (!btn) {
+      setBottomIndicator(null);
+      return;
+    }
+    const next = { left: btn.offsetLeft, width: btn.offsetWidth };
+    setBottomIndicator((prev) =>
+      prev && prev.left === next.left && prev.width === next.width ? prev : next
+    );
+  }, [activeTab]);
+
+  useLayoutEffect(() => {
+    measureBottomIndicator();
+  }, [measureBottomIndicator]);
+
+  useLayoutEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return;
+    const nav = bottomNavRef.current;
+    if (!nav) return;
+    const observer = new ResizeObserver(() => {
+      measureBottomIndicator();
+    });
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, [measureBottomIndicator]);
+
+  const hasBottomIndicator = Boolean(bottomIndicator && bottomIndicator.width > 0);
+  const animateBottomIndicator = bottomHasMeasuredRef.current;
+  if (hasBottomIndicator && !bottomHasMeasuredRef.current) {
+    bottomHasMeasuredRef.current = true;
+  }
+
+  const handleNavigateTab = useCallback(
+    (nextTab: NavTab) => {
+      if (
+        isSessionInProgress &&
+        !quickLogOpen &&
+        nextTab !== activeTab &&
+        (nextTab === 'timer' || activeTab === 'timer')
+      ) {
+        runViewTransition(() => onTabChange(nextTab));
+      } else {
+        onTabChange(nextTab);
+      }
+    },
+    [activeTab, isSessionInProgress, quickLogOpen, onTabChange]
+  );
+
   const showTimerBar = (activeTab !== 'timer' || quickLogOpen) && isSessionInProgress;
   const showGymBar = Boolean(activeWorkout && displayMode === 'minimized');
   const floatingBarCount = (showTimerBar ? 1 : 0) + (showGymBar ? 1 : 0);
@@ -218,12 +276,12 @@ export const Layout: React.FC<LayoutProps> = ({
   const headerActionsCtx = useMemo(
     () => ({
       isSettingsActive: activeTab === 'settings',
-      onOpenSettings: () => onTabChange('settings'),
+      onOpenSettings: () => handleNavigateTab('settings'),
       onOpenSyncSettings: () =>
-        onOpenSyncSettings ? onOpenSyncSettings() : onTabChange('settings'),
+        onOpenSyncSettings ? onOpenSyncSettings() : handleNavigateTab('settings'),
       syncPill: dynamicSyncAlert,
     }),
-    [activeTab, onTabChange, onOpenSyncSettings, dynamicSyncAlert]
+    [activeTab, handleNavigateTab, onOpenSyncSettings, dynamicSyncAlert]
   );
 
   const showSidebarSyncCard = Boolean(user && isConfigured && (dynamicSyncAlert || syncError));
@@ -233,7 +291,7 @@ export const Layout: React.FC<LayoutProps> = ({
       <div
         className={`app-shell ${floatingBarCount >= 1 ? 'has-timer-bar' : ''} ${
           floatingBarCount >= 2 ? 'has-dual-bars' : ''
-        }`}
+        } ${showTimerBar ? 'has-live-timer-mini' : ''}`}
       >
         <a
           href="#main-content"
@@ -293,7 +351,7 @@ export const Layout: React.FC<LayoutProps> = ({
                       else sidebarBtnRefs.current.delete(item.id);
                     }}
                     type="button"
-                    onClick={() => onTabChange(item.id)}
+                    onClick={() => handleNavigateTab(item.id)}
                     aria-current={activeTab === item.id ? 'page' : undefined}
                     className={`sidebar-nav-btn ${activeTab === item.id ? 'active' : ''}`}
                   >
@@ -308,7 +366,7 @@ export const Layout: React.FC<LayoutProps> = ({
           <div className="sidebar-bottom">
             <button
               type="button"
-              onClick={() => onTabChange('settings')}
+              onClick={() => handleNavigateTab('settings')}
               aria-current={activeTab === 'settings' ? 'page' : undefined}
               className={`sidebar-nav-btn sidebar-settings-btn ${activeTab === 'settings' ? 'active' : ''}`}
             >
@@ -364,22 +422,44 @@ export const Layout: React.FC<LayoutProps> = ({
               <TimerMiniBar
                 activeTab={activeTab}
                 quickLogOpen={quickLogOpen}
-                onOpenTimer={() => onTabChange('timer')}
+                onOpenTimer={() => {
+                  if (isSessionInProgress && activeTab !== 'timer') {
+                    runViewTransition(() => onTabChange('timer'));
+                  } else {
+                    onTabChange('timer');
+                  }
+                }}
               />
             )}
           </div>
         )}
 
-        <nav className="bottom-nav" aria-label="Mobiilinavigaatio">
+        <nav ref={bottomNavRef} className="bottom-nav" aria-label="Mobiilinavigaatio">
+          {hasBottomIndicator && bottomIndicator && (
+            <span
+              className={`bottom-nav-indicator ${
+                animateBottomIndicator ? 'is-animated' : ''
+              } ${activeTab === 'settings' ? 'is-hidden' : ''}`}
+              style={{
+                transform: `translate3d(${bottomIndicator.left}px, 0, 0)`,
+                width: bottomIndicator.width,
+              }}
+              aria-hidden="true"
+            />
+          )}
           {PRIMARY_NAV_ITEMS.slice(0, 2).map((item) => {
             const Icon = item.icon;
             return (
               <button
                 key={item.id}
+                ref={(el) => {
+                  if (el) bottomBtnRefs.current.set(item.id, el);
+                  else bottomBtnRefs.current.delete(item.id);
+                }}
                 type="button"
                 onClick={() => {
                   triggerHaptic('tap');
-                  onTabChange(item.id);
+                  handleNavigateTab(item.id);
                 }}
                 aria-current={activeTab === item.id ? 'page' : undefined}
                 className={`bottom-nav-btn ${activeTab === item.id ? 'active' : ''}`}
@@ -411,10 +491,14 @@ export const Layout: React.FC<LayoutProps> = ({
             return (
               <button
                 key={item.id}
+                ref={(el) => {
+                  if (el) bottomBtnRefs.current.set(item.id, el);
+                  else bottomBtnRefs.current.delete(item.id);
+                }}
                 type="button"
                 onClick={() => {
                   triggerHaptic('tap');
-                  onTabChange(item.id);
+                  handleNavigateTab(item.id);
                 }}
                 aria-current={activeTab === item.id ? 'page' : undefined}
                 className={`bottom-nav-btn ${activeTab === item.id ? 'active' : ''}`}

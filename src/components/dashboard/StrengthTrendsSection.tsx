@@ -33,6 +33,7 @@ import {
   WeeklyGymLoadPoint,
 } from '../../utils/gymAnalytics';
 import { Modal } from '../Modal';
+import { RollingNumber } from '../RollingNumber';
 import { SegmentedControl } from '../SegmentedControl';
 
 interface StrengthTrendsSectionProps {
@@ -81,6 +82,65 @@ function formatTonnesAxis(kg: number): string {
   }
   return String(Math.round(kg));
 }
+
+interface OverloadSparklineProps {
+  points: number[];
+  statusKind: 'pr' | 'rising' | 'plateau' | 'none';
+}
+
+const OverloadSparkline: React.FC<OverloadSparklineProps> = ({ points, statusKind }) => {
+  if (points.length < 2) return null;
+
+  const color =
+    statusKind === 'pr'
+      ? CHART_COLORS.gold
+      : statusKind === 'rising'
+        ? CHART_COLORS.success
+        : CHART_COLORS.slate;
+
+  const min = Math.min(...points);
+  const max = Math.max(...points);
+  const span = max - min;
+  const xStart = 2;
+  const xSpan = 41;
+  const yTop = 3.5;
+  const ySpan = 11;
+  const step = xSpan / (points.length - 1);
+
+  const coords = points.map((val, idx) => {
+    const x = xStart + idx * step;
+    const y = span === 0 ? 9 : yTop + (1 - (val - min) / span) * ySpan;
+    return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
+  });
+
+  const last = coords[coords.length - 1];
+  const polylinePoints = coords.map((pt) => `${pt.x},${pt.y}`).join(' ');
+
+  return (
+    <svg
+      viewBox="0 0 48 18"
+      width={48}
+      height={18}
+      className="strength-overload-sparkline"
+      aria-hidden="true"
+    >
+      <polyline
+        className="strength-overload-sparkline-line"
+        fill="none"
+        stroke={color}
+        strokeWidth={1.6}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        pathLength={1}
+        points={polylinePoints}
+      />
+      {statusKind === 'pr' && (
+        <circle cx={last.x} cy={last.y} r={4.2} fill={color} fillOpacity={0.22} />
+      )}
+      <circle cx={last.x} cy={last.y} r={2} fill={color} />
+    </svg>
+  );
+};
 
 interface WeeklyLoadTooltipProps {
   active?: boolean;
@@ -207,7 +267,8 @@ const KpiDeltaPill: React.FC<KpiDeltaPillProps> = ({
 
   return (
     <span
-      className={`telemetry-delta tabular-nums ${toneClass}`}
+      key={`${signedText}-${toneClass}`}
+      className={`telemetry-delta telemetry-delta-animate tabular-nums ${toneClass}`}
       title={`Muutos verrattuna ${compareLabel}`}
       aria-label={`Muutos ${signedText} verrattuna ${compareLabel}`}
     >
@@ -374,7 +435,9 @@ export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = React
             <span>Salitreenit</span>
           </div>
           <div className="telemetry-cell-value-row">
-            <div className="telemetry-cell-value tabular-nums">{summary.sessions}</div>
+            <div className="telemetry-cell-value tabular-nums">
+              <RollingNumber value={String(summary.sessions)} />
+            </div>
             <KpiDeltaPill
               hasEnoughData={comparison.hasEnoughData}
               showInsufficientPlaceholder={showInsufficientBadge}
@@ -392,7 +455,9 @@ export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = React
             <span>Kovat sarjat</span>
           </div>
           <div className="telemetry-cell-value-row">
-            <div className="telemetry-cell-value tabular-nums">{summary.hardSets}</div>
+            <div className="telemetry-cell-value tabular-nums">
+              <RollingNumber value={String(summary.hardSets)} />
+            </div>
             <KpiDeltaPill
               hasEnoughData={comparison.hasEnoughData}
               showInsufficientPlaceholder={showInsufficientBadge}
@@ -411,7 +476,11 @@ export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = React
           </div>
           <div className="telemetry-cell-value-row">
             <div className="telemetry-cell-value tabular-nums">
-              {summary.avgRpe !== null ? formatDecimalFi(summary.avgRpe, 1) : '—'}
+              {summary.avgRpe !== null ? (
+                <RollingNumber value={formatDecimalFi(summary.avgRpe, 1)} />
+              ) : (
+                '—'
+              )}
             </div>
             <KpiDeltaPill
               hasEnoughData={comparison.hasEnoughData}
@@ -441,7 +510,9 @@ export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = React
             )}
           </div>
           <div className="telemetry-cell-value-row">
-            <div className="telemetry-cell-value tabular-nums">{summary.prCount}</div>
+            <div className="telemetry-cell-value tabular-nums">
+              <RollingNumber value={String(summary.prCount)} />
+            </div>
             <KpiDeltaPill
               hasEnoughData={comparison.hasEnoughData}
               showInsufficientPlaceholder={showInsufficientBadge && summary.prCount > 0}
@@ -513,6 +584,13 @@ export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = React
                   ) : (
                     <span className="strength-overload-set-empty">Ei työsarjoja</span>
                   )}
+                </div>
+
+                <div className="strength-overload-spark-col" aria-hidden="true">
+                  <OverloadSparkline
+                    points={row.recentE1rmPoints}
+                    statusKind={row.status.kind}
+                  />
                 </div>
 
                 <div className="strength-overload-delta-col">

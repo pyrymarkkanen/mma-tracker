@@ -849,6 +849,7 @@ export interface ExerciseOverloadRow {
   daysSince: number | null;
   relativeDateLabel: string;
   topSet: TopSetSummary | null;
+  recentE1rmPoints: number[];
   delta: {
     label: string;
     tone: 'up' | 'neutral' | 'warn';
@@ -943,6 +944,7 @@ export function getExerciseOverloadRow(
         daysSince: null,
         relativeDateLabel: 'Ei kirjauksia',
         topSet: null,
+        recentE1rmPoints: [],
         delta: null,
         status: { kind: 'none', label: '' },
       };
@@ -964,6 +966,7 @@ export function getExerciseOverloadRow(
       daysSince: warmupDaysSince,
       relativeDateLabel: warmupRelDate,
       topSet: null,
+      recentE1rmPoints: [],
       delta: null,
       status: { kind: 'none', label: '' },
     };
@@ -1042,6 +1045,11 @@ export function getExerciseOverloadRow(
     }
   }
 
+  const recentE1rmPoints = history
+    .map((entry) => entry.bestEstimated1RM)
+    .filter((val) => val > 0)
+    .slice(-8);
+
   return {
     exercise,
     historyCount: history.length,
@@ -1049,6 +1057,7 @@ export function getExerciseOverloadRow(
     daysSince,
     relativeDateLabel,
     topSet: latest.topSet,
+    recentE1rmPoints,
     delta,
     status,
   };
