@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   Layers,
@@ -14,11 +14,26 @@ import { MobileHeaderActions } from '../components/MobileHeaderActions';
 import { Modal } from '../components/Modal';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { SmoothCollapse } from '../components/SmoothCollapse';
-import { TechniqueDetailModal } from '../components/TechniqueDetailModal';
-import { AddTechniqueModal } from '../components/techniques/AddTechniqueModal';
-import { ManageTopicsModal } from '../components/techniques/ManageTopicsModal';
 import { TechniqueRow } from '../components/techniques/TechniqueRow';
-import { useTraining } from '../context/TrainingContext';
+import {
+  useTrainingActions,
+  useTrainingData,
+  useTrainingPreferences,
+} from '../context/TrainingContext';
+
+const TechniqueDetailModal = lazy(() =>
+  import('../components/TechniqueDetailModal').then((m) => ({ default: m.TechniqueDetailModal }))
+);
+const AddTechniqueModal = lazy(() =>
+  import('../components/techniques/AddTechniqueModal').then((m) => ({
+    default: m.AddTechniqueModal,
+  }))
+);
+const ManageTopicsModal = lazy(() =>
+  import('../components/techniques/ManageTopicsModal').then((m) => ({
+    default: m.ManageTopicsModal,
+  }))
+);
 import {
   PROFICIENCY_LABELS,
   PROFICIENCY_ORDER,
@@ -131,19 +146,20 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
   onQuickLog,
   embedded = false,
 }) => {
+  const { data, techMap } = useTrainingData();
+  const preferences = useTrainingPreferences();
   const {
-    data,
-    preferences,
     addTechnique,
     deleteTechnique,
     toggleFocusTechnique,
     addTopic,
     updateTopic,
     deleteTopic,
-  } = useTraining();
+  } = useTrainingActions();
 
   const initialFilters = useMemo(() => loadSavedTechniquesState(), []);
   const [search, setSearch] = useState(initialFilters.search);
+  const deferredSearch = useDeferredValue(search);
   const [topicFilter, setTopicFilter] = useState<string>(initialFilters.topicFilter);
   const [proficiencyFilter, setProficiencyFilter] = useState<ProficiencyLevel | 'all'>(
     initialFilters.proficiencyFilter
@@ -177,18 +193,21 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
   }, [topicFilter, data.topics]);
 
   useEffect(() => {
-    try {
-      const payload = {
-        search,
-        topicFilter,
-        proficiencyFilter,
-        statusFilter,
-        sortBy,
-      };
-      window.sessionStorage.setItem(TECHNIQUES_STATE_KEY, JSON.stringify(payload));
-    } catch {
-      // Ignore storage errors
-    }
+    const tid = window.setTimeout(() => {
+      try {
+        const payload = {
+          search,
+          topicFilter,
+          proficiencyFilter,
+          statusFilter,
+          sortBy,
+        };
+        window.sessionStorage.setItem(TECHNIQUES_STATE_KEY, JSON.stringify(payload));
+      } catch {
+        // Ignore storage errors
+      }
+    }, 200);
+    return () => window.clearTimeout(tid);
   }, [search, topicFilter, proficiencyFilter, statusFilter, sortBy]);
 
   useEffect(() => {
@@ -208,11 +227,22 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
     [data.sessions, data.techniques, data.topics]
   );
 
-  const techMap = useMemo(() => new Map(data.techniques.map((t) => [t.id, t])), [data.techniques]);
   const focusSet = useMemo(
     () => new Set(preferences.focusTechniqueIds),
     [preferences.focusTechniqueIds]
   );
+
+  const searchHaystackMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const tech of data.techniques) {
+      const stanceView = getTechniqueStanceView(tech, activeStance);
+      map.set(
+        tech.id,
+        `${tech.name} ${tech.positionTag ?? ''} ${stanceView.notes}`.toLowerCase()
+      );
+    }
+    return map;
+  }, [data.techniques, activeStance]);
 
   const topicTechCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -264,7 +294,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
   };
 
   const filteredStats = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     const list = stats.filter((item) => {
       const stanceView = getTechniqueStanceView(item.technique, activeStance);
       if (effectiveTopicFilter !== 'all' && item.technique.topicId !== effectiveTopicFilter) {
@@ -278,7 +308,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
       if (statusFilter === 'elite' && stanceView.proficiency !== 'go_to') return false;
       if (statusFilter === 'unpracticed' && item.daysSinceLastPracticed !== null) return false;
       if (q) {
-        const hay = `${item.technique.name} ${item.technique.positionTag ?? ''} ${stanceView.notes}`.toLowerCase();
+        const hay = searchHaystackMap.get(item.technique.id) ?? '';
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -300,7 +330,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
       const bDays = b.daysSinceLastPracticed ?? -1;
       return bDays - aDays || b.totalCount - a.totalCount;
     });
-  }, [stats, search, topicFilter, proficiencyFilter, statusFilter, focusSet, sortBy, activeStance]);
+  }, [stats, deferredSearch, effectiveTopicFilter, proficiencyFilter, statusFilter, focusSet, sortBy, activeStance, searchHaystackMap]);
 
   const topicGroups = useMemo(() => {
     const byTopic = new Map<string, TechniqueStat[]>();
@@ -819,24 +849,32 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
         </div>
       </Modal>
 
-      <AddTechniqueModal
-        open={addTechOpen}
-        topics={data.topics}
-        defaultTopicId={defaultAddTopicId}
-        initialStance={activeStance}
-        onClose={() => setAddTechOpen(false)}
-        onAdd={handleAddTechnique}
-      />
+      {addTechOpen && (
+        <Suspense fallback={null}>
+          <AddTechniqueModal
+            open={addTechOpen}
+            topics={data.topics}
+            defaultTopicId={defaultAddTopicId}
+            initialStance={activeStance}
+            onClose={() => setAddTechOpen(false)}
+            onAdd={handleAddTechnique}
+          />
+        </Suspense>
+      )}
 
-      <ManageTopicsModal
-        open={manageTopicsOpen}
-        topics={data.topics}
-        topicTechCounts={topicTechCounts}
-        onClose={() => setManageTopicsOpen(false)}
-        onAddTopic={addTopic}
-        onUpdateTopic={updateTopic}
-        onRequestDeleteTopic={openDeleteTopicDialog}
-      />
+      {manageTopicsOpen && (
+        <Suspense fallback={null}>
+          <ManageTopicsModal
+            open={manageTopicsOpen}
+            topics={data.topics}
+            topicTechCounts={topicTechCounts}
+            onClose={() => setManageTopicsOpen(false)}
+            onAddTopic={addTopic}
+            onUpdateTopic={updateTopic}
+            onRequestDeleteTopic={openDeleteTopicDialog}
+          />
+        </Suspense>
+      )}
 
       {/* Confirm Topic Deletion */}
       <ConfirmDialog
@@ -899,13 +937,17 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
         onCancel={() => setTechToDelete(null)}
       />
 
-      <TechniqueDetailModal
-        technique={detailTechnique}
-        initialStance={detailTechId ? (stanceOverrides[detailTechId] ?? activeStance) : activeStance}
-        onClose={() => setDetailTechId(null)}
-        onSelectTechnique={(nextId) => setDetailTechId(nextId)}
-        onDelete={handleRequestDeleteTech}
-      />
+      {detailTechnique && (
+        <Suspense fallback={null}>
+          <TechniqueDetailModal
+            technique={detailTechnique}
+            initialStance={detailTechId ? (stanceOverrides[detailTechId] ?? activeStance) : activeStance}
+            onClose={() => setDetailTechId(null)}
+            onSelectTechnique={(nextId) => setDetailTechId(nextId)}
+            onDelete={handleRequestDeleteTech}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

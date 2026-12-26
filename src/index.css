@@ -429,8 +429,6 @@ button {
   grid-template-columns: repeat(5, 1fr);
   align-items: center;
   background: var(--bg-bottom-nav);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   border-top: 1px solid var(--border-default);
   padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
 }
@@ -4860,8 +4858,6 @@ body.keyboard-open .sticky-action-bar {
   padding: 8px 12px;
   border-radius: var(--radius-md);
   background: var(--bg-floating);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   border: 1px solid var(--border-default);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
 }
@@ -5901,9 +5897,7 @@ body.keyboard-open .sticky-action-bar {
 }
 
 .trends-tooltip {
-  background: var(--bg-floating);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: var(--bg-elevated);
   border: 1px solid var(--border-default);
   border-top-color: rgba(255, 255, 255, 0.14);
   border-radius: var(--radius-md);
@@ -8080,8 +8074,6 @@ body:has(> .timer-focus-mode) {
   width: 100%;
   border-radius: var(--radius-md);
   background: var(--bg-floating);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   border: 1px solid var(--border-default);
   border-left: 3px solid var(--accent);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
@@ -8249,8 +8241,6 @@ body:has(> .timer-focus-mode) {
 .gym-overlay-top {
   flex-shrink: 0;
   background: var(--bg-overlay-bar);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border-subtle);
   padding: calc(8px + env(safe-area-inset-top)) 14px 10px;
 }
@@ -10848,37 +10838,15 @@ body:has(> .timer-focus-mode) {
   animation: rowCollapseOut 190ms var(--ease-out) forwards;
 }
 
-/* 12. Desktop Specular Border Spotlight (Hover-Capable Devices Only) */
+/* 12. Off-Screen List Containment */
+.history-week-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
+}
+
 .card,
 .today-hero-canvas {
   position: relative;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .card[data-spot="on"]::after,
-  .today-hero-canvas[data-spot="on"]::after {
-    content: '';
-    position: absolute;
-    inset: -1px;
-    border-radius: inherit;
-    padding: 1px;
-    pointer-events: none;
-    background: radial-gradient(
-      260px circle at var(--spot-x, 50%) var(--spot-y, 50%),
-      rgba(239, 238, 233, 0.22),
-      rgba(217, 154, 46, 0.12) 40%,
-      transparent 72%
-    );
-    -webkit-mask:
-      linear-gradient(#fff 0 0) content-box,
-      linear-gradient(#fff 0 0);
-    -webkit-mask-composite: xor;
-    mask:
-      linear-gradient(#fff 0 0) content-box,
-      linear-gradient(#fff 0 0);
-    mask-composite: exclude;
-    z-index: 2;
-  }
 }
 
 /* 13. Unified Tactile Micro-Press */
@@ -10945,11 +10913,6 @@ body:has(> .timer-focus-mode) {
     animation: none !important;
   }
 
-  .card[data-spot="on"]::after,
-  .today-hero-canvas[data-spot="on"]::after {
-    display: none !important;
-  }
-
   .segmented-btn-indicator.is-animated,
   .sidebar-nav-indicator.is-animated,
   .smooth-collapse,
@@ -10975,17 +10938,6 @@ body:has(> .timer-focus-mode) {
    Fight-Night High Contrast — Phase 1 Vertical Slice
    Matte Ink + Chalk + Vermilion, Editorial Hairlines & Open Canvas
    ========================================================================== */
-
-/* Disable cursor spotlight hover glows across cards */
-.card::before,
-.card::after,
-.today-hero-canvas::before,
-.today-hero-canvas::after,
-.card[data-spot="on"]::after,
-.today-hero-canvas[data-spot="on"]::after {
-  display: none !important;
-  opacity: 0 !important;
-}
 
 /* Typography & display hierarchy */
 .page-title {
@@ -11507,6 +11459,8 @@ body:has(> .timer-focus-mode) {
 
 .tech-topic-section {
   border-bottom: 1px solid var(--border-subtle);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
 }
 
 .tech-topic-header {

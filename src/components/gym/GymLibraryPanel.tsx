@@ -1,6 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Edit3, Plus, Search, SlidersHorizontal, Star, Trash2, X } from 'lucide-react';
-import { useTraining } from '../../context/TrainingContext';
+import {
+  useTrainingActions,
+  useTrainingData,
+  useTrainingPreferences,
+} from '../../context/TrainingContext';
 import { getAllGymExercises } from '../../data/gymExercises';
 import {
   EQUIPMENT_LABELS,
@@ -78,10 +82,13 @@ function loadSavedGymLibraryState(): SavedGymLibraryState {
 }
 
 export const GymLibraryPanel: React.FC<GymLibraryPanelProps> = ({ onOpenExerciseDetail }) => {
-  const { data, preferences, togglePinnedGymExercise } = useTraining();
+  const { data } = useTrainingData();
+  const preferences = useTrainingPreferences();
+  const { togglePinnedGymExercise } = useTrainingActions();
 
   const initialFilters = useMemo(() => loadSavedGymLibraryState(), []);
   const [search, setSearch] = useState(initialFilters.search);
+  const deferredSearch = useDeferredValue(search);
   const [statusFilter, setStatusFilter] = useState<GymStatusFilter>(initialFilters.statusFilter);
   const [muscleFilter, setMuscleFilter] = useState<MuscleGroup | 'all'>(
     initialFilters.muscleFilter
@@ -100,14 +107,17 @@ export const GymLibraryPanel: React.FC<GymLibraryPanelProps> = ({ onOpenExercise
   const [exerciseToDelete, setExerciseToDelete] = useState<GymExercise | null>(null);
 
   useEffect(() => {
-    try {
-      window.sessionStorage.setItem(
-        GYM_LIBRARY_STATE_KEY,
-        JSON.stringify({ search, statusFilter, muscleFilter, equipmentFilter, sortBy })
-      );
-    } catch {
-      // Ignore storage errors
-    }
+    const tid = window.setTimeout(() => {
+      try {
+        window.sessionStorage.setItem(
+          GYM_LIBRARY_STATE_KEY,
+          JSON.stringify({ search, statusFilter, muscleFilter, equipmentFilter, sortBy })
+        );
+      } catch {
+        // Ignore storage errors
+      }
+    }, 200);
+    return () => window.clearTimeout(tid);
   }, [search, statusFilter, muscleFilter, equipmentFilter, sortBy]);
 
   useEffect(() => {
@@ -169,8 +179,19 @@ export const GymLibraryPanel: React.FC<GymLibraryPanelProps> = ({ onOpenExercise
     setSortBy('name');
   };
 
+  const searchHaystackMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const ex of allExercises) {
+      map.set(
+        ex.id,
+        `${ex.name} ${MUSCLE_GROUP_LABELS[ex.muscleGroup]} ${EQUIPMENT_LABELS[ex.equipment]}`.toLowerCase()
+      );
+    }
+    return map;
+  }, [allExercises]);
+
   const filteredExercises = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     const list = allExercises.filter((ex) => {
       if (muscleFilter !== 'all' && ex.muscleGroup !== muscleFilter) return false;
       if (equipmentFilter !== 'all' && ex.equipment !== equipmentFilter) return false;
@@ -178,7 +199,7 @@ export const GymLibraryPanel: React.FC<GymLibraryPanelProps> = ({ onOpenExercise
       if (statusFilter === 'logged' && !exerciseSummaryMap.has(ex.id)) return false;
       if (statusFilter === 'custom' && !ex.isCustom) return false;
       if (q) {
-        const hay = `${ex.name} ${MUSCLE_GROUP_LABELS[ex.muscleGroup]} ${EQUIPMENT_LABELS[ex.equipment]}`.toLowerCase();
+        const hay = searchHaystackMap.get(ex.id) ?? '';
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -199,7 +220,8 @@ export const GymLibraryPanel: React.FC<GymLibraryPanelProps> = ({ onOpenExercise
     });
   }, [
     allExercises,
-    search,
+    deferredSearch,
+    searchHaystackMap,
     statusFilter,
     muscleFilter,
     equipmentFilter,

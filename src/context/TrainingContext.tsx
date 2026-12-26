@@ -177,9 +177,52 @@ export interface SyncStatusContextValue {
   syncNow: (opts?: { forceFull?: boolean }) => Promise<boolean>;
 }
 
+export interface TrainingDataContextValue {
+  data: AppData;
+  topicMap: Map<string, Topic>;
+  techMap: Map<string, Technique>;
+}
+
+export interface TrainingActionsContextValue {
+  showToast: ToastContextValue['showToast'];
+  dismissToast: () => void;
+  setToastPaused: (paused: boolean) => void;
+  addSession: TrainingContextValue['addSession'];
+  updateSession: TrainingContextValue['updateSession'];
+  deleteSession: TrainingContextValue['deleteSession'];
+  addTopic: TrainingContextValue['addTopic'];
+  updateTopic: TrainingContextValue['updateTopic'];
+  deleteTopic: TrainingContextValue['deleteTopic'];
+  addTechnique: TrainingContextValue['addTechnique'];
+  updateTechnique: TrainingContextValue['updateTechnique'];
+  deleteTechnique: TrainingContextValue['deleteTechnique'];
+  updatePreferences: TrainingContextValue['updatePreferences'];
+  toggleFocusTechnique: TrainingContextValue['toggleFocusTechnique'];
+  dismissProficiencyNudge: TrainingContextValue['dismissProficiencyNudge'];
+  saveTemplate: TrainingContextValue['saveTemplate'];
+  deleteTemplate: TrainingContextValue['deleteTemplate'];
+  saveTimerPreset: TrainingContextValue['saveTimerPreset'];
+  deleteTimerPreset: TrainingContextValue['deleteTimerPreset'];
+  saveGymRoutine: TrainingContextValue['saveGymRoutine'];
+  deleteGymRoutine: TrainingContextValue['deleteGymRoutine'];
+  addCustomGymExercise: TrainingContextValue['addCustomGymExercise'];
+  updateCustomGymExercise: TrainingContextValue['updateCustomGymExercise'];
+  deleteCustomGymExercise: TrainingContextValue['deleteCustomGymExercise'];
+  setGymExerciseNote: TrainingContextValue['setGymExerciseNote'];
+  togglePinnedGymExercise: TrainingContextValue['togglePinnedGymExercise'];
+  loadDemoData: () => void;
+  importData: (jsonString: string, mode?: 'replace' | 'merge') => void;
+  resetData: () => void;
+  clearLocalCache: () => void;
+  syncNow: (opts?: { forceFull?: boolean }) => Promise<boolean>;
+}
+
 const TrainingContext = createContext<TrainingContextValue | null>(null);
 const TrainingToastContext = createContext<ToastContextValue | null>(null);
 const TrainingSyncContext = createContext<SyncStatusContextValue | null>(null);
+const TrainingDataContext = createContext<TrainingDataContextValue | null>(null);
+const TrainingPreferencesContext = createContext<UserPreferences | null>(null);
+const TrainingActionsContext = createContext<TrainingActionsContextValue | null>(null);
 
 function generateId(prefix: string): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -2092,6 +2135,82 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     clearLocalDrafts();
   }, []);
 
+  const topicMap = useMemo(() => new Map(data.topics.map((t) => [t.id, t])), [data.topics]);
+  const techMap = useMemo(() => new Map(data.techniques.map((t) => [t.id, t])), [data.techniques]);
+
+  const dataContextValue = useMemo<TrainingDataContextValue>(
+    () => ({ data, topicMap, techMap }),
+    [data, topicMap, techMap]
+  );
+
+  const actionsContextValue = useMemo<TrainingActionsContextValue>(
+    () => ({
+      showToast,
+      dismissToast,
+      setToastPaused,
+      addSession,
+      updateSession,
+      deleteSession,
+      addTopic,
+      updateTopic,
+      deleteTopic,
+      addTechnique,
+      updateTechnique,
+      deleteTechnique,
+      updatePreferences,
+      toggleFocusTechnique,
+      dismissProficiencyNudge,
+      saveTemplate,
+      deleteTemplate,
+      saveTimerPreset,
+      deleteTimerPreset,
+      saveGymRoutine,
+      deleteGymRoutine,
+      addCustomGymExercise,
+      updateCustomGymExercise,
+      deleteCustomGymExercise,
+      setGymExerciseNote,
+      togglePinnedGymExercise,
+      loadDemoData,
+      importData,
+      resetData,
+      clearLocalCache,
+      syncNow,
+    }),
+    [
+      showToast,
+      dismissToast,
+      addSession,
+      updateSession,
+      deleteSession,
+      addTopic,
+      updateTopic,
+      deleteTopic,
+      addTechnique,
+      updateTechnique,
+      deleteTechnique,
+      updatePreferences,
+      toggleFocusTechnique,
+      dismissProficiencyNudge,
+      saveTemplate,
+      deleteTemplate,
+      saveTimerPreset,
+      deleteTimerPreset,
+      saveGymRoutine,
+      deleteGymRoutine,
+      addCustomGymExercise,
+      updateCustomGymExercise,
+      deleteCustomGymExercise,
+      setGymExerciseNote,
+      togglePinnedGymExercise,
+      loadDemoData,
+      importData,
+      resetData,
+      clearLocalCache,
+      syncNow,
+    ]
+  );
+
   const toastContextValue = useMemo<ToastContextValue>(
     () => ({
       toast,
@@ -2128,97 +2247,68 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       data,
       preferences,
       toast,
-      showToast,
-      dismissToast,
-      setToastPaused,
-      addSession,
-      updateSession,
-      deleteSession,
-      addTopic,
-      updateTopic,
-      deleteTopic,
-      addTechnique,
-      updateTechnique,
-      deleteTechnique,
-      updatePreferences,
-      toggleFocusTechnique,
-      dismissProficiencyNudge,
-      saveTemplate,
-      deleteTemplate,
-      saveTimerPreset,
-      deleteTimerPreset,
-      saveGymRoutine,
-      deleteGymRoutine,
-      addCustomGymExercise,
-      updateCustomGymExercise,
-      deleteCustomGymExercise,
-      setGymExerciseNote,
-      togglePinnedGymExercise,
-      loadDemoData,
-      importData,
-      resetData,
-      clearLocalCache,
+      ...actionsContextValue,
       syncStatus,
       lastSyncedAt: syncMeta.lastSyncedAt,
       lastSyncedUserId: syncMeta.lastSyncedUserId,
       syncError,
       syncSchemaWarning,
       hasPendingChanges: syncMeta.hasPendingChanges,
-      syncNow,
     }),
     [
       data,
       preferences,
       toast,
-      showToast,
-      dismissToast,
-      addSession,
-      updateSession,
-      deleteSession,
-      addTopic,
-      updateTopic,
-      deleteTopic,
-      addTechnique,
-      updateTechnique,
-      deleteTechnique,
-      updatePreferences,
-      toggleFocusTechnique,
-      dismissProficiencyNudge,
-      saveTemplate,
-      deleteTemplate,
-      saveTimerPreset,
-      deleteTimerPreset,
-      saveGymRoutine,
-      deleteGymRoutine,
-      addCustomGymExercise,
-      updateCustomGymExercise,
-      deleteCustomGymExercise,
-      setGymExerciseNote,
-      togglePinnedGymExercise,
-      loadDemoData,
-      importData,
-      resetData,
-      clearLocalCache,
+      actionsContextValue,
       syncStatus,
       syncMeta.lastSyncedAt,
       syncMeta.lastSyncedUserId,
       syncError,
       syncSchemaWarning,
       syncMeta.hasPendingChanges,
-      syncNow,
     ]
   );
 
   return (
-    <TrainingContext.Provider value={trainingContextValue}>
-      <TrainingSyncContext.Provider value={syncContextValue}>
-        <TrainingToastContext.Provider value={toastContextValue}>
-          {children}
-        </TrainingToastContext.Provider>
-      </TrainingSyncContext.Provider>
-    </TrainingContext.Provider>
+    <TrainingActionsContext.Provider value={actionsContextValue}>
+      <TrainingDataContext.Provider value={dataContextValue}>
+        <TrainingPreferencesContext.Provider value={preferences}>
+          <TrainingContext.Provider value={trainingContextValue}>
+            <TrainingSyncContext.Provider value={syncContextValue}>
+              <TrainingToastContext.Provider value={toastContextValue}>
+                {children}
+              </TrainingToastContext.Provider>
+            </TrainingSyncContext.Provider>
+          </TrainingContext.Provider>
+        </TrainingPreferencesContext.Provider>
+      </TrainingDataContext.Provider>
+    </TrainingActionsContext.Provider>
   );
 };
+
+export function useTrainingData(): TrainingDataContextValue {
+  const ctx = useContext(TrainingDataContext);
+  if (!ctx) {
+    throw new Error('useTrainingData must be used within TrainingProvider');
+  }
+  return ctx;
+}
+
+export function useTrainingPreferences(): UserPreferences {
+  const ctx = useContext(TrainingPreferencesContext);
+  if (!ctx) {
+    throw new Error('useTrainingPreferences must be used within TrainingProvider');
+  }
+  return ctx;
+}
+
+export function useTrainingActions(): TrainingActionsContextValue {
+  const ctx = useContext(TrainingActionsContext);
+  if (!ctx) {
+    throw new Error('useTrainingActions must be used within TrainingProvider');
+  }
+  return ctx;
+}
 
 export function useTraining(): TrainingContextValue {
   const ctx = useContext(TrainingContext);

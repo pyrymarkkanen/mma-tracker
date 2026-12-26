@@ -9,7 +9,7 @@ interface TimerMiniBarProps {
   onOpenTimer: () => void;
 }
 
-export const TimerMiniBar: React.FC<TimerMiniBarProps> = ({
+export const TimerMiniBar: React.FC<TimerMiniBarProps> = React.memo(({
   activeTab,
   quickLogOpen = false,
   onOpenTimer,
@@ -79,4 +79,5 @@ export const TimerMiniBar: React.FC<TimerMiniBarProps> = ({
       </div>
     </div>
   );
-};
+});
+TimerMiniBar.displayName = 'TimerMiniBar';

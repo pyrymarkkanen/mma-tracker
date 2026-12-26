@@ -10,7 +10,7 @@ interface TemplateBarProps {
   onCopyPrevious: () => void;
 }
 
-export const TemplateBar: React.FC<TemplateBarProps> = ({
+export const TemplateBar: React.FC<TemplateBarProps> = React.memo(({
   templates,
   hasSessions,
   onApplyTemplate,
@@ -62,4 +62,5 @@ export const TemplateBar: React.FC<TemplateBarProps> = ({
       )}
     </div>
   );
-};
+});
+TemplateBar.displayName = 'TemplateBar';

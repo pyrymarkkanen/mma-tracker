@@ -10,69 +10,49 @@ const DEFAULT_FONT_FAMILY = CHART_AXIS_TICK.fontFamily;
 const DEFAULT_FONT_SIZE = CHART_AXIS_TICK.fontSize;
 const DEFAULT_TICK_FILL = CHART_AXIS_TICK.fill;
 
-function useChartWidth(
+function useChartDimensions(
   containerRef: React.RefObject<HTMLDivElement | null>,
-  fallbackWidth = 520
-): number {
-  const [width, setWidth] = useState<number>(() => {
-    const el = containerRef.current;
-    return el && el.clientWidth > 0 ? el.clientWidth : fallbackWidth;
-  });
-
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-
-    const measure = () => {
-      const next = el.clientWidth;
-      if (next > 0) {
-        setWidth((prev) => (prev === next ? prev : next));
-      }
-    };
-
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [containerRef]);
-
-  return width;
-}
-
-function useContainerHeight(
-  containerRef: React.RefObject<HTMLDivElement | null>,
-  fixedHeight: number | undefined,
+  fixedHeight?: number,
+  fallbackWidth = 520,
   fallbackHeight = 240
-): number {
-  const [measuredHeight, setMeasuredHeight] = useState<number>(() => {
-    if (fixedHeight !== undefined) return fixedHeight;
+): { width: number; height: number } {
+  const [size, setSize] = useState<{ width: number; height: number }>(() => {
     const el = containerRef.current;
-    return el && el.clientHeight > 0 ? el.clientHeight : fallbackHeight;
+    const w = el && el.clientWidth > 0 ? el.clientWidth : fallbackWidth;
+    const h =
+      fixedHeight !== undefined
+        ? fixedHeight
+        : el && el.clientHeight > 0
+          ? el.clientHeight
+          : fallbackHeight;
+    return { width: w, height: h };
   });
 
   useEffect(() => {
-    if (fixedHeight !== undefined) return;
     const el = containerRef.current;
     if (!el) return;
 
-    const measure = () => {
-      const next = el.clientHeight;
-      if (next > 0) {
-        setMeasuredHeight((prev) => (prev === next ? prev : next));
-      }
+    const commit = (nextW: number, nextH: number) => {
+      setSize((prev) => {
+        const w = nextW > 0 ? nextW : prev.width;
+        const h = fixedHeight !== undefined ? fixedHeight : nextH > 0 ? nextH : prev.height;
+        return prev.width === w && prev.height === h ? prev : { width: w, height: h };
+      });
     };
 
-    measure();
+    commit(el.clientWidth, el.clientHeight);
     if (typeof ResizeObserver === 'undefined') return;
 
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      commit(entry.contentRect.width, entry.contentRect.height);
+    });
     observer.observe(el);
     return () => observer.disconnect();
   }, [containerRef, fixedHeight]);
 
-  return fixedHeight ?? measuredHeight;
+  return fixedHeight !== undefined ? { width: size.width, height: fixedHeight } : size;
 }
 
 function computeNiceTicks(
@@ -290,8 +270,7 @@ export function SvgBarChart<T>({
   renderTooltip,
 }: SvgBarChartProps<T>) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const width = useChartWidth(containerRef);
-  const chartHeight = useContainerHeight(containerRef, height, 250);
+  const { width, height: chartHeight } = useChartDimensions(containerRef, height, 520, 250);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   const padLeft = margin.left + yAxisWidth;
@@ -515,8 +494,8 @@ export function SvgAreaChart<T>({
 }: SvgAreaChartProps<T>) {
   const gradId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
-  const width = useChartWidth(containerRef);
-  const chartHeight = useContainerHeight(containerRef, height, 240);
+  const { width, height: chartHeight } = useChartDimensions(containerRef, height, 520, 240);
+  const svgRectRef = useRef<DOMRect | null>(null);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   const padLeft = margin.left + yAxisWidth;
@@ -570,22 +549,34 @@ export function SvgAreaChart<T>({
     [data.length, plotW, minTickGap]
   );
 
+  const handlePointerEnter = (e: React.PointerEvent<SVGSVGElement>) => {
+    svgRectRef.current = e.currentTarget.getBoundingClientRect();
+  };
+
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
     if (data.length === 0) return;
-    const rect = e.currentTarget.getBoundingClientRect();
+    let rect = svgRectRef.current;
+    if (!rect || rect.width <= 0) {
+      rect = e.currentTarget.getBoundingClientRect();
+      svgRectRef.current = rect;
+    }
     if (rect.width <= 0) return;
     const relX = ((e.clientX - rect.left) / rect.width) * width - padLeft;
     const idx =
       data.length === 1
         ? 0
         : Math.max(0, Math.min(data.length - 1, Math.round((relX / plotW) * (data.length - 1))));
-    setHoverIdx(idx);
+    setHoverIdx((prev) => (prev === idx ? prev : idx));
   };
 
   const safeHoverIdx = hoverIdx !== null && hoverIdx < data.length ? hoverIdx : null;
   const activeItem = safeHoverIdx !== null ? data[safeHoverIdx] : undefined;
   const activeVal = activeItem !== undefined ? getValue(activeItem) : null;
   const activeX = safeHoverIdx !== null ? xForIndex(safeHoverIdx) : 0;
+
+  useEffect(() => {
+    svgRectRef.current = null;
+  }, [width, chartHeight]);
 
   useEffect(() => {
     setHoverIdx(null);
@@ -597,13 +588,17 @@ export function SvgAreaChart<T>({
       className="svg-chart-root recharts-wrapper"
       data-elastic-ignore=""
       style={height !== undefined ? { height } : undefined}
-      onPointerLeave={() => setHoverIdx(null)}
+      onPointerLeave={() => {
+        svgRectRef.current = null;
+        setHoverIdx(null);
+      }}
     >
       <svg
         width="100%"
         height={chartHeight}
         viewBox={`0 0 ${width} ${chartHeight}`}
         className="svg-chart-canvas"
+        onPointerEnter={handlePointerEnter}
         onPointerMove={handlePointerMove}
       >
         {useGradientFill && (
@@ -789,8 +784,7 @@ export function SvgComposedBarLineChart<T>({
   renderTooltip,
 }: SvgComposedBarLineChartProps<T>) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const width = useChartWidth(containerRef);
-  const chartHeight = useContainerHeight(containerRef, height, 250);
+  const { width, height: chartHeight } = useChartDimensions(containerRef, height, 520, 250);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   const padLeft = margin.left + leftAxisWidth;
@@ -1039,7 +1033,7 @@ export function SvgStackedBarChart<T>({
   renderTooltip,
 }: SvgStackedBarChartProps<T>) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const width = useChartWidth(containerRef);
+  const { width } = useChartDimensions(containerRef, undefined, 520, 240);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   const padLeft = margin.left + yAxisWidth;
@@ -1289,8 +1283,7 @@ export function SvgRadarChart<T>({
   renderTooltip,
 }: SvgRadarChartProps<T>) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const width = useChartWidth(containerRef, 360);
-  const chartHeight = useContainerHeight(containerRef, height, 260);
+  const { width, height: chartHeight } = useChartDimensions(containerRef, height, 360, 260);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const count = data.length;
 

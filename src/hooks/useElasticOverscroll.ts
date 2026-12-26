@@ -173,6 +173,8 @@ export function useElasticOverscroll({
       window.innerWidth <= mobileMaxWidth && !(motionQuery?.matches ?? false);
 
     let activeTouch = false;
+    let touchEligible = false;
+    let hasNestedScroller = false;
     let axis: 'undecided' | 'vertical' | 'horizontal' = 'undecided';
     let startX = 0;
     let startY = 0;
@@ -189,6 +191,22 @@ export function useElasticOverscroll({
     let interruptedOffset = 0;
     let rafId: number | null = null;
     let lastFrameTime = 0;
+
+    const hasNestedScrollableAncestor = (target: EventTarget | null): boolean => {
+      if (!(target instanceof Element)) return false;
+      let node: Element | null = target;
+      const stopAt = scrollEl ?? document.body;
+      while (node && node !== stopAt && node !== document.documentElement) {
+        if (node instanceof HTMLElement && node.scrollHeight > node.clientHeight + 1) {
+          const overflowY = window.getComputedStyle(node).overflowY;
+          if (overflowY === 'auto' || overflowY === 'scroll') {
+            return true;
+          }
+        }
+        node = node.parentElement;
+      }
+      return false;
+    };
 
     const applyTransform = (nextOffset: number) => {
       const el = contentRef.current;
@@ -212,6 +230,8 @@ export function useElasticOverscroll({
     const resetImmediate = () => {
       cancelSpring();
       activeTouch = false;
+      touchEligible = false;
+      hasNestedScroller = false;
       axis = 'undecided';
       rawPull = 0;
       offset = 0;
@@ -285,7 +305,8 @@ export function useElasticOverscroll({
 
     const handleTouchStart = (e: Event) => {
       const touchEvent = e as TouchEvent;
-      if (!isEligible()) {
+      touchEligible = isEligible();
+      if (!touchEligible) {
         if (offset !== 0) resetImmediate();
         return;
       }
@@ -318,6 +339,12 @@ export function useElasticOverscroll({
           axis = 'undecided';
         }
       } else {
+        // Fast path: mid-page touches cannot initiate an edge rubber-band pull
+        if (!atTop && !atBottom) {
+          activeTouch = false;
+          hasNestedScroller = false;
+          return;
+        }
         cancelSpring();
         velocity = 0;
         interruptedOffset = 0;
@@ -327,6 +354,7 @@ export function useElasticOverscroll({
 
       const touch = touchEvent.touches[0];
       activeTouch = true;
+      hasNestedScroller = hasNestedScrollableAncestor(touchEvent.target);
       startX = touch.clientX;
       startY = touch.clientY;
       lastY = touch.clientY;
@@ -340,7 +368,8 @@ export function useElasticOverscroll({
 
     const handleTouchMove = (e: Event) => {
       const touchEvent = e as TouchEvent;
-      if (!activeTouch || !isEligible()) return;
+      if (!activeTouch || !touchEligible) return;
+      if (hasNativeScrolled && rawPull === 0 && interruptedOffset === 0) return;
 
       if (touchEvent.touches.length !== 1) {
         activeTouch = false;
@@ -374,6 +403,7 @@ export function useElasticOverscroll({
       }
 
       if (
+        hasNestedScroller &&
         rawPull === 0 &&
         interruptedOffset === 0 &&
         canNestedVerticalScroll(touchEvent.target, scrollEl, stepY)
@@ -504,7 +534,8 @@ export function useElasticOverscroll({
     };
 
     const handleResize = () => {
-      if (!isEligible() && (offset !== 0 || interruptedOffset !== 0 || activeTouch || rafId !== null)) {
+      touchEligible = isEligible();
+      if (!touchEligible && (offset !== 0 || interruptedOffset !== 0 || activeTouch || rafId !== null)) {
         resetImmediate();
       }
     };

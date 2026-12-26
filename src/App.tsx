@@ -2,7 +2,6 @@ import React, { Component, Suspense, lazy, useCallback, useEffect, useRef, useSt
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { Layout, NavTab } from './components/Layout';
 import { Modal } from './components/Modal';
-import { GymStartSheet } from './components/gym/GymStartSheet';
 import { WorkoutTypePickerModal } from './components/gym/WorkoutTypePickerModal';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { GymWorkoutProvider, useGymWorkoutState } from './context/GymWorkoutContext';
@@ -27,6 +26,9 @@ const GymWorkoutOverlay = lazy(() =>
 );
 const ExerciseDetailModal = lazy(() =>
   import('./components/gym/ExerciseDetailModal').then((m) => ({ default: m.ExerciseDetailModal }))
+);
+const GymStartSheet = lazy(() =>
+  import('./components/gym/GymStartSheet').then((m) => ({ default: m.GymStartSheet }))
 );
 
 type HomeSubView = 'today' | 'trends';
@@ -183,6 +185,7 @@ const AppContent: React.FC = () => {
   const [authModalMounted, setAuthModalMounted] = useState(false);
   const [workoutTypePickerOpen, setWorkoutTypePickerOpen] = useState(false);
   const [gymStartSheetOpen, setGymStartSheetOpen] = useState(false);
+  const [gymStartSheetMounted, setGymStartSheetMounted] = useState(false);
   const [selectedExerciseId, setSelectedExerciseId] = useState<string | null>(null);
   const [renderedExerciseId, setRenderedExerciseId] = useState<string | null>(null);
   const [pendingGymEditSession, setPendingGymEditSession] = useState<TrainingSession | null>(null);
@@ -206,6 +209,36 @@ const AppContent: React.FC = () => {
   useEffect(() => {
     if (authModalOpen) setAuthModalMounted(true);
   }, [authModalOpen]);
+
+  useEffect(() => {
+    if (gymStartSheetOpen) setGymStartSheetMounted(true);
+  }, [gymStartSheetOpen]);
+
+  // Idle-prefetch adjacent view chunks after first paint (skipped in jsdom / Data Saver mode)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (/jsdom/i.test(navigator.userAgent ?? '')) return;
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (conn?.saveData) return;
+
+    const prefetch = () => {
+      void import('./views/QuickLogView');
+      void import('./components/dashboard/TrendsPanel');
+      void import('./views/HistoryView');
+      void import('./views/LibraryView');
+    };
+
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof win.requestIdleCallback === 'function') {
+      const id = win.requestIdleCallback(prefetch, { timeout: 2500 });
+      return () => win.cancelIdleCallback?.(id);
+    }
+    const tid = window.setTimeout(prefetch, 1500);
+    return () => window.clearTimeout(tid);
+  }, []);
 
   useEffect(() => {
     if (isPasswordRecovery) {
@@ -388,15 +421,22 @@ const AppContent: React.FC = () => {
           if (activeWorkout) {
             runViewTransition(expandGymWorkout);
           } else {
+            setGymStartSheetMounted(true);
             setGymStartSheetOpen(true);
           }
         }}
       />
 
-      <GymStartSheet
-        open={gymStartSheetOpen}
-        onClose={() => setGymStartSheetOpen(false)}
-      />
+      {gymStartSheetMounted && (
+        <ViewErrorBoundary onDismiss={() => setGymStartSheetOpen(false)}>
+          <Suspense fallback={null}>
+            <GymStartSheet
+              open={gymStartSheetOpen}
+              onClose={() => setGymStartSheetOpen(false)}
+            />
+          </Suspense>
+        </ViewErrorBoundary>
+      )}
 
       <ConfirmDialog
         open={Boolean(pendingGymEditSession)}

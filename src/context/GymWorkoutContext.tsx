@@ -27,7 +27,7 @@ import {
   sanitizeGymWorkout,
 } from '../utils/storage';
 import { playRestCompleteCue, unlockAudio } from '../utils/timerAudio';
-import { useTraining } from './TrainingContext';
+import { useTrainingActions, useTrainingPreferences } from './TrainingContext';
 
 export const ACTIVE_GYM_STORAGE_KEY = ACTIVE_GYM_DRAFT_STORAGE_KEY;
 
@@ -215,7 +215,8 @@ function computeRestRemainingSeconds(rest: GymRestTimer | null, nowMs: number): 
 }
 
 export const GymWorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { preferences, showToast } = useTraining();
+  const preferences = useTrainingPreferences();
+  const { showToast } = useTrainingActions();
 
   const initial = useMemo(() => loadPersistedGymState(), []);
   const [activeWorkout, setActiveWorkout] = useState<ActiveGymWorkout | null>(
@@ -242,26 +243,113 @@ export const GymWorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   restTimerRef.current = restTimer;
 
   const didMountRef = useRef(false);
-  // Persist active gym workout state on every change (skip redundant initial mount write when null)
+  const immediatePersistRef = useRef(true);
+  const persistTimerRef = useRef<number | null>(null);
+  const pendingPersistRef = useRef<PersistedGymState | null | undefined>(undefined);
+
+  const flushPersist = useCallback(() => {
+    if (persistTimerRef.current !== null) {
+      window.clearTimeout(persistTimerRef.current);
+      persistTimerRef.current = null;
+    }
+    if (pendingPersistRef.current !== undefined) {
+      const payload = pendingPersistRef.current;
+      pendingPersistRef.current = undefined;
+      savePersistedGymState(payload);
+    }
+  }, []);
+
+  // Persist active gym workout state: immediate for structural changes, 250ms debounced for typing
   useEffect(() => {
     if (!didMountRef.current) {
       didMountRef.current = true;
       if (!activeWorkout) return;
     }
-    if (!activeWorkout) {
-      savePersistedGymState(null);
+    const payload: PersistedGymState | null = activeWorkout
+      ? { activeWorkout, displayMode, restTimer }
+      : null;
+
+    if (immediatePersistRef.current || payload === null) {
+      immediatePersistRef.current = true;
+      pendingPersistRef.current = undefined;
+      if (persistTimerRef.current !== null) {
+        window.clearTimeout(persistTimerRef.current);
+        persistTimerRef.current = null;
+      }
+      savePersistedGymState(payload);
       return;
     }
-    savePersistedGymState({ activeWorkout, displayMode, restTimer });
+
+    pendingPersistRef.current = payload;
+    if (persistTimerRef.current !== null) {
+      window.clearTimeout(persistTimerRef.current);
+    }
+    persistTimerRef.current = window.setTimeout(() => {
+      persistTimerRef.current = null;
+      if (pendingPersistRef.current !== undefined) {
+        const latest = pendingPersistRef.current;
+        pendingPersistRef.current = undefined;
+        savePersistedGymState(latest);
+      }
+    }, 250);
   }, [activeWorkout, displayMode, restTimer]);
+
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        flushPersist();
+      }
+    };
+    window.addEventListener('pagehide', flushPersist);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flushPersist);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      flushPersist();
+    };
+  }, [flushPersist]);
 
   const needsClockInterval = Boolean(
     activeWorkout && (activeWorkout.mode !== 'edit' || restTimer)
   );
 
-  // Tick integer seconds only & detect rest timer completion
+  // Tick integer seconds aligned to second boundaries & detect rest timer completion
   useEffect(() => {
     if (!needsClockInterval) return;
+
+    let timerId: number | null = null;
+    let active = true;
+
+    const clearScheduled = () => {
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+        timerId = null;
+      }
+    };
+
+    const scheduleNext = (nowMs: number) => {
+      clearScheduled();
+      if (!active) return;
+      const workout = activeWorkoutRef.current;
+      const activeRest = restTimerRef.current;
+      let nextDelay = 1000;
+
+      if (workout && workout.mode !== 'edit') {
+        const elapsedRem = 1000 - ((nowMs - workout.startedAtMs) % 1000);
+        nextDelay = Math.min(nextDelay, elapsedRem <= 0 ? 1000 : elapsedRem);
+      }
+      if (activeRest) {
+        const msLeft = activeRest.endsAtMs - nowMs;
+        if (msLeft <= 0) {
+          nextDelay = 16;
+        } else {
+          const restRem = msLeft % 1000;
+          nextDelay = Math.min(nextDelay, restRem === 0 ? 1000 : restRem);
+        }
+      }
+
+      timerId = window.setTimeout(syncClock, Math.max(16, nextDelay + 2));
+    };
 
     const syncClock = () => {
       const current = Date.now();
@@ -283,10 +371,11 @@ export const GymWorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         const nextRest = computeRestRemainingSeconds(activeRest, current);
         setRestRemainingSeconds((prev) => (prev === nextRest ? prev : nextRest));
       }
+
+      scheduleNext(current);
     };
 
     syncClock();
-    const intervalId = window.setInterval(syncClock, 500);
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
         syncClock();
@@ -295,7 +384,8 @@ export const GymWorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
-      window.clearInterval(intervalId);
+      active = false;
+      clearScheduled();
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [needsClockInterval, showToast]);
@@ -439,6 +529,7 @@ export const GymWorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, [discardWorkout]);
 
   const setWorkoutName = useCallback((name: string) => {
+    immediatePersistRef.current = false;
     setActiveWorkout((prev) => (prev ? { ...prev, name } : prev));
   }, []);
 
@@ -521,6 +612,7 @@ export const GymWorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       setId: string,
       patch: Partial<Pick<GymSet, 'weightKg' | 'reps' | 'type'>>
     ) => {
+      immediatePersistRef.current = patch.type !== undefined;
       setActiveWorkout((prev) => {
         if (!prev) return prev;
         return {

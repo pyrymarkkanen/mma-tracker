@@ -1,6 +1,6 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import type { Session, User } from '@supabase/supabase-js';
-import { getSupabase, isSupabaseConfigured } from '../lib/supabase';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { Session, SupabaseClient, User } from '@supabase/supabase-js';
+import { getSupabase, hasLikelySupabaseSession, isSupabaseConfigured } from '../lib/supabase';
 
 interface AuthResult {
   error: string | null;
@@ -54,67 +54,108 @@ function translateAuthError(message: string): string {
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [session, setSession] = useState<Session | null>(null);
-  const [authLoading, setAuthLoading] = useState<boolean>(isSupabaseConfigured);
+  const [authLoading, setAuthLoading] = useState<boolean>(
+    () => isSupabaseConfigured && hasLikelySupabaseSession()
+  );
   const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(false);
 
-  useEffect(() => {
-    if (!isSupabaseConfigured) {
+  const mountedRef = useRef(true);
+  const listenerBoundRef = useRef(false);
+  const hasAuthEventRef = useRef(false);
+  const unsubscribeRef = useRef<(() => void) | null>(null);
+
+  const bindAuthListener = useCallback((client: SupabaseClient) => {
+    if (listenerBoundRef.current) return;
+    listenerBoundRef.current = true;
+    const {
+      data: { subscription },
+    } = client.auth.onAuthStateChange((event, nextSession) => {
+      if (!mountedRef.current) return;
+      hasAuthEventRef.current = true;
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsPasswordRecovery(true);
+      } else if (event === 'SIGNED_OUT' || event === 'USER_UPDATED') {
+        setIsPasswordRecovery(false);
+      }
+      setSession(nextSession);
       setAuthLoading(false);
-      return;
-    }
-
-    let mounted = true;
-    let unsubscribe: (() => void) | null = null;
-
-    void getSupabase()
-      .then((client) => {
-        if (!mounted) return;
-        if (!client) {
-          setAuthLoading(false);
-          return;
-        }
-
-        let hasAuthEvent = false;
-
-        const {
-          data: { subscription },
-        } = client.auth.onAuthStateChange((event, nextSession) => {
-          if (!mounted) return;
-          hasAuthEvent = true;
-          if (event === 'PASSWORD_RECOVERY') {
-            setIsPasswordRecovery(true);
-          } else if (event === 'SIGNED_OUT' || event === 'USER_UPDATED') {
-            setIsPasswordRecovery(false);
-          }
-          setSession(nextSession);
-          setAuthLoading(false);
-        });
-        unsubscribe = () => subscription.unsubscribe();
-
-        client.auth
-          .getSession()
-          .then(({ data }) => {
-            if (!mounted || hasAuthEvent) return;
-            setSession(data.session ?? null);
-            setAuthLoading(false);
-          })
-          .catch(() => {
-            if (!mounted || hasAuthEvent) return;
-            setSession(null);
-            setAuthLoading(false);
-          });
-      })
-      .catch(() => {
-        if (!mounted) return;
-        setSession(null);
-        setAuthLoading(false);
-      });
-
-    return () => {
-      mounted = false;
-      unsubscribe?.();
+    });
+    unsubscribeRef.current = () => {
+      listenerBoundRef.current = false;
+      subscription.unsubscribe();
     };
   }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+
+    if (!isSupabaseConfigured || !hasLikelySupabaseSession()) {
+      setAuthLoading(false);
+      return () => {
+        mountedRef.current = false;
+        unsubscribeRef.current?.();
+        unsubscribeRef.current = null;
+      };
+    }
+
+    let cancelled = false;
+    let rafId: number | null = null;
+    let timerId: number | null = null;
+
+    const hydrate = () => {
+      if (cancelled || !mountedRef.current) return;
+      void getSupabase()
+        .then((client) => {
+          if (cancelled || !mountedRef.current) return;
+          if (!client) {
+            setAuthLoading(false);
+            return;
+          }
+
+          bindAuthListener(client);
+
+          client.auth
+            .getSession()
+            .then(({ data }) => {
+              if (cancelled || !mountedRef.current || hasAuthEventRef.current) return;
+              setSession(data.session ?? null);
+              setAuthLoading(false);
+            })
+            .catch(() => {
+              if (cancelled || !mountedRef.current || hasAuthEventRef.current) return;
+              setSession(null);
+              setAuthLoading(false);
+            });
+        })
+        .catch(() => {
+          if (cancelled || !mountedRef.current) return;
+          setSession(null);
+          setAuthLoading(false);
+        });
+    };
+
+    const isJsdom = typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent ?? '');
+    if (isJsdom || typeof window.requestAnimationFrame !== 'function') {
+      hydrate();
+    } else {
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        timerId = window.setTimeout(() => {
+          timerId = null;
+          hydrate();
+        }, 0);
+      });
+    }
+
+    return () => {
+      cancelled = true;
+      mountedRef.current = false;
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      if (timerId !== null) window.clearTimeout(timerId);
+      unsubscribeRef.current?.();
+      unsubscribeRef.current = null;
+    };
+  }, [bindAuthListener]);
 
   const signIn = useCallback(async (email: string, password: string): Promise<AuthResult> => {
     try {
@@ -122,6 +163,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!client) {
         return { error: 'Supabase-yhteyttä ei ole määritetty.' };
       }
+      bindAuthListener(client);
       const { error } = await client.auth.signInWithPassword({
         email: email.trim(),
         password,
@@ -137,7 +179,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ),
       };
     }
-  }, []);
+  }, [bindAuthListener]);
 
   const signUp = useCallback(async (email: string, password: string): Promise<AuthResult> => {
     try {
@@ -145,6 +187,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!client) {
         return { error: 'Supabase-yhteyttä ei ole määritetty.' };
       }
+      bindAuthListener(client);
       const base = import.meta.env.BASE_URL || '/';
       const emailRedirectTo = new URL(base, window.location.origin).toString();
       const { data, error } = await client.auth.signUp({
@@ -166,7 +209,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ),
       };
     }
-  }, []);
+  }, [bindAuthListener]);
 
   const resetPassword = useCallback(async (email: string): Promise<AuthResult> => {
     try {
@@ -174,6 +217,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!client) {
         return { error: 'Supabase-yhteyttä ei ole määritetty.' };
       }
+      bindAuthListener(client);
       const base = import.meta.env.BASE_URL || '/';
       const redirectTo = new URL(base, window.location.origin).toString();
       const { error } = await client.auth.resetPasswordForEmail(email.trim(), {
@@ -190,7 +234,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ),
       };
     }
-  }, []);
+  }, [bindAuthListener]);
 
   const updatePassword = useCallback(async (newPassword: string): Promise<AuthResult> => {
     try {
@@ -198,6 +242,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!client) {
         return { error: 'Supabase-yhteyttä ei ole määritetty.' };
       }
+      bindAuthListener(client);
       const { error } = await client.auth.updateUser({ password: newPassword });
       if (error) {
         return { error: translateAuthError(error.message) };
@@ -211,7 +256,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         ),
       };
     }
-  }, []);
+  }, [bindAuthListener]);
 
   const clearPasswordRecovery = useCallback(() => {
     setIsPasswordRecovery(false);

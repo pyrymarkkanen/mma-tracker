@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Award, Check, ChevronRight, Dumbbell, SlidersHorizontal, Star, X } from 'lucide-react';
-import { useTraining } from '../../context/TrainingContext';
+import { useTrainingActions, useTrainingPreferences } from '../../context/TrainingContext';
 import { buildGymExerciseMap, getAllGymExercises } from '../../data/gymExercises';
 import {
   EQUIPMENT_LABELS,
@@ -217,13 +217,14 @@ const KpiDeltaPill: React.FC<KpiDeltaPillProps> = ({
   );
 };
 
-export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = ({
+export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = React.memo(({
   sessions,
   range,
   todayKey,
   onOpenExerciseDetail,
 }) => {
-  const { preferences, togglePinnedGymExercise } = useTraining();
+  const preferences = useTrainingPreferences();
+  const { togglePinnedGymExercise } = useTrainingActions();
   const [pinPickerOpen, setPinPickerOpen] = useState(false);
   const [loadMetric, setLoadMetric] = useState<WeeklyLoadMetric>('sets');
 
@@ -769,4 +770,5 @@ export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = ({
       </Modal>
     </div>
   );
-};
+});
+StrengthTrendsSection.displayName = 'StrengthTrendsSection';

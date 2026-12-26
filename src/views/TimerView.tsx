@@ -28,8 +28,12 @@ import { MobileHeaderActions } from '../components/MobileHeaderActions';
 import { Modal } from '../components/Modal';
 import { RollingNumber } from '../components/RollingNumber';
 import { SegmentedControl } from '../components/SegmentedControl';
-import { formatClock, useTimer } from '../context/TimerContext';
-import { useTraining } from '../context/TrainingContext';
+import { formatClock, TimerPhase, useTimerClock, useTimerState } from '../context/TimerContext';
+import {
+  useTrainingActions,
+  useTrainingData,
+  useTrainingPreferences,
+} from '../context/TrainingContext';
 import { QuickLogPreselect, SessionType, TimerPreset, TimerSoundStyle } from '../types/training';
 import { getActiveFocusNote } from '../utils/analytics';
 import { shouldSkipMotion } from '../utils/motion';
@@ -59,8 +63,99 @@ const REST_DURATION_PRESETS = [
   { label: '2:00', seconds: 120 },
 ];
 
+interface TimerClockStageProps {
+  phase: TimerPhase;
+  currentRound: number;
+  rounds: number;
+  workSeconds: number;
+  running: boolean;
+}
+
+const TimerClockStage: React.FC<TimerClockStageProps> = React.memo(
+  ({ phase, currentRound, rounds, workSeconds, running }) => {
+    const { remainingSeconds, progressPercent, phaseLabel } = useTimerClock();
+
+    const isWarning =
+      phase === 'work' &&
+      running &&
+      workSeconds > 10 &&
+      remainingSeconds <= 10 &&
+      remainingSeconds > 0;
+
+    const chronoTone: ChronographTone = isWarning
+      ? 'warning'
+      : phase === 'rest'
+        ? 'rest'
+        : phase === 'prep'
+          ? 'prep'
+          : phase === 'finished'
+            ? 'finished'
+            : phase === 'work'
+              ? 'work'
+              : 'idle';
+
+    const displayClock =
+      phase === 'idle' ? formatClock(workSeconds) : formatClock(remainingSeconds);
+    const ringProgress =
+      phase === 'idle'
+        ? 1
+        : phase === 'finished'
+          ? 0
+          : Math.max(0, Math.min(1, 1 - progressPercent / 100));
+
+    return (
+      <ChronographRing
+        progress={ringProgress}
+        tone={chronoTone}
+        pulse={isWarning}
+        sweepKey={`${phase}-${currentRound}`}
+        className="timer-hero-ring"
+        ariaLabel="Eräajastimen edistyminen"
+        valueNow={Math.round(ringProgress * 100)}
+        valueText={`${phaseLabel}, ${displayClock}`}
+      >
+        <div className="timer-phase-label">{phaseLabel}</div>
+        <div
+          className={`timer-clock tabular-nums${isWarning ? ' is-warning-tick' : ''}`}
+          aria-live="off"
+        >
+          <RollingNumber value={displayClock} />
+        </div>
+        <div className="timer-ring-round-label tabular-nums">
+          Erä {currentRound} / {rounds}
+        </div>
+      </ChronographRing>
+    );
+  }
+);
+TimerClockStage.displayName = 'TimerClockStage';
+
+const TimerMetaStrip: React.FC<{ wakeLockActive: boolean }> = React.memo(({ wakeLockActive }) => {
+  const { nextPhaseText, totalRemainingWorkoutSeconds } = useTimerClock();
+  return (
+    <div className="timer-meta-strip">
+      <span className="timer-meta-item">
+        Seuraavaksi: <strong>{nextPhaseText}</strong>
+      </span>
+      <span className="timer-meta-item">
+        Kokonaisaika:{' '}
+        <strong className="tabular-nums">{formatClock(totalRemainingWorkoutSeconds)}</strong>
+      </span>
+      {wakeLockActive && (
+        <span className="badge badge-success">
+          <Sun size={11} />
+          Näyttö päällä
+        </span>
+      )}
+    </div>
+  );
+});
+TimerMetaStrip.displayName = 'TimerMetaStrip';
+
 export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
-  const { data, preferences, saveTimerPreset, deleteTimerPreset } = useTraining();
+  const { data, topicMap } = useTrainingData();
+  const preferences = useTrainingPreferences();
+  const { saveTimerPreset, deleteTimerPreset } = useTrainingActions();
   const {
     allPresets,
     activePresetId,
@@ -72,15 +167,11 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
     soundStyle,
     phase,
     currentRound,
-    remainingSeconds,
     running,
     completedRounds,
     wakeLockActive,
     isSessionInProgress,
-    totalRemainingWorkoutSeconds,
-    nextPhaseText,
-    progressPercent,
-    phaseLabel,
+    isWarningActive,
     phaseClass,
     startOrPause,
     advancePhase,
@@ -94,7 +185,7 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
     setSoundStyle,
     toggleSound,
     buildQuickLogPreselect,
-  } = useTimer();
+  } = useTimerState();
 
   const [roundsInput, setRoundsInput] = useState(String(rounds));
   const [workMinsInput, setWorkMinsInput] = useState(String(Math.floor(workSeconds / 60)));
@@ -187,7 +278,6 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
     return () => window.removeEventListener('keydown', handleSpace);
   }, [startOrPause, pendingConfirm, presetToDelete, showCustomize]);
 
-  const topicMap = useMemo(() => new Map(data.topics.map((t) => [t.id, t])), [data.topics]);
   const focusTechniques = useMemo(
     () =>
       preferences.focusTechniqueIds
@@ -268,34 +358,6 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
     onLogFromTimer(buildQuickLogPreselect());
   };
 
-  const isWarning =
-    phase === 'work' &&
-    running &&
-    workSeconds > 10 &&
-    remainingSeconds <= 10 &&
-    remainingSeconds > 0;
-
-  const chronoTone: ChronographTone = isWarning
-    ? 'warning'
-    : phase === 'rest'
-      ? 'rest'
-      : phase === 'prep'
-        ? 'prep'
-        : phase === 'finished'
-          ? 'finished'
-          : phase === 'work'
-            ? 'work'
-            : 'idle';
-
-  const displayClock =
-    phase === 'idle' ? formatClock(workSeconds) : formatClock(remainingSeconds);
-  const ringProgress =
-    phase === 'idle'
-      ? 1
-      : phase === 'finished'
-        ? 0
-        : Math.max(0, Math.min(1, 1 - progressPercent / 100));
-
   const edgeFlash = edgeFlashTone ? (
     <div
       key={`flash-${phase}-${currentRound}`}
@@ -307,7 +369,7 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
   const timerInstrument = (
     <div
       className={`timer-instrument ${phaseClass} ${
-        isWarning ? 'timer-phase-warning' : ''
+        isWarningActive ? 'timer-phase-warning' : ''
       } ${focusMode ? 'timer-focus-mode' : ''}`}
     >
         {focusMode && (
@@ -334,27 +396,13 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
           </div>
         )}
 
-        <ChronographRing
-          progress={ringProgress}
-          tone={chronoTone}
-          pulse={isWarning}
-          sweepKey={`${phase}-${currentRound}`}
-          className="timer-hero-ring"
-          ariaLabel="Eräajastimen edistyminen"
-          valueNow={Math.round(ringProgress * 100)}
-          valueText={`${phaseLabel}, ${displayClock}`}
-        >
-          <div className="timer-phase-label">{phaseLabel}</div>
-          <div
-            className={`timer-clock tabular-nums${isWarning ? ' is-warning-tick' : ''}`}
-            aria-live="off"
-          >
-            <RollingNumber value={displayClock} />
-          </div>
-          <div className="timer-ring-round-label tabular-nums">
-            Erä {currentRound} / {rounds}
-          </div>
-        </ChronographRing>
+        <TimerClockStage
+          phase={phase}
+          currentRound={currentRound}
+          rounds={rounds}
+          workSeconds={workSeconds}
+          running={running}
+        />
 
         {/* Horizontal Calibration Round Dashes */}
         {rounds <= 15 && (
@@ -379,21 +427,7 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
           </div>
         )}
 
-        <div className="timer-meta-strip">
-          <span className="timer-meta-item">
-            Seuraavaksi: <strong>{nextPhaseText}</strong>
-          </span>
-          <span className="timer-meta-item">
-            Kokonaisaika:{' '}
-            <strong className="tabular-nums">{formatClock(totalRemainingWorkoutSeconds)}</strong>
-          </span>
-          {wakeLockActive && (
-            <span className="badge badge-success">
-              <Sun size={11} />
-              Näyttö päällä
-            </span>
-          )}
-        </div>
+        <TimerMetaStrip wakeLockActive={wakeLockActive} />
 
         <div className="timer-controls-row">
           <button

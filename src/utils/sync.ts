@@ -1020,194 +1020,259 @@ export async function applySoftDeletes(
   }
 }
 
+interface ClientSchemaHints {
+  techStripIdx?: number;
+  sessionStripIdx?: number;
+  prefStripIdx?: number;
+  skipDelta?: boolean;
+}
+
+const schemaHintsCache = new WeakMap<SupabaseClient, Map<string, ClientSchemaHints>>();
+
+function getSchemaHints(client: SupabaseClient, userId: string): ClientSchemaHints {
+  let byUser = schemaHintsCache.get(client);
+  if (!byUser) {
+    byUser = new Map<string, ClientSchemaHints>();
+    schemaHintsCache.set(client, byUser);
+  }
+  let hints = byUser.get(userId);
+  if (!hints) {
+    hints = {};
+    byUser.set(userId, hints);
+  }
+  return hints;
+}
+
+function clearSchemaHints(client: SupabaseClient, userId: string): void {
+  schemaHintsCache.get(client)?.delete(userId);
+}
+
 export async function pushSyncPlan(
   client: SupabaseClient,
   userId: string,
   plan: SyncPushPlan,
   options?: { onSchemaFallback?: (fallback: SyncSchemaFallback) => void }
 ): Promise<void> {
+  const hints = getSchemaHints(client, userId);
+
+  const upsertTasks: Promise<void>[] = [];
+
   if (plan.topicsToUpsert.length > 0) {
-    for (const chunk of chunkArray(plan.topicsToUpsert, UPSERT_CHUNK_SIZE)) {
-      const { error } = await client
-        .from('topics')
-        .upsert(chunk, { onConflict: 'user_id,id' });
-      if (error) {
-        throw new Error(`Aihealueiden tallennus epäonnistui: ${error.message}`);
-      }
-    }
+    upsertTasks.push(
+      (async () => {
+        for (const chunk of chunkArray(plan.topicsToUpsert, UPSERT_CHUNK_SIZE)) {
+          const { error } = await client
+            .from('topics')
+            .upsert(chunk, { onConflict: 'user_id,id' });
+          if (error) {
+            throw new Error(`Aihealueiden tallennus epäonnistui: ${error.message}`);
+          }
+        }
+      })()
+    );
   }
 
   if (plan.techniquesToUpsert.length > 0) {
-    const techStripSteps: Array<Array<keyof RemoteTechniqueRow>> = [
-      [],
-      ['stance_aware', 'stances'],
-      ['stance_aware', 'stances', 'video_url', 'position_tag', 'related_technique_ids'],
-    ];
-    let techStripIdx = 0;
+    upsertTasks.push(
+      (async () => {
+        const techStripSteps: Array<Array<keyof RemoteTechniqueRow>> = [
+          [],
+          ['stance_aware', 'stances'],
+          ['stance_aware', 'stances', 'video_url', 'position_tag', 'related_technique_ids'],
+        ];
+        let techStripIdx = Math.min(hints.techStripIdx ?? 0, techStripSteps.length - 1);
 
-    for (const chunk of chunkArray(plan.techniquesToUpsert, UPSERT_CHUNK_SIZE)) {
-      let lastError: { code?: string; message?: string } | null = null;
-      for (let i = techStripIdx; i < techStripSteps.length; i++) {
-        const keysToStrip = techStripSteps[i];
-        const stripSet = new Set<string>(keysToStrip);
-        const rows =
-          keysToStrip.length === 0
-            ? chunk
-            : chunk.map((row) =>
-                Object.fromEntries(Object.entries(row).filter(([k]) => !stripSet.has(k)))
-              );
-        const { error } = await client
-          .from('techniques')
-          .upsert(rows, { onConflict: 'user_id,id' });
-        if (!error) {
-          lastError = null;
-          techStripIdx = i;
-          break;
+        for (const chunk of chunkArray(plan.techniquesToUpsert, UPSERT_CHUNK_SIZE)) {
+          let lastError: { code?: string; message?: string } | null = null;
+          for (let i = techStripIdx; i < techStripSteps.length; i++) {
+            const keysToStrip = techStripSteps[i];
+            const stripSet = new Set<string>(keysToStrip);
+            const rows =
+              keysToStrip.length === 0
+                ? chunk
+                : chunk.map((row) =>
+                    Object.fromEntries(Object.entries(row).filter(([k]) => !stripSet.has(k)))
+                  );
+            const { error } = await client
+              .from('techniques')
+              .upsert(rows, { onConflict: 'user_id,id' });
+            if (!error) {
+              lastError = null;
+              techStripIdx = i;
+              break;
+            }
+            lastError = error;
+            if (!isMissingTableOrColumnError(error)) {
+              break;
+            }
+          }
+          if (lastError) {
+            throw new Error(`Tekniikoiden tallennus epäonnistui: ${lastError.message}`);
+          }
         }
-        lastError = error;
-        if (!isMissingTableOrColumnError(error)) {
-          break;
-        }
-      }
-      if (lastError) {
-        throw new Error(`Tekniikoiden tallennus epäonnistui: ${lastError.message}`);
-      }
-    }
 
-    if (techStripIdx >= 1) {
-      options?.onSchemaFallback?.('technique_stances');
-    }
-    if (techStripIdx >= 2) {
-      options?.onSchemaFallback?.('technique_extended');
-    }
+        if (techStripIdx > 0) {
+          hints.techStripIdx = techStripIdx;
+        }
+        if (techStripIdx >= 1) {
+          options?.onSchemaFallback?.('technique_stances');
+        }
+        if (techStripIdx >= 2) {
+          options?.onSchemaFallback?.('technique_extended');
+        }
+      })()
+    );
   }
 
   if (plan.sessionsToUpsert.length > 0) {
-    const stripSteps: Array<Array<keyof RemoteSessionRow>> = [
-      [],
-      ['gym_workout'],
-      ['gym_workout', 'next_focus'],
-      ['gym_workout', 'next_focus', 'sparring_rounds', 'round_duration_minutes'],
-    ];
-    let sessionStripIdx = 0;
-    const usedFallbacks = new Set<SyncSchemaFallback>();
+    upsertTasks.push(
+      (async () => {
+        const stripSteps: Array<Array<keyof RemoteSessionRow>> = [
+          [],
+          ['gym_workout'],
+          ['gym_workout', 'next_focus'],
+          ['gym_workout', 'next_focus', 'sparring_rounds', 'round_duration_minutes'],
+        ];
+        let sessionStripIdx = Math.min(hints.sessionStripIdx ?? 0, stripSteps.length - 1);
+        const usedFallbacks = new Set<SyncSchemaFallback>();
 
-    for (const chunk of chunkArray(plan.sessionsToUpsert, UPSERT_CHUNK_SIZE)) {
-      let lastUpsertError: { code?: string; message?: string } | null = null;
-      let prevAttemptKeys = '';
-      let succeededStripIdx = sessionStripIdx;
+        for (const chunk of chunkArray(plan.sessionsToUpsert, UPSERT_CHUNK_SIZE)) {
+          let lastUpsertError: { code?: string; message?: string } | null = null;
+          let prevAttemptKeys = '';
+          let succeededStripIdx = sessionStripIdx;
 
-      for (let i = sessionStripIdx; i < stripSteps.length; i++) {
-        const keysToStrip = stripSteps[i];
-        const stripSet = new Set<string>(keysToStrip);
-        const rows =
-          keysToStrip.length === 0
-            ? chunk
-            : chunk.map((row) =>
-                Object.fromEntries(
-                  Object.entries(row).filter(([k]) => !stripSet.has(k))
-                )
-              );
+          for (let i = sessionStripIdx; i < stripSteps.length; i++) {
+            const keysToStrip = stripSteps[i];
+            const stripSet = new Set<string>(keysToStrip);
+            const rows =
+              keysToStrip.length === 0
+                ? chunk
+                : chunk.map((row) =>
+                    Object.fromEntries(
+                      Object.entries(row).filter(([k]) => !stripSet.has(k))
+                    )
+                  );
 
-        const attemptKeys = rows[0] ? Object.keys(rows[0]).sort().join(',') : '';
-        if (i > sessionStripIdx && attemptKeys === prevAttemptKeys) {
-          continue;
+            const attemptKeys = rows[0] ? Object.keys(rows[0]).sort().join(',') : '';
+            if (i > sessionStripIdx && attemptKeys === prevAttemptKeys) {
+              continue;
+            }
+            prevAttemptKeys = attemptKeys;
+
+            const { error } = await client
+              .from('training_sessions')
+              .upsert(rows, { onConflict: 'user_id,id' });
+            if (!error) {
+              lastUpsertError = null;
+              succeededStripIdx = i;
+              break;
+            }
+            lastUpsertError = error;
+            if (!isMissingTableOrColumnError(error)) {
+              break;
+            }
+          }
+
+          if (lastUpsertError) {
+            throw new Error(`Treenien tallennus epäonnistui: ${lastUpsertError.message}`);
+          }
+          sessionStripIdx = succeededStripIdx;
+          const succeededWithStrip = stripSteps[succeededStripIdx];
+          if (succeededWithStrip.includes('gym_workout')) {
+            usedFallbacks.add('session_gym');
+          }
+          if (succeededWithStrip.includes('next_focus')) {
+            usedFallbacks.add('session_learning');
+          }
+          if (succeededWithStrip.includes('sparring_rounds')) {
+            usedFallbacks.add('session_extended');
+          }
         }
-        prevAttemptKeys = attemptKeys;
 
-        const { error } = await client
-          .from('training_sessions')
-          .upsert(rows, { onConflict: 'user_id,id' });
-        if (!error) {
-          lastUpsertError = null;
-          succeededStripIdx = i;
-          break;
+        if (sessionStripIdx > 0) {
+          hints.sessionStripIdx = sessionStripIdx;
         }
-        lastUpsertError = error;
-        if (!isMissingTableOrColumnError(error)) {
-          break;
+        for (const fb of usedFallbacks) {
+          options?.onSchemaFallback?.(fb);
         }
-      }
-
-      if (lastUpsertError) {
-        throw new Error(`Treenien tallennus epäonnistui: ${lastUpsertError.message}`);
-      }
-      sessionStripIdx = succeededStripIdx;
-      const succeededWithStrip = stripSteps[succeededStripIdx];
-      if (succeededWithStrip.includes('gym_workout')) {
-        usedFallbacks.add('session_gym');
-      }
-      if (succeededWithStrip.includes('next_focus')) {
-        usedFallbacks.add('session_learning');
-      }
-      if (succeededWithStrip.includes('sparring_rounds')) {
-        usedFallbacks.add('session_extended');
-      }
-    }
-
-    for (const fb of usedFallbacks) {
-      options?.onSchemaFallback?.(fb);
-    }
+      })()
+    );
   }
 
   if (plan.preferencesToUpsert) {
-    const extKeys: Array<keyof RemotePreferencesRow> = [
-      'default_duration_minutes',
-      'default_rpe',
-      'custom_focus_note',
-      'custom_focus_updated_at',
-      'dismissed_focus_session_id',
-    ];
-    const gymKeys: Array<keyof RemotePreferencesRow> = [
-      'gym_routines',
-      'custom_gym_exercises',
-      'gym_exercise_notes',
-      'pinned_gym_exercise_ids',
-    ];
-    const prefStripSteps: Array<Array<keyof RemotePreferencesRow>> = [
-      [],
-      extKeys,
-      [...extKeys, ...gymKeys],
-    ];
+    const prefsPayload = plan.preferencesToUpsert;
+    upsertTasks.push(
+      (async () => {
+        const extKeys: Array<keyof RemotePreferencesRow> = [
+          'default_duration_minutes',
+          'default_rpe',
+          'custom_focus_note',
+          'custom_focus_updated_at',
+          'dismissed_focus_session_id',
+        ];
+        const gymKeys: Array<keyof RemotePreferencesRow> = [
+          'gym_routines',
+          'custom_gym_exercises',
+          'gym_exercise_notes',
+          'pinned_gym_exercise_ids',
+        ];
+        const prefStripSteps: Array<Array<keyof RemotePreferencesRow>> = [
+          [],
+          extKeys,
+          [...extKeys, ...gymKeys],
+        ];
 
-    let lastPrefError: { code?: string; message?: string } | null = null;
-    let succeededPrefStrip: Array<keyof RemotePreferencesRow> | null = null;
+        const startIdx = Math.min(hints.prefStripIdx ?? 0, prefStripSteps.length - 1);
+        let lastPrefError: { code?: string; message?: string } | null = null;
+        let succeededPrefStrip: Array<keyof RemotePreferencesRow> | null = null;
+        let succeededIdx = startIdx;
 
-    for (const keysToStrip of prefStripSteps) {
-      const stripSet = new Set<string>(keysToStrip);
-      const payload =
-        keysToStrip.length === 0
-          ? plan.preferencesToUpsert
-          : Object.fromEntries(
-              Object.entries(plan.preferencesToUpsert).filter(([k]) => !stripSet.has(k))
-            );
-      const { error } = await client
-        .from('user_preferences')
-        .upsert(payload, { onConflict: 'user_id' });
-      if (!error) {
-        lastPrefError = null;
-        succeededPrefStrip = keysToStrip;
-        break;
-      }
-      lastPrefError = error;
-      if (!isMissingTableOrColumnError(error)) {
-        break;
-      }
-    }
+        for (let i = startIdx; i < prefStripSteps.length; i++) {
+          const keysToStrip = prefStripSteps[i];
+          const stripSet = new Set<string>(keysToStrip);
+          const payload =
+            keysToStrip.length === 0
+              ? prefsPayload
+              : Object.fromEntries(
+                  Object.entries(prefsPayload).filter(([k]) => !stripSet.has(k))
+                );
+          const { error } = await client
+            .from('user_preferences')
+            .upsert(payload, { onConflict: 'user_id' });
+          if (!error) {
+            lastPrefError = null;
+            succeededPrefStrip = keysToStrip;
+            succeededIdx = i;
+            break;
+          }
+          lastPrefError = error;
+          if (!isMissingTableOrColumnError(error)) {
+            break;
+          }
+        }
 
-    if (lastPrefError) {
-      if (!isMissingTableOrColumnError(lastPrefError)) {
-        throw new Error(`Asetusten tallennus epäonnistui: ${lastPrefError.message}`);
-      }
-      options?.onSchemaFallback?.('preferences_table');
-    } else if (succeededPrefStrip) {
-      if (succeededPrefStrip.includes('default_duration_minutes')) {
-        options?.onSchemaFallback?.('preferences_extended');
-      }
-      if (succeededPrefStrip.includes('gym_routines')) {
-        options?.onSchemaFallback?.('preferences_gym');
-      }
-    }
+        if (lastPrefError) {
+          if (!isMissingTableOrColumnError(lastPrefError)) {
+            throw new Error(`Asetusten tallennus epäonnistui: ${lastPrefError.message}`);
+          }
+          options?.onSchemaFallback?.('preferences_table');
+        } else if (succeededPrefStrip) {
+          if (succeededIdx > 0) {
+            hints.prefStripIdx = succeededIdx;
+          }
+          if (succeededPrefStrip.includes('default_duration_minutes')) {
+            options?.onSchemaFallback?.('preferences_extended');
+          }
+          if (succeededPrefStrip.includes('gym_routines')) {
+            options?.onSchemaFallback?.('preferences_gym');
+          }
+        }
+      })()
+    );
+  }
+
+  if (upsertTasks.length > 0) {
+    await Promise.all(upsertTasks);
   }
 
   await Promise.all([
@@ -1231,8 +1296,13 @@ export async function syncWithSupabase(
   schemaFallbacks: SyncSchemaFallback[];
   didVerifySchema: boolean;
 }> {
+  if (options?.forceFull) {
+    clearSchemaHints(client, userId);
+  }
+  const hints = getSchemaHints(client, userId);
   const wantDelta =
     !options?.forceFull &&
+    !hints.skipDelta &&
     Boolean(localMeta.lastServerSyncedAt) &&
     localMeta.lastSyncedUserId === userId;
 
@@ -1242,7 +1312,12 @@ export async function syncWithSupabase(
     userId,
     wantDelta ? localMeta.lastServerSyncedAt : null,
     {
-      onSchemaFallback: (fallback) => fallbacks.add(fallback),
+      onSchemaFallback: (fallback) => {
+        fallbacks.add(fallback);
+        if (fallback === 'server_synced_at') {
+          hints.skipDelta = true;
+        }
+      },
     }
   );
   const useDelta = remote.usedDelta;

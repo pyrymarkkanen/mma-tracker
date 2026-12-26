@@ -11,7 +11,7 @@ import {
   unlockAudio,
 } from '../utils/timerAudio';
 import type { QuickLogPreselect } from '../views/DashboardView';
-import { useTraining } from './TrainingContext';
+import { useTrainingData, useTrainingPreferences } from './TrainingContext';
 
 export type TimerPhase = 'idle' | 'prep' | 'work' | 'rest' | 'finished';
 
@@ -22,7 +22,7 @@ export function formatClock(totalSeconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-interface TimerContextValue {
+export interface TimerStateContextValue {
   allPresets: TimerPreset[];
   activePresetId: string;
   rounds: number;
@@ -33,15 +33,11 @@ interface TimerContextValue {
   soundStyle: TimerSoundStyle;
   phase: TimerPhase;
   currentRound: number;
-  remainingSeconds: number;
   running: boolean;
   completedRounds: number;
   wakeLockActive: boolean;
   isSessionInProgress: boolean;
-  totalRemainingWorkoutSeconds: number;
-  nextPhaseText: string;
-  progressPercent: number;
-  phaseLabel: string;
+  isWarningActive: boolean;
   phaseClass: string;
   startOrPause: () => void;
   advancePhase: (playAudio?: boolean, countAsCompleted?: boolean) => void;
@@ -57,11 +53,23 @@ interface TimerContextValue {
   buildQuickLogPreselect: () => QuickLogPreselect;
 }
 
-const TimerContext = createContext<TimerContextValue | null>(null);
+export interface TimerClockContextValue {
+  remainingSeconds: number;
+  totalRemainingWorkoutSeconds: number;
+  nextPhaseText: string;
+  progressPercent: number;
+  phaseLabel: string;
+}
+
+type TimerContextValue = TimerStateContextValue & TimerClockContextValue;
+
+const TimerStateContext = createContext<TimerStateContextValue | null>(null);
+const TimerClockContext = createContext<TimerClockContextValue | null>(null);
 const TimerActiveContext = createContext<boolean>(false);
 
 export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { data, preferences } = useTraining();
+  const { data } = useTrainingData();
+  const preferences = useTrainingPreferences();
 
   const [activePresetId, setActivePresetId] = useState<string>('mma');
   const [rounds, setRoundsState] = useState(5);
@@ -98,6 +106,8 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   roundRef.current = currentRound;
   const runningRef = useRef(running);
   runningRef.current = running;
+  const remainingSecondsRef = useRef(remainingSeconds);
+  remainingSecondsRef.current = remainingSeconds;
   const phaseEndTimeRef = useRef<number | null>(null);
   const lastCueSecondRef = useRef<number | null>(null);
   const warningClapPlayedRef = useRef(false);
@@ -282,6 +292,28 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     if (!running) return;
 
+    let timerId: number | null = null;
+    let active = true;
+
+    const clearScheduled = () => {
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+        timerId = null;
+      }
+    };
+
+    const scheduleNextTick = () => {
+      clearScheduled();
+      if (!active || !runningRef.current) return;
+      const end = phaseEndTimeRef.current;
+      if (end === null) return;
+      const msLeft = end - Date.now();
+      // Wake up precisely on the next whole-second boundary, capped at 250ms for throttled-clock recovery
+      const remainder = msLeft > 0 ? msLeft % 1000 : 0;
+      const delayMs = msLeft <= 0 ? 16 : remainder === 0 ? 250 : Math.max(16, Math.min(250, remainder + 2));
+      timerId = window.setTimeout(tick, delayMs);
+    };
+
     const tick = () => {
       const end = phaseEndTimeRef.current;
       if (end === null) return;
@@ -307,6 +339,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (phaseEndTimeRef.current !== null && phaseRef.current !== 'finished') {
           const landedSecs = Math.max(1, Math.ceil((phaseEndTimeRef.current - now) / 1000));
           setRemainingSeconds((prev) => (prev === landedSecs ? prev : landedSecs));
+          scheduleNextTick();
         }
         return;
       }
@@ -334,10 +367,11 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           playCountdownTick();
         }
       }
+
+      scheduleNextTick();
     };
 
     tick();
-    const interval = window.setInterval(tick, 250);
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
         tick();
@@ -346,7 +380,8 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
-      window.clearInterval(interval);
+      active = false;
+      clearScheduled();
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [running, advanceSinglePhase, playTransitionCue, workSeconds]);
@@ -392,12 +427,12 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       runningRef.current = false;
       setRunning(false);
     } else {
-      phaseEndTimeRef.current = Date.now() + remainingSeconds * 1000;
+      phaseEndTimeRef.current = Date.now() + remainingSecondsRef.current * 1000;
       lastCueSecondRef.current = null;
       runningRef.current = true;
       setRunning(true);
     }
-  }, [prepSeconds, workSeconds, remainingSeconds]);
+  }, [prepSeconds, workSeconds]);
 
   const reset = useCallback(() => {
     stopAllTimerAudio();
@@ -639,7 +674,14 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setActivePresetId(presetId);
   }, []);
 
-  const value = useMemo<TimerContextValue>(
+  const isWarningActive =
+    phase === 'work' &&
+    running &&
+    workSeconds > 10 &&
+    remainingSeconds <= 10 &&
+    remainingSeconds > 0;
+
+  const stateValue = useMemo<TimerStateContextValue>(
     () => ({
       allPresets,
       activePresetId,
@@ -651,15 +693,11 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       soundStyle,
       phase,
       currentRound,
-      remainingSeconds,
       running,
       completedRounds,
       wakeLockActive,
       isSessionInProgress,
-      totalRemainingWorkoutSeconds,
-      nextPhaseText,
-      progressPercent,
-      phaseLabel,
+      isWarningActive,
       phaseClass,
       startOrPause,
       advancePhase,
@@ -685,15 +723,11 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       soundStyle,
       phase,
       currentRound,
-      remainingSeconds,
       running,
       completedRounds,
       wakeLockActive,
       isSessionInProgress,
-      totalRemainingWorkoutSeconds,
-      nextPhaseText,
-      progressPercent,
-      phaseLabel,
+      isWarningActive,
       phaseClass,
       startOrPause,
       advancePhase,
@@ -710,9 +744,22 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     ]
   );
 
+  const clockValue = useMemo<TimerClockContextValue>(
+    () => ({
+      remainingSeconds,
+      totalRemainingWorkoutSeconds,
+      nextPhaseText,
+      progressPercent,
+      phaseLabel,
+    }),
+    [remainingSeconds, totalRemainingWorkoutSeconds, nextPhaseText, progressPercent, phaseLabel]
+  );
+
   return (
     <TimerActiveContext.Provider value={isSessionInProgress}>
-      <TimerContext.Provider value={value}>{children}</TimerContext.Provider>
+      <TimerStateContext.Provider value={stateValue}>
+        <TimerClockContext.Provider value={clockValue}>{children}</TimerClockContext.Provider>
+      </TimerStateContext.Provider>
     </TimerActiveContext.Provider>
   );
 };
@@ -721,10 +768,24 @@ export function useTimerSessionActive(): boolean {
   return useContext(TimerActiveContext);
 }
 
-export function useTimer(): TimerContextValue {
-  const ctx = useContext(TimerContext);
+export function useTimerState(): TimerStateContextValue {
+  const ctx = useContext(TimerStateContext);
   if (!ctx) {
-    throw new Error('useTimer must be used within TimerProvider');
+    throw new Error('useTimerState must be used within TimerProvider');
   }
   return ctx;
+}
+
+export function useTimerClock(): TimerClockContextValue {
+  const ctx = useContext(TimerClockContext);
+  if (!ctx) {
+    throw new Error('useTimerClock must be used within TimerProvider');
+  }
+  return ctx;
+}
+
+export function useTimer(): TimerContextValue {
+  const state = useTimerState();
+  const clock = useTimerClock();
+  return useMemo(() => ({ ...state, ...clock }), [state, clock]);
 }

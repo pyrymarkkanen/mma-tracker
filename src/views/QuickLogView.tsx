@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BookmarkPlus, ChevronDown, RotateCcw, Target, X } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import {
@@ -10,7 +10,11 @@ import { StickySaveBar } from '../components/quicklog/StickySaveBar';
 import { TechniquePickerSection } from '../components/quicklog/TechniquePickerSection';
 import { TemplateBar } from '../components/quicklog/TemplateBar';
 import { TopicPickerSection } from '../components/quicklog/TopicPickerSection';
-import { useTraining } from '../context/TrainingContext';
+import {
+  useTrainingActions,
+  useTrainingData,
+  useTrainingPreferences,
+} from '../context/TrainingContext';
 import { useElasticOverscroll } from '../hooks/useElasticOverscroll';
 import {
   QuickLogPreselect,
@@ -118,9 +122,9 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
   onFinish,
   onCancel,
 }) => {
+  const { data, topicMap, techMap } = useTrainingData();
+  const preferences = useTrainingPreferences();
   const {
-    data,
-    preferences,
     addSession,
     updateSession,
     addTopic,
@@ -129,7 +133,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
     deleteTemplate,
     showToast,
     dismissToast,
-  } = useTraining();
+  } = useTrainingActions();
 
   const defaultDuration = preferences.defaultDurationMinutes ?? DEFAULT_SESSION_DURATION;
   const defaultRpe = preferences.defaultRpe ?? DEFAULT_SESSION_RPE;
@@ -300,26 +304,47 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
     }
   }, [notes, nextFocus]);
 
-  useEffect(() => {
-    if (editingSession || preselect || submittedRef.current) return;
-    try {
-      const draft: StoredDraft = {
-        date,
-        durationInput,
-        rpe,
-        sessionTypes,
-        topicIds,
-        techniqueIds,
-        notes,
-        nextFocus,
-        sparringRoundsInput,
-        roundDurationInput,
-        updatedAt: Date.now(),
-      };
-      window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
-    } catch {
-      // Ignore storage errors
+  const draftTimerRef = useRef<number | null>(null);
+  const pendingDraftRef = useRef<StoredDraft | null>(null);
+
+  const flushPendingDraft = useCallback(() => {
+    if (draftTimerRef.current !== null) {
+      window.clearTimeout(draftTimerRef.current);
+      draftTimerRef.current = null;
     }
+    if (pendingDraftRef.current && !submittedRef.current) {
+      const payload = pendingDraftRef.current;
+      pendingDraftRef.current = null;
+      try {
+        window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(payload));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (editingSession || preselect || submittedRef.current) {
+      pendingDraftRef.current = null;
+      return;
+    }
+    pendingDraftRef.current = {
+      date,
+      durationInput,
+      rpe,
+      sessionTypes,
+      topicIds,
+      techniqueIds,
+      notes,
+      nextFocus,
+      sparringRoundsInput,
+      roundDurationInput,
+      updatedAt: Date.now(),
+    };
+    if (draftTimerRef.current !== null) {
+      window.clearTimeout(draftTimerRef.current);
+    }
+    draftTimerRef.current = window.setTimeout(flushPendingDraft, 250);
   }, [
     editingSession,
     preselect,
@@ -333,7 +358,23 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
     nextFocus,
     sparringRoundsInput,
     roundDurationInput,
+    flushPendingDraft,
   ]);
+
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        flushPendingDraft();
+      }
+    };
+    window.addEventListener('pagehide', flushPendingDraft);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flushPendingDraft);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      flushPendingDraft();
+    };
+  }, [flushPendingDraft]);
 
   useEffect(() => {
     if (topicIds.length > 0 || techniqueIds.length > 0) {
@@ -358,8 +399,11 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
       document.body.classList.toggle('keyboard-open', activeIsText && (shrunk || window.innerWidth < 768));
     };
 
+    let focusOutTimer: number | null = null;
     const handleFocusOut = () => {
-      window.setTimeout(() => {
+      if (focusOutTimer !== null) window.clearTimeout(focusOutTimer);
+      focusOutTimer = window.setTimeout(() => {
+        focusOutTimer = null;
         if (!isTextControl(document.activeElement)) {
           document.body.classList.remove('keyboard-open');
         }
@@ -371,6 +415,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
     window.visualViewport?.addEventListener('resize', updateKeyboardState);
 
     return () => {
+      if (focusOutTimer !== null) window.clearTimeout(focusOutTimer);
       document.body.classList.remove('keyboard-open');
       document.removeEventListener('focusin', updateKeyboardState);
       document.removeEventListener('focusout', handleFocusOut);
@@ -416,28 +461,26 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
     roundDurationInput,
   ]);
 
-  const topicMap = useMemo(() => new Map(data.topics.map((t) => [t.id, t])), [data.topics]);
-  const techMap = useMemo(() => new Map(data.techniques.map((t) => [t.id, t])), [data.techniques]);
-
-  const toggleSessionType = (type: SessionType) => {
+  const toggleSessionType = useCallback((type: SessionType) => {
     setSessionTypes((prev) =>
       prev.includes(type) ? (prev.length > 1 ? prev.filter((t) => t !== type) : prev) : [...prev, type]
     );
-  };
+  }, []);
 
-  const toggleTopic = (id: string) => {
+  const toggleTopic = useCallback((id: string) => {
     setTopicIds((prev) => (prev.includes(id) ? prev.filter((t) => t !== id) : [...prev, id]));
-  };
+  }, []);
 
-  const toggleTechnique = (techId: string, techTopicId: string) => {
-    const adding = !techniqueIds.includes(techId);
-    setTechniqueIds((prev) =>
-      adding ? (prev.includes(techId) ? prev : [...prev, techId]) : prev.filter((id) => id !== techId)
-    );
-    if (adding && !topicIds.includes(techTopicId)) {
-      setTopicIds((tPrev) => (tPrev.includes(techTopicId) ? tPrev : [...tPrev, techTopicId]));
-    }
-  };
+  const toggleTechnique = useCallback((techId: string, techTopicId: string) => {
+    setTechniqueIds((prev) => {
+      const adding = !prev.includes(techId);
+      if (adding) {
+        setTopicIds((tPrev) => (tPrev.includes(techTopicId) ? tPrev : [...tPrev, techTopicId]));
+        return [...prev, techId];
+      }
+      return prev.filter((id) => id !== techId);
+    });
+  }, []);
 
   const applyTemplate = (tpl: TrainingTemplate) => {
     const validTopicIds = tpl.topicIds.filter((id) => topicMap.has(id));

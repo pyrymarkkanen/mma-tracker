@@ -6,7 +6,11 @@ import { TodayHero } from '../components/dashboard/TodayHero';
 import { WeekRhythmStrip } from '../components/dashboard/WeekRhythmStrip';
 import { MobileHeaderActions } from '../components/MobileHeaderActions';
 import { SegmentedControl } from '../components/SegmentedControl';
-import { useTraining } from '../context/TrainingContext';
+import {
+  useTrainingActions,
+  useTrainingData,
+  useTrainingPreferences,
+} from '../context/TrainingContext';
 import { useTabDirection } from '../hooks/useTabDirection';
 import {
   PROFICIENCY_LABELS,
@@ -93,16 +97,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onOpenTechniques,
   onOpenExerciseDetail,
 }) => {
+  const { data, topicMap, techMap } = useTrainingData();
+  const preferences = useTrainingPreferences();
   const {
-    data,
-    preferences,
     updatePreferences,
     toggleFocusTechnique,
     dismissProficiencyNudge,
     updateTechnique,
     loadDemoData,
     showToast,
-  } = useTraining();
+  } = useTrainingActions();
 
   const [todayKey, setTodayKey] = useState(() => toISODate(new Date()));
   const [trendsRange, setTrendsRange] = useState<TimeRange>(() => loadSavedTrendsRange());
@@ -131,22 +135,28 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return () => document.removeEventListener('visibilitychange', onVis);
   }, []);
 
+  const hasAnySessions = data.sessions.length > 0;
+  const isTrendsView = hasAnySessions && subView === 'trends';
+
   const weekProgress = useMemo(
-    () => getCurrentWeekProgress(data.sessions),
+    () =>
+      isTrendsView
+        ? { weekStart: '', sessions: 0, minutes: 0, load: 0 }
+        : getCurrentWeekProgress(data.sessions),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data.sessions, todayKey]
+    [isTrendsView, data.sessions, todayKey]
   );
 
   const weekDays = useMemo(
-    () => getCurrentWeekDays(data.sessions),
+    () => (isTrendsView ? [] : getCurrentWeekDays(data.sessions)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data.sessions, todayKey]
+    [isTrendsView, data.sessions, todayKey]
   );
 
   const currentWeekStreak = useMemo(
-    () => calculateWeekStreak(data.sessions),
+    () => (isTrendsView ? 0 : calculateWeekStreak(data.sessions)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data.sessions, todayKey]
+    [isTrendsView, data.sessions, todayKey]
   );
 
   const acwr = useMemo(
@@ -175,38 +185,39 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   );
 
   const proficiencyNudges = useMemo(
-    () => getProficiencyNudges(techStats, preferences.dismissedProficiencyNudges),
-    [techStats, preferences.dismissedProficiencyNudges]
+    () =>
+      isTrendsView ? [] : getProficiencyNudges(techStats, preferences.dismissedProficiencyNudges),
+    [isTrendsView, techStats, preferences.dismissedProficiencyNudges]
   );
-
-  const topicMap = useMemo(() => new Map(data.topics.map((t) => [t.id, t])), [data.topics]);
-  const techMap = useMemo(() => new Map(data.techniques.map((t) => [t.id, t])), [data.techniques]);
 
   const focusTechniques = useMemo(
     () =>
-      preferences.focusTechniqueIds
-        .map((id) => techMap.get(id))
-        .filter((t): t is NonNullable<typeof t> => Boolean(t)),
-    [preferences.focusTechniqueIds, techMap]
+      isTrendsView
+        ? []
+        : preferences.focusTechniqueIds
+            .map((id) => techMap.get(id))
+            .filter((t): t is NonNullable<typeof t> => Boolean(t)),
+    [isTrendsView, preferences.focusTechniqueIds, techMap]
   );
 
   const focusTechDaysMap = useMemo(() => {
     const map = new Map<string, number | null>();
+    if (isTrendsView) return map;
     for (const s of techStats) {
       map.set(s.technique.id, s.daysSinceLastPracticed);
     }
     return map;
-  }, [techStats]);
+  }, [isTrendsView, techStats]);
 
   const activeFocus = useMemo(
-    () => getActiveFocusNote(data.sessions, preferences),
+    () => (isTrendsView ? null : getActiveFocusNote(data.sessions, preferences)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data.sessions, preferences, todayKey]
+    [isTrendsView, data.sessions, preferences, todayKey]
   );
 
   const latestFocusSessionId = useMemo(
-    () => getLatestSessionWithFocusId(data.sessions),
-    [data.sessions]
+    () => (isTrendsView ? undefined : getLatestSessionWithFocusId(data.sessions)),
+    [isTrendsView, data.sessions]
   );
 
   const handleSaveFocusNote = (text: string) => {
@@ -245,9 +256,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     });
   };
 
-  const hasAnySessions = data.sessions.length > 0;
   const todayParts = useMemo(() => formatTodayParts(todayKey), [todayKey]);
-  const isTrendsView = hasAnySessions && subView === 'trends';
   const subViewDir = useTabDirection(subView, ['today', 'trends'] as const);
 
   return (

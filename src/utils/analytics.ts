@@ -9,6 +9,12 @@ import {
   UserPreferences,
 } from '../types/training';
 import { isStanceAware } from './stance';
+import {
+  compareSessionsDesc,
+  getCachedWeekStartIso,
+  getSessionIndex,
+  isoDateToDayIndexFast,
+} from './sessionIndex';
 
 export const RUSTY_THRESHOLD_DAYS = 21;
 export const FOCUS_STALE_DAYS = 14;
@@ -81,20 +87,7 @@ export function parseISODate(dateStr: string): Date {
 }
 
 function isoDateToDayIndex(dateStr: string): number {
-  if (dateStr.length >= 10 && dateStr.charCodeAt(4) === 45 && dateStr.charCodeAt(7) === 45) {
-    const year =
-      (dateStr.charCodeAt(0) - 48) * 1000 +
-      (dateStr.charCodeAt(1) - 48) * 100 +
-      (dateStr.charCodeAt(2) - 48) * 10 +
-      (dateStr.charCodeAt(3) - 48);
-    const month = (dateStr.charCodeAt(5) - 48) * 10 + (dateStr.charCodeAt(6) - 48);
-    const day = (dateStr.charCodeAt(8) - 48) * 10 + (dateStr.charCodeAt(9) - 48);
-    if (year > 0 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      return Math.floor(Date.UTC(year, month - 1, day) / 86_400_000);
-    }
-  }
-  const d = parseISODate(dateStr);
-  return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000);
+  return isoDateToDayIndexFast(dateStr);
 }
 
 function dateToDayIndex(date: Date): number {
@@ -160,9 +153,10 @@ export function calculateWeekStreak(
   if (allSessions.length === 0) return 0;
 
   const activeWeeks = new Set<string>();
+  const { metaById } = getSessionIndex(allSessions);
   for (const session of allSessions) {
-    const monday = getWeekStartMonday(parseISODate(session.date));
-    activeWeeks.add(toISODate(monday));
+    const meta = metaById.get(session.id);
+    activeWeeks.add(meta ? meta.weekStartIso : getCachedWeekStartIso(session.date));
   }
 
   let cursorMonday = getWeekStartMonday(now);
@@ -449,14 +443,16 @@ export function getWeeklyLoadTrend(
     });
   }
 
+  const { metaById } = getSessionIndex(sessions);
   for (const session of sessions) {
-    const mondayKey = toISODate(getWeekStartMonday(parseISODate(session.date)));
+    const meta = metaById.get(session.id);
+    const mondayKey = meta ? meta.weekStartIso : getCachedWeekStartIso(session.date);
     const bucket = buckets.get(mondayKey);
     if (!bucket) continue;
 
     bucket.sessions += 1;
     bucket.minutes += session.durationMinutes;
-    bucket.load += session.durationMinutes * session.rpe;
+    bucket.load += meta ? meta.load : session.durationMinutes * session.rpe;
     rpeSums.set(mondayKey, (rpeSums.get(mondayKey) ?? 0) + session.rpe);
     for (const st of session.sessionTypes) {
       bucket[st] += 1;
@@ -605,13 +601,17 @@ export function calculateAcwr(
   let maxDiffDays = -1;
   let sessionsIn28d = 0;
 
+  const todayDayIndex = dateToDayIndex(now);
+  const { metaById } = getSessionIndex(sessions);
+
   for (const s of sessions) {
-    const daysAgo = diffDays(s.date, now);
+    const meta = metaById.get(s.id);
+    const daysAgo = todayDayIndex - (meta ? meta.dayIndex : isoDateToDayIndexFast(s.date));
     if (daysAgo < 0) continue;
     if (daysAgo > maxDiffDays) {
       maxDiffDays = daysAgo;
     }
-    const load = getSessionLoad(s);
+    const load = meta ? meta.load : getSessionLoad(s);
     if (daysAgo <= 6) {
       acuteLoad += load;
     }
@@ -854,18 +854,18 @@ export interface WeeklySessionGroup {
 }
 
 export function groupSessionsByWeek(sessions: TrainingSession[]): WeeklySessionGroup[] {
-  const sorted = [...sessions].sort((a, b) =>
-    b.date !== a.date ? b.date.localeCompare(a.date) : b.createdAt.localeCompare(a.createdAt)
-  );
+  const sorted = [...sessions].sort(compareSessionsDesc);
 
   const groups = new Map<string, WeeklySessionGroup>();
+  const { metaById } = getSessionIndex(sessions);
 
   for (const s of sorted) {
-    const monday = getWeekStartMonday(parseISODate(s.date));
-    const weekStart = toISODate(monday);
+    const meta = metaById.get(s.id);
+    const weekStart = meta ? meta.weekStartIso : getCachedWeekStartIso(s.date);
     let group = groups.get(weekStart);
 
     if (!group) {
+      const monday = parseISODate(weekStart);
       const sunday = addDays(monday, 6);
       const rangeLabel = `${monday.getDate()}.${monday.getMonth() + 1}.–${sunday.getDate()}.${sunday.getMonth() + 1}.`;
       group = {
@@ -881,7 +881,7 @@ export function groupSessionsByWeek(sessions: TrainingSession[]): WeeklySessionG
 
     group.sessions.push(s);
     group.totalMinutes += s.durationMinutes;
-    group.totalLoad += getSessionLoad(s);
+    group.totalLoad += meta ? meta.load : getSessionLoad(s);
   }
 
   return Array.from(groups.values());

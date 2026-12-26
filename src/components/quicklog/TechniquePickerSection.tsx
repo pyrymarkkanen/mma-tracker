@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronUp, Plus, Search, X } from 'lucide-react';
 import { Technique, Topic, TrainingSession } from '../../types/training';
 import { CustomSelect } from '../CustomSelect';
@@ -18,7 +18,7 @@ interface TechniquePickerSectionProps {
 
 const INITIAL_TECH_LIMIT = 14;
 
-export const TechniquePickerSection: React.FC<TechniquePickerSectionProps> = ({
+export const TechniquePickerSection: React.FC<TechniquePickerSectionProps> = React.memo(({
   techniques,
   topics,
   sessions,
@@ -30,6 +30,7 @@ export const TechniquePickerSection: React.FC<TechniquePickerSectionProps> = ({
   onCreateTechnique,
 }) => {
   const [techSearch, setTechSearch] = useState('');
+  const deferredTechSearch = useDeferredValue(techSearch);
   const [showAllTechs, setShowAllTechs] = useState(false);
   const [showNewTech, setShowNewTech] = useState(false);
   const [newTechName, setNewTechName] = useState('');
@@ -71,15 +72,24 @@ export const TechniquePickerSection: React.FC<TechniquePickerSectionProps> = ({
     return info;
   }, [sessions]);
 
+  const normalizedSearchMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const tech of techniques) {
+      map.set(
+        tech.id,
+        normalizeSearchText(`${tech.name} ${tech.positionTag ?? ''} ${topicMap.get(tech.topicId)?.name ?? ''}`)
+      );
+    }
+    return map;
+  }, [techniques, topicMap]);
+
   const visibleTechniques = useMemo(() => {
-    const query = normalizeSearchText(techSearch.trim());
+    const query = normalizeSearchText(deferredTechSearch.trim());
     const selectedSet = new Set(techniqueIds);
 
     const filtered = techniques.filter((tech) => {
       if (query) {
-        const hay = normalizeSearchText(
-          `${tech.name} ${tech.positionTag ?? ''} ${topicMap.get(tech.topicId)?.name ?? ''}`
-        );
+        const hay = normalizedSearchMap.get(tech.id) ?? '';
         return hay.includes(query);
       }
       if (topicIds.length > 0) {
@@ -97,7 +107,7 @@ export const TechniquePickerSection: React.FC<TechniquePickerSectionProps> = ({
       const bStats = techRecencyAndCount.get(b.id);
       const aDate = aStats?.lastDate ?? '';
       const bDate = bStats?.lastDate ?? '';
-      if (aDate !== bDate) return bDate.localeCompare(aDate);
+      if (aDate !== bDate) return bDate < aDate ? -1 : 1;
 
       const aCount = aStats?.count ?? 0;
       const bCount = bStats?.count ?? 0;
@@ -105,12 +115,12 @@ export const TechniquePickerSection: React.FC<TechniquePickerSectionProps> = ({
 
       return a.name.localeCompare(b.name, 'fi');
     });
-  }, [techniques, topicIds, techniqueIds, techSearch, topicMap, techRecencyAndCount]);
+  }, [techniques, topicIds, techniqueIds, deferredTechSearch, normalizedSearchMap, techRecencyAndCount]);
 
   const displayedTechniques = useMemo(() => {
-    if (techSearch.trim() !== '' || showAllTechs) return visibleTechniques;
+    if (deferredTechSearch.trim() !== '' || showAllTechs) return visibleTechniques;
     return visibleTechniques.slice(0, INITIAL_TECH_LIMIT);
-  }, [visibleTechniques, techSearch, showAllTechs]);
+  }, [visibleTechniques, deferredTechSearch, showAllTechs]);
 
   const handleSubmitNewTech = () => {
     const trimmed = newTechName.trim();
@@ -298,4 +308,5 @@ export const TechniquePickerSection: React.FC<TechniquePickerSectionProps> = ({
       )}
     </div>
   );
-};
+});
+TechniquePickerSection.displayName = 'TechniquePickerSection';

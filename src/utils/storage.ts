@@ -16,18 +16,34 @@ import {
 } from '../types/training';
 import { calculateWorkoutVolume, countCompletedSets } from './gymAnalytics';
 import { sanitizePreferences } from './preferences';
+import { compareSessionsDesc } from './sessionIndex';
 import { normalizeTechniqueStanceFields, sanitizeRelatedIds } from './stance';
 
 export const STORAGE_KEY = 'reflexion_data_v1';
+const STORAGE_SIG_KEY = 'reflexion_data_v1_sig';
 export const QUICKLOG_DRAFT_STORAGE_KEY = 'reflexion_quicklog_draft_v1';
 export const ACTIVE_GYM_DRAFT_STORAGE_KEY = 'reflexion_active_gym_v1';
 export const LOCAL_CACHE_CLEARED_EVENT = 'reflexion:clear-local-cache';
+
+function computeFastHash(input: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+function makeTrustedSig(rawJson: string): string {
+  return `v1:${rawJson.length}:${computeFastHash(rawJson)}`;
+}
 
 export function clearLocalDrafts(): void {
   try {
     if (typeof window === 'undefined') return;
     window.localStorage.removeItem(QUICKLOG_DRAFT_STORAGE_KEY);
     window.localStorage.removeItem(ACTIVE_GYM_DRAFT_STORAGE_KEY);
+    window.localStorage.removeItem(STORAGE_SIG_KEY);
     window.dispatchEvent(new Event(LOCAL_CACHE_CLEARED_EVENT));
   } catch {
     // Ignore storage errors in restricted browser modes
@@ -353,15 +369,34 @@ export function loadAppData(): AppData {
       return createInitialAppData();
     }
     const parsed: unknown = JSON.parse(raw);
+    const savedSig = window.localStorage.getItem(STORAGE_SIG_KEY);
+    if (
+      savedSig &&
+      savedSig === makeTrustedSig(raw) &&
+      isRecord(parsed) &&
+      parsed.version === 1 &&
+      Array.isArray(parsed.topics) &&
+      Array.isArray(parsed.techniques) &&
+      Array.isArray(parsed.sessions)
+    ) {
+      return parsed as unknown as AppData;
+    }
     return validateAppData(parsed);
   } catch {
+    try {
+      window.localStorage.removeItem(STORAGE_SIG_KEY);
+    } catch {
+      // Ignore storage errors
+    }
     return createInitialAppData();
   }
 }
 
 export function saveAppData(data: AppData): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    const serialized = JSON.stringify(data);
+    window.localStorage.setItem(STORAGE_KEY, serialized);
+    window.localStorage.setItem(STORAGE_SIG_KEY, makeTrustedSig(serialized));
   } catch {
     // Ignore storage quota errors in restricted browser modes
   }
@@ -421,9 +456,7 @@ export function exportSessionsCsv(data: AppData): string {
     'Volyymi (kg)',
   ];
 
-  const sorted = [...data.sessions].sort((a, b) =>
-    b.date !== a.date ? b.date.localeCompare(a.date) : b.createdAt.localeCompare(a.createdAt)
-  );
+  const sorted = [...data.sessions].sort(compareSessionsDesc);
 
   const lines = [headers.map(escapeCsvCell).join(';')];
   for (const session of sorted) {

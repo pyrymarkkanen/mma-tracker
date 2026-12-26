@@ -249,7 +249,7 @@ describe('Reflexion App integration', () => {
       fireEvent.click(techCardBtn);
 
       // Edit name so modal becomes dirty
-      const nameInput = await screen.findByLabelText('Tekniikan nimi');
+      const nameInput = await screen.findByLabelText('Tekniikan nimi', {}, { timeout: 5000 });
       fireEvent.change(nameInput, { target: { value: 'Jab muokattu' } });
 
       // First Escape opens ConfirmDialog

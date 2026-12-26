@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useTraining } from '../../context/TrainingContext';
+import { useTrainingData } from '../../context/TrainingContext';
 import { useTabDirection } from '../../hooks/useTabDirection';
 import { QuickLogPreselect, TimeRange, TrainingSession } from '../../types/training';
 import {
@@ -87,7 +87,7 @@ export const TrendsPanel: React.FC<TrendsPanelProps> = ({
   onOpenTechniques,
   onOpenExerciseDetail,
 }) => {
-  const { data } = useTraining();
+  const { data } = useTrainingData();
   const [topicMetric, setTopicMetric] = useState<'sessions' | 'minutes'>(() =>
     loadSavedTopicMetric()
   );

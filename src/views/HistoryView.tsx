@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -17,8 +17,12 @@ import { SegmentedControl } from '../components/SegmentedControl';
 import { SessionCard } from '../components/SessionCard';
 import { SmoothCollapse } from '../components/SmoothCollapse';
 import { useAuth } from '../context/AuthContext';
-import { useGymWorkout } from '../context/GymWorkoutContext';
-import { useTraining } from '../context/TrainingContext';
+import { useGymWorkoutState } from '../context/GymWorkoutContext';
+import {
+  useSyncStatus,
+  useTrainingActions,
+  useTrainingData,
+} from '../context/TrainingContext';
 import { useTabDirection } from '../hooks/useTabDirection';
 import {
   QuickLogPreselect,
@@ -37,6 +41,7 @@ import {
 } from '../utils/analytics';
 import { isGymSession, isMmaSession } from '../utils/gymAnalytics';
 import { shouldSkipMotion } from '../utils/motion';
+import { compareSessionsDesc } from '../utils/sessionIndex';
 
 interface HistoryViewProps {
   onEditSession: (session: TrainingSession) => void;
@@ -117,11 +122,14 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   onOpenExerciseDetail,
 }) => {
   const { user } = useAuth();
-  const { data, deleteSession, syncStatus, hasPendingChanges, syncNow } = useTraining();
-  const { activeWorkout, startCopyFromSession } = useGymWorkout();
+  const { data, topicMap, techMap } = useTrainingData();
+  const { deleteSession } = useTrainingActions();
+  const { syncStatus, hasPendingChanges, syncNow } = useSyncStatus();
+  const { activeWorkout, startCopyFromSession } = useGymWorkoutState();
 
   const initialFilters = useMemo(() => loadSavedHistoryState(), []);
   const [search, setSearch] = useState(initialFilters.search);
+  const deferredSearch = useDeferredValue(search);
   const [topicFilter, setTopicFilter] = useState<string>(initialFilters.topicFilter);
   const [typeFilter, setTypeFilter] = useState<SessionType | 'all'>(initialFilters.typeFilter);
   const [quickRange, setQuickRange] = useState<HistoryQuickRange>(initialFilters.quickRange);
@@ -196,23 +204,24 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   }, [search, topicFilter, typeFilter, quickRange, categoryFilter]);
 
   useEffect(() => {
-    try {
-      const payload: SavedHistoryState = {
-        search,
-        topicFilter,
-        typeFilter,
-        quickRange,
-        categoryFilter,
-        visibleLimit,
-      };
-      window.sessionStorage.setItem(HISTORY_STATE_KEY, JSON.stringify(payload));
-    } catch {
-      // Ignore storage errors
-    }
+    const tid = window.setTimeout(() => {
+      try {
+        const payload: SavedHistoryState = {
+          search,
+          topicFilter,
+          typeFilter,
+          quickRange,
+          categoryFilter,
+          visibleLimit,
+        };
+        window.sessionStorage.setItem(HISTORY_STATE_KEY, JSON.stringify(payload));
+      } catch {
+        // Ignore storage errors
+      }
+    }, 200);
+    return () => window.clearTimeout(tid);
   }, [search, topicFilter, typeFilter, quickRange, categoryFilter, visibleLimit]);
 
-  const topicMap = useMemo(() => new Map(data.topics.map((t) => [t.id, t])), [data.topics]);
-  const techMap = useMemo(() => new Map(data.techniques.map((t) => [t.id, t])), [data.techniques]);
   const effectiveTopicFilter =
     topicFilter !== 'all' && topicMap.has(topicFilter) ? topicFilter : 'all';
 
@@ -281,8 +290,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   }, [data.sessions, topicMap, techMap, dateLabelCache]);
 
   const filteredSessions = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const ranged = filterSessionsByRange(data.sessions, quickRange, new Date());
+    const q = deferredSearch.trim().toLowerCase();
+    const ranged = filterSessionsByRange(data.sessions, quickRange, parseISODate(todayKey));
     return ranged
       .filter((s) => {
         if (categoryFilter === 'mma' && !isMmaSession(s)) return false;
@@ -295,12 +304,11 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         }
         return true;
       })
-      .sort((a, b) =>
-        b.date !== a.date ? b.date.localeCompare(a.date) : b.createdAt.localeCompare(a.createdAt)
-      );
+      .sort(compareSessionsDesc);
   }, [
     data.sessions,
-    search,
+    deferredSearch,
+    todayKey,
     effectiveTopicFilter,
     typeFilter,
     quickRange,
@@ -570,7 +578,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           const yearSuffix = groupYear !== currentYear ? ` ${groupYear}` : '';
 
           return (
-            <section key={group.weekStart} className="stack-sm">
+            <section key={group.weekStart} className="stack-sm history-week-section">
               <button
                 type="button"
                 className="week-group-mono"

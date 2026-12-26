@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -17,7 +17,7 @@ import {
   useGymWorkoutState,
 } from '../../context/GymWorkoutContext';
 import { formatClock } from '../../context/TimerContext';
-import { useTraining } from '../../context/TrainingContext';
+import { useTrainingData, useTrainingPreferences } from '../../context/TrainingContext';
 import { buildGymExerciseMap } from '../../data/gymExercises';
 import { useElasticOverscroll } from '../../hooks/useElasticOverscroll';
 import {
@@ -30,7 +30,7 @@ import {
   calculateWorkoutVolume,
   countCompletedSets,
   estimateOneRepMax,
-  getExerciseHistory,
+  getHistoricalBest1RmMap,
   getPreviousExerciseSetsMap,
 } from '../../utils/gymAnalytics';
 import { triggerHaptic } from '../../utils/haptics';
@@ -40,8 +40,11 @@ import { CustomSelect } from '../CustomSelect';
 import { acquireBodyScrollLock, hasOpenModal, releaseBodyScrollLock } from '../Modal';
 import { RollingNumber } from '../RollingNumber';
 import { SmoothCollapse } from '../SmoothCollapse';
-import { GymExercisePickerModal } from './GymExercisePickerModal';
 import { GymFinishModal } from './GymFinishModal';
+
+const GymExercisePickerModal = lazy(() =>
+  import('./GymExercisePickerModal').then((m) => ({ default: m.GymExercisePickerModal }))
+);
 
 interface GymWorkoutOverlayProps {
   onOpenExerciseDetail: (exerciseId: string) => void;
@@ -49,6 +52,14 @@ interface GymWorkoutOverlayProps {
 
 const SET_TYPE_CYCLE: GymSetType[] = ['normal', 'warmup', 'drop', 'failure'];
 const REST_PRESETS = [0, 60, 90, 120, 150, 180];
+const DEFAULT_REST_OPTIONS = [
+  { value: '0', label: 'Ei lepoa' },
+  { value: '60', label: '60s' },
+  { value: '90', label: '90s' },
+  { value: '120', label: '2:00' },
+  { value: '150', label: '2:30' },
+  { value: '180', label: '3:00' },
+];
 
 function formatSetSummary(set: GymSet | undefined): string {
   if (!set) return '—';
@@ -241,6 +252,136 @@ interface GymWorkoutExpandedSheetProps {
   onOpenDiscardConfirm: () => void;
 }
 
+interface GymSetRowProps {
+  workoutExId: string;
+  exerciseId: string;
+  set: GymSet;
+  setIdx: number;
+  badgeText: string;
+  prevSet: GymSet | undefined;
+  isJustCompleted: boolean;
+  isPrRow: boolean;
+  isJustPr: boolean;
+  isExiting: boolean;
+  canRemove: boolean;
+  onCycleSetType: (workoutExId: string, set: GymSet) => void;
+  onUpdateSet: (
+    workoutExerciseId: string,
+    setId: string,
+    patch: Partial<Pick<GymSet, 'weightKg' | 'reps' | 'type'>>
+  ) => void;
+  onToggleSetComplete: (workoutExId: string, exerciseId: string, set: GymSet) => void;
+  onRemoveSet: (workoutExId: string, setId: string) => void;
+}
+
+const GymSetRow = React.memo<GymSetRowProps>(({
+  workoutExId,
+  exerciseId,
+  set,
+  setIdx,
+  badgeText,
+  prevSet,
+  isJustCompleted,
+  isPrRow,
+  isJustPr,
+  isExiting,
+  canRemove,
+  onCycleSetType,
+  onUpdateSet,
+  onToggleSetComplete,
+  onRemoveSet,
+}) => {
+  const handleWeightChange = useCallback(
+    (nextWeight: number | null) => {
+      onUpdateSet(workoutExId, set.id, { weightKg: nextWeight });
+    },
+    [onUpdateSet, workoutExId, set.id]
+  );
+
+  return (
+    <div
+      role="row"
+      className={`gym-set-row ${set.completed ? 'is-completed' : ''} ${
+        isJustCompleted ? 'is-just-completed' : ''
+      } ${isPrRow ? 'is-pr-row' : ''} ${isJustPr ? 'is-just-pr' : ''} ${
+        isExiting ? 'is-exiting' : ''
+      } ${set.type !== 'normal' ? `is-type-${set.type}` : ''}`}
+    >
+      <span className="gym-set-row-fill" aria-hidden="true" />
+      <button
+        type="button"
+        className={`gym-set-type-btn type-${set.type}`}
+        onClick={() => onCycleSetType(workoutExId, set)}
+        aria-label={`Sarjan tyyppi: ${badgeText}`}
+        title="Napauta vaihtaaksesi sarjatyyppiä (Normaali / W / D / F)"
+      >
+        {badgeText}
+      </button>
+
+      <span className="gym-set-prev tabular-nums">
+        {isPrRow ? (
+          <span className="gym-live-pr-badge is-sheen">PR</span>
+        ) : (
+          formatSetSummary(prevSet)
+        )}
+      </span>
+
+      <SetWeightInput
+        value={set.weightKg}
+        ariaLabel={`Sarja ${setIdx + 1} paino kg`}
+        placeholder={
+          prevSet?.weightKg !== null && prevSet?.weightKg !== undefined
+            ? String(prevSet.weightKg)
+            : '0'
+        }
+        onChangeValue={handleWeightChange}
+      />
+
+      <input
+        type="text"
+        inputMode="numeric"
+        className="gym-set-input tabular-nums"
+        aria-label={`Sarja ${setIdx + 1} toistot`}
+        placeholder={
+          prevSet?.reps !== null && prevSet?.reps !== undefined ? String(prevSet.reps) : '0'
+        }
+        value={set.reps === null ? '' : String(set.reps)}
+        onChange={(e) =>
+          onUpdateSet(workoutExId, set.id, {
+            reps: parseIntInput(e.target.value),
+          })
+        }
+      />
+
+      <div className="gym-set-actions-cell">
+        <button
+          type="button"
+          className={`gym-set-check-btn ${set.completed ? 'checked' : ''} ${
+            isJustCompleted ? 'is-just-completed' : ''
+          }`}
+          onClick={() => onToggleSetComplete(workoutExId, exerciseId, set)}
+          aria-pressed={set.completed}
+          aria-label={`Kuittaa sarja ${setIdx + 1} tehdyksi`}
+        >
+          <span className="gym-set-check-icon">
+            <Check size={15} strokeWidth={2.6} />
+          </span>
+        </button>
+        {canRemove && (
+          <button
+            type="button"
+            className="gym-set-remove-btn"
+            onClick={() => onRemoveSet(workoutExId, set.id)}
+            aria-label={`Poista sarja ${setIdx + 1}`}
+          >
+            <X size={12} />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+});
+
 const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
   activeWorkout,
   isClosing,
@@ -355,80 +496,91 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
     };
   }, []);
 
-  const handleToggleSetComplete = (workoutExId: string, exerciseId: string, set: GymSet) => {
-    const willComplete = !set.completed;
-    toggleSetComplete(workoutExId, set.id);
+  const exercisesRef = useRef(activeWorkout.exercises);
+  exercisesRef.current = activeWorkout.exercises;
+  const historicalBestRef = useRef(historicalBestByExercise);
+  historicalBestRef.current = historicalBestByExercise;
 
-    if (!willComplete) {
-      return;
-    }
+  const handleToggleSetComplete = useCallback(
+    (workoutExId: string, exerciseId: string, set: GymSet) => {
+      const willComplete = !set.completed;
+      toggleSetComplete(workoutExId, set.id);
 
-    let isLivePr = false;
-    if (set.type !== 'warmup' && (set.weightKg ?? 0) > 0 && (set.reps ?? 0) > 0) {
-      const candidate = estimateOneRepMax(set.weightKg ?? 0, set.reps ?? 0);
-      const historicalBest = historicalBestByExercise.get(exerciseId) ?? 0;
-      if (historicalBest > 0 && candidate > historicalBest) {
-        let bestInCurrentWorkout = 0;
-        for (const ex of activeWorkout.exercises) {
-          if (ex.exerciseId !== exerciseId) continue;
-          for (const other of ex.sets) {
-            if (other.id === set.id || !other.completed || other.type === 'warmup') continue;
-            if ((other.weightKg ?? 0) > 0 && (other.reps ?? 0) > 0) {
-              bestInCurrentWorkout = Math.max(
-                bestInCurrentWorkout,
-                estimateOneRepMax(other.weightKg ?? 0, other.reps ?? 0)
-              );
+      if (!willComplete) {
+        return;
+      }
+
+      let isLivePr = false;
+      if (set.type !== 'warmup' && (set.weightKg ?? 0) > 0 && (set.reps ?? 0) > 0) {
+        const candidate = estimateOneRepMax(set.weightKg ?? 0, set.reps ?? 0);
+        const historicalBest = historicalBestRef.current.get(exerciseId) ?? 0;
+        if (historicalBest > 0 && candidate > historicalBest) {
+          let bestInCurrentWorkout = 0;
+          for (const ex of exercisesRef.current) {
+            if (ex.exerciseId !== exerciseId) continue;
+            for (const other of ex.sets) {
+              if (other.id === set.id || !other.completed || other.type === 'warmup') continue;
+              if ((other.weightKg ?? 0) > 0 && (other.reps ?? 0) > 0) {
+                bestInCurrentWorkout = Math.max(
+                  bestInCurrentWorkout,
+                  estimateOneRepMax(other.weightKg ?? 0, other.reps ?? 0)
+                );
+              }
             }
           }
-        }
-        if (candidate > bestInCurrentWorkout) {
-          isLivePr = true;
+          if (candidate > bestInCurrentWorkout) {
+            isLivePr = true;
+          }
         }
       }
-    }
 
-    if (isLivePr) {
-      triggerHaptic('success');
+      if (isLivePr) {
+        triggerHaptic('success');
+        if (!shouldSkipMotion()) {
+          setJustPrSetId(set.id);
+          if (prTimerRef.current !== null) window.clearTimeout(prTimerRef.current);
+          prTimerRef.current = window.setTimeout(() => {
+            setJustPrSetId(null);
+            prTimerRef.current = null;
+          }, 900);
+        }
+      } else {
+        triggerHaptic('tap');
+      }
+
       if (!shouldSkipMotion()) {
-        setJustPrSetId(set.id);
-        if (prTimerRef.current !== null) window.clearTimeout(prTimerRef.current);
-        prTimerRef.current = window.setTimeout(() => {
-          setJustPrSetId(null);
-          prTimerRef.current = null;
-        }, 900);
+        setJustCompletedSetId(set.id);
+        if (completedTimerRef.current !== null) window.clearTimeout(completedTimerRef.current);
+        completedTimerRef.current = window.setTimeout(() => {
+          setJustCompletedSetId(null);
+          completedTimerRef.current = null;
+        }, 520);
       }
-    } else {
-      triggerHaptic('tap');
-    }
+    },
+    [toggleSetComplete]
+  );
 
-    if (!shouldSkipMotion()) {
-      setJustCompletedSetId(set.id);
-      if (completedTimerRef.current !== null) window.clearTimeout(completedTimerRef.current);
-      completedTimerRef.current = window.setTimeout(() => {
-        setJustCompletedSetId(null);
-        completedTimerRef.current = null;
-      }, 520);
-    }
-  };
-
-  const handleRemoveSet = (workoutExId: string, setId: string) => {
-    if (shouldSkipMotion()) {
-      removeSet(workoutExId, setId);
-      return;
-    }
-    if (removeTimersRef.current.has(setId)) return;
-    setExitingSetIds((prev) => new Set(prev).add(setId));
-    const tid = window.setTimeout(() => {
-      removeTimersRef.current.delete(setId);
-      removeSet(workoutExId, setId);
-      setExitingSetIds((prev) => {
-        const next = new Set(prev);
-        next.delete(setId);
-        return next;
-      });
-    }, 180);
-    removeTimersRef.current.set(setId, tid);
-  };
+  const handleRemoveSet = useCallback(
+    (workoutExId: string, setId: string) => {
+      if (shouldSkipMotion()) {
+        removeSet(workoutExId, setId);
+        return;
+      }
+      if (removeTimersRef.current.has(setId)) return;
+      setExitingSetIds((prev) => new Set(prev).add(setId));
+      const tid = window.setTimeout(() => {
+        removeTimersRef.current.delete(setId);
+        removeSet(workoutExId, setId);
+        setExitingSetIds((prev) => {
+          const next = new Set(prev);
+          next.delete(setId);
+          return next;
+        });
+      }, 180);
+      removeTimersRef.current.set(setId, tid);
+    },
+    [removeSet]
+  );
   const completedSets = countCompletedSets({
     name: activeWorkout.name,
     exercises: activeWorkout.exercises,
@@ -520,11 +672,14 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
     }
   };
 
-  const handleCycleSetType = (workoutExId: string, set: GymSet) => {
-    const idx = SET_TYPE_CYCLE.indexOf(set.type);
-    const nextType = SET_TYPE_CYCLE[(idx + 1) % SET_TYPE_CYCLE.length];
-    updateSet(workoutExId, set.id, { type: nextType });
-  };
+  const handleCycleSetType = useCallback(
+    (workoutExId: string, set: GymSet) => {
+      const idx = SET_TYPE_CYCLE.indexOf(set.type);
+      const nextType = SET_TYPE_CYCLE[(idx + 1) % SET_TYPE_CYCLE.length];
+      updateSet(workoutExId, set.id, { type: nextType });
+    },
+    [updateSet]
+  );
 
   return (
     <div
@@ -649,17 +804,14 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
                             title="Lepoaika sarjojen välillä"
                             value={String(ex.restSeconds)}
                             onChange={(val) => setExerciseRestSeconds(ex.id, Number(val))}
-                            options={[
-                              ...(!REST_PRESETS.includes(ex.restSeconds)
-                                ? [{ value: String(ex.restSeconds), label: `Lepo ${ex.restSeconds}s` }]
-                                : []),
-                              { value: '0', label: 'Ei lepoa' },
-                              { value: '60', label: '60s' },
-                              { value: '90', label: '90s' },
-                              { value: '120', label: '2:00' },
-                              { value: '150', label: '2:30' },
-                              { value: '180', label: '3:00' },
-                            ]}
+                            options={
+                              REST_PRESETS.includes(ex.restSeconds)
+                                ? DEFAULT_REST_OPTIONS
+                                : [
+                                    { value: String(ex.restSeconds), label: `Lepo ${ex.restSeconds}s` },
+                                    ...DEFAULT_REST_OPTIONS,
+                                  ]
+                            }
                           />
 
                           <button
@@ -719,96 +871,24 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
                           const isExiting = exitingSetIds.has(set.id);
 
                           return (
-                            <div
+                            <GymSetRow
                               key={set.id}
-                              role="row"
-                              className={`gym-set-row ${set.completed ? 'is-completed' : ''} ${
-                                isJustCompleted ? 'is-just-completed' : ''
-                              } ${isPrRow ? 'is-pr-row' : ''} ${isJustPr ? 'is-just-pr' : ''} ${
-                                isExiting ? 'is-exiting' : ''
-                              } ${set.type !== 'normal' ? `is-type-${set.type}` : ''}`}
-                            >
-                              <span
-                                className="gym-set-row-fill"
-                                aria-hidden="true"
-                              />
-                              <button
-                                type="button"
-                                className={`gym-set-type-btn type-${set.type}`}
-                                onClick={() => handleCycleSetType(ex.id, set)}
-                                aria-label={`Sarjan tyyppi: ${badgeText}`}
-                                title="Napauta vaihtaaksesi sarjatyyppiä (Normaali / W / D / F)"
-                              >
-                                {badgeText}
-                              </button>
-
-                              <span className="gym-set-prev tabular-nums">
-                                {isPrRow ? (
-                                  <span className="gym-live-pr-badge is-sheen">PR</span>
-                                ) : (
-                                  formatSetSummary(prevSet)
-                                )}
-                              </span>
-
-                              <SetWeightInput
-                                value={set.weightKg}
-                                ariaLabel={`Sarja ${setIdx + 1} paino kg`}
-                                placeholder={
-                                  prevSet?.weightKg !== null && prevSet?.weightKg !== undefined
-                                    ? String(prevSet.weightKg)
-                                    : '0'
-                                }
-                                onChangeValue={(nextWeight) =>
-                                  updateSet(ex.id, set.id, {
-                                    weightKg: nextWeight,
-                                  })
-                                }
-                              />
-
-                              <input
-                                type="text"
-                                inputMode="numeric"
-                                className="gym-set-input tabular-nums"
-                                aria-label={`Sarja ${setIdx + 1} toistot`}
-                                placeholder={
-                                  prevSet?.reps !== null && prevSet?.reps !== undefined
-                                    ? String(prevSet.reps)
-                                    : '0'
-                                }
-                                value={set.reps === null ? '' : String(set.reps)}
-                                onChange={(e) =>
-                                  updateSet(ex.id, set.id, {
-                                    reps: parseIntInput(e.target.value),
-                                  })
-                                }
-                              />
-
-                              <div className="gym-set-actions-cell">
-                                <button
-                                  type="button"
-                                  className={`gym-set-check-btn ${set.completed ? 'checked' : ''} ${
-                                    isJustCompleted ? 'is-just-completed' : ''
-                                  }`}
-                                  onClick={() => handleToggleSetComplete(ex.id, ex.exerciseId, set)}
-                                  aria-pressed={set.completed}
-                                  aria-label={`Kuittaa sarja ${setIdx + 1} tehdyksi`}
-                                >
-                                  <span className="gym-set-check-icon">
-                                    <Check size={15} strokeWidth={2.6} />
-                                  </span>
-                                </button>
-                                {ex.sets.length > 1 && (
-                                  <button
-                                    type="button"
-                                    className="gym-set-remove-btn"
-                                    onClick={() => handleRemoveSet(ex.id, set.id)}
-                                    aria-label={`Poista sarja ${setIdx + 1}`}
-                                  >
-                                    <X size={12} />
-                                  </button>
-                                )}
-                              </div>
-                            </div>
+                              workoutExId={ex.id}
+                              exerciseId={ex.exerciseId}
+                              set={set}
+                              setIdx={setIdx}
+                              badgeText={badgeText}
+                              prevSet={prevSet}
+                              isJustCompleted={isJustCompleted}
+                              isPrRow={isPrRow}
+                              isJustPr={isJustPr}
+                              isExiting={isExiting}
+                              canRemove={ex.sets.length > 1}
+                              onCycleSetType={handleCycleSetType}
+                              onUpdateSet={updateSet}
+                              onToggleSetComplete={handleToggleSetComplete}
+                              onRemoveSet={handleRemoveSet}
+                            />
                           );
                         })}
                       </div>
@@ -858,7 +938,8 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
 export const GymWorkoutOverlay: React.FC<GymWorkoutOverlayProps> = ({
   onOpenExerciseDetail,
 }) => {
-  const { data, preferences } = useTraining();
+  const { data } = useTrainingData();
+  const preferences = useTrainingPreferences();
   const {
     activeWorkout,
     displayMode,
@@ -879,8 +960,13 @@ export const GymWorkoutOverlay: React.FC<GymWorkoutOverlayProps> = ({
   } = useGymWorkoutState();
 
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerMounted, setPickerMounted] = useState(false);
   const [finishOpen, setFinishOpen] = useState(false);
   const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
+
+  useEffect(() => {
+    if (pickerOpen) setPickerMounted(true);
+  }, [pickerOpen]);
 
   const exerciseMap = useMemo(
     () => buildGymExerciseMap(preferences.customGymExercises),
@@ -902,20 +988,12 @@ export const GymWorkoutOverlay: React.FC<GymWorkoutOverlayProps> = ({
   }, [activeExerciseIdsKey, data.sessions, editingSessionId]);
 
   const historicalBestByExercise = useMemo(() => {
-    const map = new Map<string, number>();
-    if (!activeExerciseIdsKey) return map;
-    const baseSessions = editingSessionId
-      ? data.sessions.filter((s) => s.id !== editingSessionId)
-      : data.sessions;
-    for (const exId of activeExerciseIdsKey.split('|')) {
-      const entries = getExerciseHistory(baseSessions, exId);
-      let best = 0;
-      for (const entry of entries) {
-        if (entry.bestEstimated1RM > best) best = entry.bestEstimated1RM;
-      }
-      map.set(exId, best);
-    }
-    return map;
+    if (!activeExerciseIdsKey) return new Map<string, number>();
+    return getHistoricalBest1RmMap(
+      data.sessions,
+      activeExerciseIdsKey.split('|'),
+      editingSessionId
+    );
   }, [activeExerciseIdsKey, data.sessions, editingSessionId]);
 
   const isExpanded = Boolean(activeWorkout && displayMode === 'expanded');
@@ -1026,12 +1104,16 @@ export const GymWorkoutOverlay: React.FC<GymWorkoutOverlayProps> = ({
 
       {isExpanded && activeWorkout && (
         <>
-          <GymExercisePickerModal
-            open={pickerOpen}
-            onClose={() => setPickerOpen(false)}
-            onSelect={addExercise}
-            excludeExerciseIds={activeWorkout.exercises.map((e) => e.exerciseId)}
-          />
+          {pickerMounted && (
+            <Suspense fallback={null}>
+              <GymExercisePickerModal
+                open={pickerOpen}
+                onClose={() => setPickerOpen(false)}
+                onSelect={addExercise}
+                excludeExerciseIds={activeWorkout.exercises.map((e) => e.exerciseId)}
+              />
+            </Suspense>
+          )}
 
           <GymFinishModal open={finishOpen} onClose={() => setFinishOpen(false)} />
 

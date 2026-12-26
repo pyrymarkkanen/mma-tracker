@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Edit3, PlusCircle, X } from 'lucide-react';
 import { SmoothCollapse } from './SmoothCollapse';
-import { useTraining } from '../context/TrainingContext';
+import { useTrainingData } from '../context/TrainingContext';
 import { SESSION_TYPE_LABELS, TrainingSession } from '../types/training';
 import {
   formatFiDate,
@@ -50,7 +50,7 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = React.memo(({
   onSelectDayLog,
   onEditSession,
 }) => {
-  const { data } = useTraining();
+  const { topicMap, techMap } = useTrainingData();
   const [todayStr, setTodayStr] = useState(() => toISODate(new Date()));
   const weeks = useMemo(
     () => getHeatmapData(sessions, 12, parseISODate(todayStr)),
@@ -83,9 +83,6 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = React.memo(({
     document.addEventListener('visibilitychange', handleVisibility);
     return () => document.removeEventListener('visibilitychange', handleVisibility);
   }, []);
-
-  const topicMap = useMemo(() => new Map(data.topics.map((t) => [t.id, t])), [data.topics]);
-  const techMap = useMemo(() => new Map(data.techniques.map((t) => [t.id, t])), [data.techniques]);
 
   const { cellMap, orderedDates, coordMap, formattedDateMap } = useMemo(() => {
     const map = new Map<string, HeatmapCell>();

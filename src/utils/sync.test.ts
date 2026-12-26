@@ -1532,4 +1532,155 @@ describe('sync merge engine', () => {
     ]);
     expect(fallbacks).toEqual(['technique_stances']);
   });
+
+  it('pushes topics, techniques, training_sessions, and user_preferences concurrently in pushSyncPlan', async () => {
+    const resolvers: Array<() => void> = [];
+    const startedTables: string[] = [];
+
+    const waitForAll = () =>
+      new Promise<{ error: null }>((resolve) => {
+        resolvers.push(() => resolve({ error: null }));
+        if (resolvers.length === 4) {
+          resolvers.forEach((fn) => fn());
+        }
+      });
+
+    const client = {
+      from: (table: string) => ({
+        upsert: () => {
+          startedTables.push(table);
+          return waitForAll();
+        },
+      }),
+    } as unknown as SupabaseClient;
+
+    await pushSyncPlan(client, USER_ID, {
+      topicsToUpsert: [
+        {
+          user_id: USER_ID,
+          id: 't1',
+          name: 'Nyrkkeily',
+          color: '#E6392E',
+          category: 'mma',
+          sort_order: 0,
+          updated_at: '2026-12-20T10:00:00.000Z',
+          deleted_at: null,
+        },
+      ],
+      techniquesToUpsert: [
+        {
+          user_id: USER_ID,
+          id: 'tech-1',
+          name: 'Jab',
+          topic_id: 't1',
+          proficiency: 'go_to',
+          notes: '',
+          created_at: '2026-12-20T10:00:00.000Z',
+          updated_at: '2026-12-20T10:00:00.000Z',
+          deleted_at: null,
+        },
+      ],
+      sessionsToUpsert: [
+        {
+          user_id: USER_ID,
+          id: 's-1',
+          date: '2026-12-20',
+          duration_minutes: 60,
+          rpe: 7,
+          session_types: ['technique'],
+          topic_ids: ['t1'],
+          technique_ids: ['tech-1'],
+          notes: '',
+          created_at: '2026-12-20T10:00:00.000Z',
+          updated_at: '2026-12-20T10:00:00.000Z',
+          deleted_at: null,
+        },
+      ],
+      topicsToSoftDelete: [],
+      techniquesToSoftDelete: [],
+      sessionsToSoftDelete: [],
+      preferencesToUpsert: {
+        user_id: USER_ID,
+        weekly_goal_mode: 'sessions',
+        weekly_goal_sessions: 3,
+        weekly_goal_minutes: 180,
+        focus_technique_ids: [],
+        templates: [],
+        custom_timer_presets: [],
+        dismissed_proficiency_nudges: {},
+        updated_at: '2026-12-20T10:00:00.000Z',
+      },
+    });
+
+    expect(startedTables.sort()).toEqual([
+      'techniques',
+      'topics',
+      'training_sessions',
+      'user_preferences',
+    ]);
+  });
+
+  it('caches schema fallback hints per SupabaseClient and resets them on forceFull', async () => {
+    let stanceProbeCount = 0;
+
+    const client = {
+      from: (table: string) => ({
+        select: () => ({
+          eq: () => ({
+            order: () => ({
+              range: () => Promise.resolve({ data: [], error: null }),
+            }),
+            maybeSingle: () => Promise.resolve({ data: null, error: null }),
+          }),
+        }),
+        upsert: (rows: unknown) => {
+          if (table === 'techniques') {
+            const first = (rows as Array<Record<string, unknown>>)[0];
+            if ('stance_aware' in first) {
+              stanceProbeCount += 1;
+              return Promise.resolve({
+                error: { code: 'PGRST204', message: 'Could not find column stance_aware' },
+              });
+            }
+          }
+          return Promise.resolve({ error: null });
+        },
+      }),
+    } as unknown as SupabaseClient;
+
+    const localData: AppData = {
+      version: 1,
+      topics: [],
+      techniques: [
+        {
+          id: 'tech-jab',
+          name: 'Jab',
+          topicId: 'topic-boxing',
+          proficiency: 'go_to',
+          notes: '',
+          stanceAware: true,
+          stances: {
+            orthodox: { proficiency: 'go_to', notes: '' },
+            southpaw: { proficiency: 'learning', notes: '' },
+          },
+          createdAt: '2026-12-20T10:00:00.000Z',
+        },
+      ],
+      sessions: [],
+    };
+    const meta = createEmptySyncMeta();
+    meta.techniqueUpdatedAt['tech-jab'] = '2026-12-20T10:00:00.000Z';
+
+    // First sync discovers missing stance columns and caches the hint.
+    await syncWithSupabase(client, USER_ID, localData, meta);
+    expect(stanceProbeCount).toBe(1);
+
+    // Second sync reuses cached hint without re-probing stance columns.
+    await syncWithSupabase(client, USER_ID, localData, meta);
+    expect(stanceProbeCount).toBe(1);
+
+    // forceFull clears the cache so the client re-probes after migrations.
+    await syncWithSupabase(client, USER_ID, localData, meta, undefined, { forceFull: true });
+    expect(stanceProbeCount).toBe(2);
+  });
 });

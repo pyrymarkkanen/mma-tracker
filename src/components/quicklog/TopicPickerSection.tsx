@@ -18,7 +18,7 @@ interface TopicPickerSectionProps {
   onCreateTopic: (name: string, color: string, category: TopicCategory) => void;
 }
 
-export const TopicPickerSection: React.FC<TopicPickerSectionProps> = ({
+export const TopicPickerSection: React.FC<TopicPickerSectionProps> = React.memo(({
   topics,
   selectedTopicIds,
   topicError,
@@ -154,4 +154,5 @@ export const TopicPickerSection: React.FC<TopicPickerSectionProps> = ({
       )}
     </fieldset>
   );
-};
+});
+TopicPickerSection.displayName = 'TopicPickerSection';

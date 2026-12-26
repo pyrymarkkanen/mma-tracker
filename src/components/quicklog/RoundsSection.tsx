@@ -20,7 +20,7 @@ const ROUND_PRESETS = [
   { rounds: 6, minutes: 6, label: '6×6 min' },
 ];
 
-export const RoundsSection: React.FC<RoundsSectionProps> = ({
+export const RoundsSection: React.FC<RoundsSectionProps> = React.memo(({
   expanded,
   sparringRoundsInput,
   roundDurationInput,
@@ -146,4 +146,5 @@ export const RoundsSection: React.FC<RoundsSectionProps> = ({
       )}
     </div>
   );
-};
+});
+RoundsSection.displayName = 'RoundsSection';

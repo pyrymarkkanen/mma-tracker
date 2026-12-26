@@ -8,6 +8,11 @@ import {
   TrainingSession,
 } from '../types/training';
 import { addDays, diffDays, formatDecimalFi, getWeekStartMonday, parseISODate, toISODate } from './analytics';
+import {
+  getCachedWeekStartIso,
+  getGymHistoryIndex,
+  getSessionIndex,
+} from './sessionIndex';
 
 export const MAX_PINNED_GYM_EXERCISES = 5;
 
@@ -109,91 +114,8 @@ export function getExerciseHistory(
   sessions: TrainingSession[],
   exerciseId: string
 ): ExerciseHistoryEntry[] {
-  const entries: ExerciseHistoryEntry[] = [];
-
-  for (const session of sessions) {
-    if (!session.gymWorkout) continue;
-    const matchingExercises = session.gymWorkout.exercises.filter(
-      (ex) => ex.exerciseId === exerciseId
-    );
-    if (matchingExercises.length === 0) continue;
-
-    const completedSets = matchingExercises.flatMap((ex) => ex.sets.filter((s) => s.completed));
-    if (completedSets.length === 0) continue;
-
-    let totalVolume = 0;
-    let bestEstimated1RM = 0;
-    let heaviestWeight = 0;
-    let heaviestSet: { weightKg: number; reps: number } | null = null;
-    let bestSetVolume = 0;
-    let topSet: TopSetSummary | null = null;
-    let bodyweightBestSet: TopSetSummary | null = null;
-
-    for (const set of completedSets) {
-      const vol = calculateSetVolume(set);
-      totalVolume += vol;
-
-      if (set.type === 'warmup') continue;
-
-      const w = set.weightKg ?? 0;
-      const r = set.reps ?? 0;
-      const setRpe = getEffectiveSetRpe(set, session.rpe);
-
-      if (w > 0 && r > 0) {
-        const est = estimateOneRepMax(w, r);
-        if (est > bestEstimated1RM) bestEstimated1RM = est;
-
-        if (w > heaviestWeight || (w === heaviestWeight && r > (heaviestSet?.reps ?? 0))) {
-          heaviestWeight = w;
-          heaviestSet = { weightKg: w, reps: r };
-        }
-        if (vol > bestSetVolume) bestSetVolume = vol;
-
-        if (
-          !topSet ||
-          est > topSet.estimated1RM ||
-          (est === topSet.estimated1RM && w > topSet.weightKg) ||
-          (est === topSet.estimated1RM && w === topSet.weightKg && r > topSet.reps)
-        ) {
-          topSet = {
-            weightKg: w,
-            reps: r,
-            rpe: setRpe,
-            estimated1RM: est,
-          };
-        }
-      } else if (w === 0 && r > 0) {
-        if (!bodyweightBestSet || r > bodyweightBestSet.reps) {
-          bodyweightBestSet = {
-            weightKg: 0,
-            reps: r,
-            rpe: setRpe,
-            estimated1RM: 0,
-          };
-        }
-      }
-    }
-
-    entries.push({
-      sessionId: session.id,
-      date: session.date,
-      createdAt: session.createdAt,
-      workoutName: session.gymWorkout.name || 'Kuntosalitreeni',
-      sessionRpe: session.rpe,
-      sets: completedSets,
-      totalVolume: Math.round(totalVolume),
-      bestEstimated1RM,
-      heaviestWeight,
-      heaviestSet,
-      topSet: topSet ?? bodyweightBestSet,
-      bestSetVolume: Math.round(bestSetVolume),
-    });
-  }
-
-  // Chronological ascending order (oldest -> newest) for charts
-  return entries.sort((a, b) =>
-    a.date !== b.date ? a.date.localeCompare(b.date) : a.createdAt.localeCompare(b.createdAt)
-  );
+  const list = getGymHistoryIndex(sessions).historyByExerciseId.get(exerciseId);
+  return list ? list.slice() : [];
 }
 
 export interface ExerciseRecords {
@@ -323,14 +245,21 @@ export function getPreviousExerciseSetsMap(
   }
   if (pending.size === 0) return result;
 
-  const sorted = sessions
-    .filter((s) => s.id !== excludeSessionId && Boolean(s.gymWorkout))
-    .sort((a, b) =>
-      b.date !== a.date ? b.date.localeCompare(a.date) : b.createdAt.localeCompare(a.createdAt)
-    );
+  if (!excludeSessionId) {
+    const { latestSetsByExerciseId } = getGymHistoryIndex(sessions);
+    for (const id of pending) {
+      const sets = latestSetsByExerciseId.get(id);
+      if (sets && sets.length > 0) {
+        result.set(id, sets);
+      }
+    }
+    return result;
+  }
 
-  for (const session of sorted) {
+  const { gymSessionsDesc } = getSessionIndex(sessions);
+  for (const session of gymSessionsDesc) {
     if (pending.size === 0) break;
+    if (session.id === excludeSessionId) continue;
     const exercises = session.gymWorkout?.exercises;
     if (!exercises) continue;
     for (const ex of exercises) {
@@ -344,6 +273,54 @@ export function getPreviousExerciseSetsMap(
   }
 
   return result;
+}
+
+/**
+ * Single-pass helper returning the all-time best estimated 1RM per requested exercise ID.
+ */
+export function getHistoricalBest1RmMap(
+  sessions: TrainingSession[],
+  exerciseIds: Iterable<string>,
+  excludeSessionId?: string
+): Map<string, number> {
+  const map = new Map<string, number>();
+  const requested = new Set<string>();
+  for (const id of exerciseIds) {
+    if (id) requested.add(id);
+  }
+  if (requested.size === 0) return map;
+
+  if (!excludeSessionId) {
+    const { best1RmByExerciseId } = getGymHistoryIndex(sessions);
+    for (const id of requested) {
+      map.set(id, best1RmByExerciseId.get(id) ?? 0);
+    }
+    return map;
+  }
+
+  for (const id of requested) {
+    map.set(id, 0);
+  }
+  const { gymSessionsDesc } = getSessionIndex(sessions);
+  for (const session of gymSessionsDesc) {
+    if (session.id === excludeSessionId || !session.gymWorkout) continue;
+    for (const ex of session.gymWorkout.exercises) {
+      if (!requested.has(ex.exerciseId)) continue;
+      let best = map.get(ex.exerciseId) ?? 0;
+      for (const set of ex.sets) {
+        if (!set.completed || set.type === 'warmup') continue;
+        const w = set.weightKg ?? 0;
+        const r = set.reps ?? 0;
+        if (w > 0 && r > 0) {
+          const est = estimateOneRepMax(w, r);
+          if (est > best) best = est;
+        }
+      }
+      map.set(ex.exerciseId, best);
+    }
+  }
+
+  return map;
 }
 
 export function getPreviousExerciseSets(
@@ -591,6 +568,9 @@ const PULL_NAME_RE =
 const CORE_NAME_RE =
   /plank|lankku|crunch|rutistus|vatsa|\bab\b|core|keskivartalo|pallof|leg raise|jalkojen nosto|russian twist|rollout|voimapy[öo]r[äa]|get-?up/i;
 
+const MOVEMENT_PATTERN_NAME_CACHE = new Map<string, MovementPattern>();
+const MAX_PATTERN_CACHE = 2000;
+
 export function classifyMovementPattern(
   exerciseId: string,
   exerciseName: string,
@@ -600,10 +580,20 @@ export function classifyMovementPattern(
   if (builtin) return builtin;
 
   const trimmedName = exerciseName.trim();
-  if (LOWER_NAME_RE.test(trimmedName)) return 'lower';
-  if (CORE_NAME_RE.test(trimmedName)) return 'core';
-  if (PULL_NAME_RE.test(trimmedName)) return 'pull';
-  if (PUSH_NAME_RE.test(trimmedName)) return 'push';
+  let pattern = MOVEMENT_PATTERN_NAME_CACHE.get(trimmedName);
+  if (pattern === undefined) {
+    if (LOWER_NAME_RE.test(trimmedName)) pattern = 'lower';
+    else if (CORE_NAME_RE.test(trimmedName)) pattern = 'core';
+    else if (PULL_NAME_RE.test(trimmedName)) pattern = 'pull';
+    else if (PUSH_NAME_RE.test(trimmedName)) pattern = 'push';
+    else pattern = 'other';
+
+    if (MOVEMENT_PATTERN_NAME_CACHE.size >= MAX_PATTERN_CACHE) {
+      MOVEMENT_PATTERN_NAME_CACHE.clear();
+    }
+    MOVEMENT_PATTERN_NAME_CACHE.set(trimmedName, pattern);
+  }
+  if (pattern !== 'other') return pattern;
 
   const mg = exerciseMap?.get(exerciseId)?.muscleGroup;
   if (mg === 'legs') return 'lower';
@@ -627,13 +617,6 @@ export interface StrengthPeriodSummary {
   prCount: number;
   prExerciseCount: number;
   latestPrExerciseName: string | null;
-}
-
-interface ExercisePrBaseline {
-  hasBaseline: boolean;
-  best1RM: number;
-  heaviestWeight: number;
-  bestRepsAtWeight: Map<number, number>;
 }
 
 function getWeeksInRange(
@@ -668,6 +651,7 @@ export function summarizeStrengthPeriod(
 
   const filteredIds = new Set(filteredGymSessions.map((s) => s.id));
 
+  const { metaById } = getSessionIndex(allGymSessions);
   for (const session of filteredGymSessions) {
     if (typeof session.rpe === 'number' && Number.isFinite(session.rpe) && session.rpe > 0) {
       rpeSum += session.rpe;
@@ -675,7 +659,8 @@ export function summarizeStrengthPeriod(
     }
     if (!session.gymWorkout) continue;
 
-    totalVolumeKg += calculateWorkoutVolume(session.gymWorkout);
+    const meta = metaById.get(session.id);
+    totalVolumeKg += meta ? meta.workoutVolume : calculateWorkoutVolume(session.gymWorkout);
     for (const exercise of session.gymWorkout.exercises) {
       for (const set of exercise.sets) {
         if (!set.completed || set.type === 'warmup') continue;
@@ -687,87 +672,20 @@ export function summarizeStrengthPeriod(
     }
   }
 
-  // Chronological PR detection across all gym history (requires existing baseline)
-  const chronological = [...allGymSessions].sort((a, b) =>
-    a.date !== b.date ? a.date.localeCompare(b.date) : a.createdAt.localeCompare(b.createdAt)
-  );
-  const baselines = new Map<string, ExercisePrBaseline>();
+  // Chronological PR detection from WeakMap-cached single-pass gym history index
+  const { gymSessionsAsc, prEventsBySessionId } = getGymHistoryIndex(allGymSessions);
   let prCount = 0;
   const prExerciseIds = new Set<string>();
   let latestPrExerciseName: string | null = null;
 
-  for (const session of chronological) {
-    if (!session.gymWorkout) continue;
-    const isTargetSession = filteredIds.has(session.id);
-
-    // Group sets by exerciseId within this session so duplicate exercises are evaluated together
-    const byExercise = new Map<string, { name: string; sets: GymSet[] }>();
-    for (const ex of session.gymWorkout.exercises) {
-      const working = ex.sets.filter(
-        (s) => s.completed && s.type !== 'warmup' && (s.reps ?? 0) > 0
-      );
-      if (working.length === 0) continue;
-      const existing = byExercise.get(ex.exerciseId);
-      if (existing) {
-        existing.sets.push(...working);
-      } else {
-        byExercise.set(ex.exerciseId, { name: ex.exerciseName, sets: [...working] });
-      }
-    }
-
-    for (const [exerciseId, group] of byExercise.entries()) {
-      let best1RM = 0;
-      let heaviestWeight = 0;
-      const sessionRepsAtWeight = new Map<number, number>();
-
-      for (const s of group.sets) {
-        const w = s.weightKg ?? 0;
-        const r = s.reps ?? 0;
-        if (r <= 0) continue;
-
-        const prevAtW = sessionRepsAtWeight.get(w) ?? 0;
-        if (r > prevAtW) sessionRepsAtWeight.set(w, r);
-
-        if (w > 0) {
-          const est = estimateOneRepMax(w, r);
-          if (est > best1RM) best1RM = est;
-          if (w > heaviestWeight) heaviestWeight = w;
-        }
-      }
-
-      const base = baselines.get(exerciseId);
-      if (!base) {
-        baselines.set(exerciseId, {
-          hasBaseline: true,
-          best1RM,
-          heaviestWeight,
-          bestRepsAtWeight: sessionRepsAtWeight,
-        });
-        continue;
-      }
-
-      let beat1RM = best1RM > base.best1RM;
-      let beatWeight = heaviestWeight > base.heaviestWeight;
-      let beatRepsAtSameWeight = false;
-      for (const [w, r] of sessionRepsAtWeight.entries()) {
-        const prevMaxReps = base.bestRepsAtWeight.get(w);
-        if (prevMaxReps !== undefined && r > prevMaxReps) {
-          beatRepsAtSameWeight = true;
-        }
-      }
-
-      if ((beat1RM || beatWeight || beatRepsAtSameWeight) && isTargetSession) {
-        prCount += 1;
-        prExerciseIds.add(exerciseId);
-        latestPrExerciseName = group.name;
-      }
-
-      if (best1RM > base.best1RM) base.best1RM = best1RM;
-      if (heaviestWeight > base.heaviestWeight) base.heaviestWeight = heaviestWeight;
-      for (const [w, r] of sessionRepsAtWeight.entries()) {
-        const prevMaxReps = base.bestRepsAtWeight.get(w) ?? 0;
-        if (r > prevMaxReps) base.bestRepsAtWeight.set(w, r);
-      }
+  for (const session of gymSessionsAsc) {
+    if (!filteredIds.has(session.id)) continue;
+    const events = prEventsBySessionId.get(session.id);
+    if (!events) continue;
+    for (const ev of events) {
+      prCount += 1;
+      prExerciseIds.add(ev.exerciseId);
+      latestPrExerciseName = ev.name;
     }
   }
 
@@ -1175,14 +1093,16 @@ export function getWeeklyGymLoadTrend(
     });
   }
 
+  const { metaById } = getSessionIndex(sessions);
   for (const session of sessions) {
     if (!isGymSession(session) || !session.gymWorkout) continue;
-    const mondayKey = toISODate(getWeekStartMonday(parseISODate(session.date)));
+    const meta = metaById.get(session.id);
+    const mondayKey = meta ? meta.weekStartIso : getCachedWeekStartIso(session.date);
     const bucket = buckets.get(mondayKey);
     if (!bucket) continue;
 
     bucket.sessions += 1;
-    bucket.totalVolumeKg += calculateWorkoutVolume(session.gymWorkout);
+    bucket.totalVolumeKg += meta ? meta.workoutVolume : calculateWorkoutVolume(session.gymWorkout);
 
     for (const ex of session.gymWorkout.exercises) {
       const pattern = classifyMovementPattern(ex.exerciseId, ex.exerciseName, exerciseMap);
