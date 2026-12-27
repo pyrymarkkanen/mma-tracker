@@ -1,9 +1,9 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Cloud, Eye, EyeOff, Lock, Mail, X } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTraining } from '../context/TrainingContext';
 import { Modal } from './Modal';
-import { SegmentedControl } from './SegmentedControl';
+import { ReflexionLogo } from './ReflexionLogo';
 
 interface AuthModalProps {
   open: boolean;
@@ -14,6 +14,13 @@ interface AuthModalProps {
 type AuthMode = 'signin' | 'signup' | 'reset' | 'update_password';
 
 const MIN_PASSWORD_LENGTH = 8;
+
+const MODE_TITLES: Record<AuthMode, string> = {
+  signin: 'Kirjaudu sisään',
+  signup: 'Rekisteröidy',
+  reset: 'Unohtunut salasana',
+  update_password: 'Aseta uusi salasana',
+};
 
 export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAfterClose }) => {
   const { signIn, signUp, resetPassword, updatePassword, isPasswordRecovery, clearPasswordRecovery } =
@@ -31,6 +38,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAfterClos
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
+  const [resetSent, setResetSent] = useState(false);
 
   const emailInputRef = useRef<HTMLInputElement>(null);
   const passwordInputRef = useRef<HTMLInputElement>(null);
@@ -39,6 +47,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAfterClos
     if (!open) return;
     setError(null);
     setInfoMessage(null);
+    setResetSent(false);
     setShowPassword(false);
     setPassword('');
     setConfirmPassword('');
@@ -50,6 +59,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAfterClos
   }, [open, isPasswordRecovery]);
 
   const handleClose = () => {
+    setResetSent(false);
     if (isPasswordRecovery) {
       clearPasswordRecovery();
     }
@@ -60,6 +70,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAfterClos
     setMode(nextMode);
     setError(null);
     setInfoMessage(null);
+    setResetSent(false);
+    setShowPassword(false);
+    if (nextMode !== mode) {
+      setPassword('');
+      setConfirmPassword('');
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -81,9 +97,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAfterClos
         setError('Syötä sähköpostiosoite.');
         return;
       }
-      if (mode === 'signup' && password.length < MIN_PASSWORD_LENGTH) {
-        setError(`Salasanan tulee olla vähintään ${MIN_PASSWORD_LENGTH} merkkiä pitkä.`);
-        return;
+      if (mode === 'signup') {
+        if (password.length < MIN_PASSWORD_LENGTH) {
+          setError(`Salasanan tulee olla vähintään ${MIN_PASSWORD_LENGTH} merkkiä pitkä.`);
+          return;
+        }
+        if (password !== confirmPassword) {
+          setError('Salasanat eivät täsmää.');
+          return;
+        }
       }
     }
 
@@ -125,9 +147,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAfterClos
           setError(res.error);
           return;
         }
-        setInfoMessage(
-          'Salasanan palautuslinkki on lähetetty sähköpostiisi, jos osoitteella löytyy tili.'
-        );
+        setResetSent(true);
       }
     } catch {
       setError('Yhteysvirhe. Tarkista internetyhteytesi ja yritä uudelleen.');
@@ -142,187 +162,194 @@ export const AuthModal: React.FC<AuthModalProps> = ({ open, onClose, onAfterClos
       onClose={handleClose}
       onAfterClose={onAfterClose}
       labelledBy={titleId}
+      backdropClassName="modal-backdrop-auth"
+      cardClassName="modal-card-auth"
       initialFocusRef={mode === 'update_password' ? passwordInputRef : emailInputRef}
       autoFocusDesktopOnly
     >
-      <div className="modal-header">
-        <div className="modal-title-row">
-          <div className="modal-icon-badge modal-icon-badge-info">
-            <Cloud size={16} />
-          </div>
-          <div>
-            <h2 id={titleId} className="card-title modal-title-reset">
-              {mode === 'update_password' ? 'Aseta uusi salasana' : 'Pilvisynkronointi'}
-            </h2>
-            <p className="card-subtitle">
-              {mode === 'update_password'
-                ? 'Valitse uusi salasana tilillesi'
-                : 'Synkronoi treenit ja tekniikat laitteiden välillä'}
-            </p>
-          </div>
-        </div>
-
+      <div className="auth-screen">
         <button
           type="button"
-          className="btn btn-ghost modal-close-btn"
+          className="auth-close-btn"
           onClick={handleClose}
           aria-label="Sulje ikkuna"
         >
-          <X size={18} />
+          <X size={22} />
         </button>
-      </div>
 
-      {mode === 'signin' || mode === 'signup' ? (
-        <SegmentedControl<'signin' | 'signup'>
-          role="group"
-          ariaLabel="Kirjautumistapa"
-          fullWidth
-          className="auth-mode-switch"
-          layoutGroupId="auth-mode-tab"
-          value={mode === 'signup' ? 'signup' : 'signin'}
-          onChange={(next) => handleModeChange(next)}
-          options={[
-            { value: 'signin', label: 'Kirjaudu sisään' },
-            { value: 'signup', label: 'Luo tili' },
-          ]}
-        />
-      ) : mode === 'reset' ? (
-        <p className="card-subtitle auth-reset-subtitle">
-          Syötä sähköpostiosoitteesi saadaksesi salasanan palautuslinkin.
-        </p>
-      ) : (
-        <p className="card-subtitle auth-reset-subtitle">
-          Syötä uusi salasana (vähintään {MIN_PASSWORD_LENGTH} merkkiä).
-        </p>
-      )}
+        <h2 id={titleId} className="sr-only">
+          {MODE_TITLES[mode]}
+        </h2>
 
-      <form onSubmit={handleSubmit} className="form-stack form-stack-compact">
-        {mode !== 'update_password' && (
-          <div>
-            <label htmlFor="auth-email" className="field-label">
-              <Mail size={13} className="field-label-icon" />
-              Sähköposti
-            </label>
-            <input
-              ref={emailInputRef}
-              id="auth-email"
-              type="email"
-              className="input"
-              placeholder="nimi@esimerkki.fi"
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              disabled={submitting}
-              required
-            />
-          </div>
-        )}
+        <div className="auth-brand" aria-label="Reflexion">
+          <ReflexionLogo size={72} className="auth-brand-logo" />
+          <span className="auth-wordmark" aria-hidden="true">
+            EFLEXION
+          </span>
+        </div>
 
-        {mode !== 'reset' && (
-          <div>
-            <div className="field-label-row">
-              <label htmlFor="auth-password" className="field-label field-label-inline">
-                <Lock size={13} className="field-label-icon" />
-                {mode === 'update_password' ? 'Uusi salasana' : 'Salasana'}
-              </label>
-              {mode === 'signin' && (
+        <form onSubmit={handleSubmit} className="auth-form">
+          {mode !== 'update_password' && (
+            <div className="auth-field">
+              <Mail size={24} strokeWidth={1.75} className="auth-field-icon" aria-hidden="true" />
+              <div className="auth-field-control">
+                <label htmlFor="auth-email" className="sr-only">
+                  Sähköposti
+                </label>
+                <input
+                  ref={emailInputRef}
+                  id="auth-email"
+                  type="email"
+                  className="auth-field-input"
+                  placeholder="Sähköposti"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (resetSent) setResetSent(false);
+                  }}
+                  disabled={submitting}
+                  required
+                />
+              </div>
+            </div>
+          )}
+
+          {mode === 'reset' && resetSent && (
+            <p className="auth-reset-notice" role="status">
+              Ohjeet salasanan palautukseen on lähetetty tähän sähköpostiin.
+            </p>
+          )}
+
+          {mode !== 'reset' && (
+            <div className="auth-field">
+              <Lock size={24} strokeWidth={1.75} className="auth-field-icon" aria-hidden="true" />
+              <div className="auth-field-control">
+                <label htmlFor="auth-password" className="sr-only">
+                  {mode === 'update_password' ? 'Uusi salasana' : 'Salasana'}
+                </label>
+                <input
+                  ref={passwordInputRef}
+                  id="auth-password"
+                  type={showPassword ? 'text' : 'password'}
+                  className="auth-field-input auth-field-input-password"
+                  placeholder={mode === 'update_password' ? 'Uusi salasana' : 'Salasana'}
+                  autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  disabled={submitting}
+                  required
+                />
                 <button
                   type="button"
-                  className="link-btn"
-                  onClick={() => handleModeChange('reset')}
+                  className="auth-field-toggle"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Piilota salasana' : 'Näytä salasana'}
+                  aria-pressed={showPassword}
+                  disabled={submitting}
                 >
-                  Unohtuiko salasana?
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
-              )}
+              </div>
             </div>
-            <div className="password-field-wrap">
-              <input
-                ref={passwordInputRef}
-                id="auth-password"
-                type={showPassword ? 'text' : 'password'}
-                className="input password-field-input"
-                placeholder={
-                  mode === 'signin' ? 'Salasanasi' : `Vähintään ${MIN_PASSWORD_LENGTH} merkkiä`
-                }
-                autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                disabled={submitting}
-                required
-              />
+          )}
+
+          {mode === 'signin' && (
+            <div className="auth-forgot-row">
               <button
                 type="button"
-                className="password-toggle-btn"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? 'Piilota salasana' : 'Näytä salasana'}
-                aria-pressed={showPassword}
-                disabled={submitting}
+                className="auth-link-sm"
+                onClick={() => handleModeChange('reset')}
               >
-                {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                Unohtuiko salasana?
               </button>
             </div>
-          </div>
-        )}
+          )}
 
-        {mode === 'update_password' && (
-          <div>
-            <label htmlFor="auth-password-confirm" className="field-label">
-              <Lock size={13} className="field-label-icon" />
-              Vahvista uusi salasana
-            </label>
-            <input
-              id="auth-password-confirm"
-              type={showPassword ? 'text' : 'password'}
-              className="input"
-              placeholder="Syötä salasana uudelleen"
-              autoComplete="new-password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              disabled={submitting}
-              required
-            />
-          </div>
-        )}
+          {(mode === 'signup' || mode === 'update_password') && (
+            <div className="auth-field">
+              <Lock size={24} strokeWidth={1.75} className="auth-field-icon" aria-hidden="true" />
+              <div className="auth-field-control">
+                <label htmlFor="auth-password-confirm" className="sr-only">
+                  Salasana uudelleen
+                </label>
+                <input
+                  id="auth-password-confirm"
+                  type={showPassword ? 'text' : 'password'}
+                  className="auth-field-input auth-field-input-password"
+                  placeholder="Salasana uudelleen"
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  disabled={submitting}
+                  required
+                />
+              </div>
+            </div>
+          )}
 
-        {error && (
-          <div className="auth-alert auth-alert-error" role="alert">
-            {error}
-          </div>
-        )}
-        {infoMessage && (
-          <div className="auth-alert auth-alert-success" role="status">
-            {infoMessage}
-          </div>
-        )}
+          {error && (
+            <div className="auth-alert auth-alert-error" role="alert">
+              {error}
+            </div>
+          )}
+          {infoMessage && (
+            <div className="auth-alert auth-alert-success" role="status">
+              {infoMessage}
+            </div>
+          )}
 
-        {(mode === 'signin' || mode === 'signup') && (
-          <p className="card-subtitle modal-subtitle-reset">
-            Laitteen paikalliset treenit yhdistetään tilillesi kirjautuessa.
-          </p>
-        )}
-
-        <button type="submit" className="btn btn-primary" disabled={submitting}>
-          {submitting
-            ? 'Odota…'
-            : mode === 'update_password'
-              ? 'Tallenna uusi salasana'
-              : mode === 'signin'
-                ? 'Kirjaudu sisään'
-                : mode === 'signup'
-                  ? 'Luo tili ja synkronoi'
-                  : 'Lähetä palautuslinkki'}
-        </button>
-
-        {mode === 'reset' && (
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => handleModeChange('signin')}
-          >
-            Takaisin kirjautumiseen
+          <button type="submit" className="auth-cta-btn" disabled={submitting}>
+            {submitting
+              ? 'Odota…'
+              : mode === 'update_password'
+                ? 'Tallenna uusi salasana'
+                : mode === 'signin'
+                  ? 'Kirjaudu sisään'
+                  : mode === 'signup'
+                    ? 'Rekisteröidy'
+                    : 'Palauta salasana'}
           </button>
-        )}
-      </form>
+
+          {mode === 'signin' && (
+            <div className="auth-footer-row">
+              <span>Ei käyttäjätiliä?</span>
+              <button
+                type="button"
+                className="auth-link"
+                onClick={() => handleModeChange('signup')}
+              >
+                Rekisteröidy
+              </button>
+            </div>
+          )}
+
+          {mode === 'signup' && (
+            <div className="auth-footer-row">
+              <span>Onko sinulla jo tili?</span>
+              <button
+                type="button"
+                className="auth-link"
+                onClick={() => handleModeChange('signin')}
+              >
+                Kirjaudu sisään
+              </button>
+            </div>
+          )}
+
+          {mode === 'reset' && (
+            <div className="auth-footer-row">
+              <button
+                type="button"
+                className="auth-link"
+                onClick={() => handleModeChange('signin')}
+              >
+                Takaisin kirjautumiseen
+              </button>
+            </div>
+          )}
+        </form>
+      </div>
     </Modal>
   );
 };
