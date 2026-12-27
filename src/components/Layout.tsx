@@ -306,11 +306,11 @@ export const Layout: React.FC<LayoutProps> = ({
 
         <aside className="sidebar">
           <div className="sidebar-top">
-            <div className="brand-lockup">
-              <ReflexionLogo size={24} />
-              <div className="brand-title brand-wordmark">
-                Reflexion
-              </div>
+            <div className="brand-lockup" aria-label="Reflexion">
+              <ReflexionLogo size={38} className="brand-lockup-logo" />
+              <span className="brand-wordmark" aria-hidden="true">
+                EFLEXION
+              </span>
             </div>
 
             <button
