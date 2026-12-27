@@ -82,6 +82,14 @@ const TimerClockStage: React.FC<TimerClockStageProps> = React.memo(
       remainingSeconds <= 10 &&
       remainingSeconds > 0;
 
+    const finalCountdownSecond: 1 | 2 | 3 | null =
+      running &&
+      (phase === 'prep' || phase === 'work' || phase === 'rest') &&
+      remainingSeconds >= 1 &&
+      remainingSeconds <= 3
+        ? (remainingSeconds as 1 | 2 | 3)
+        : null;
+
     const chronoTone: ChronographTone = isWarning
       ? 'warning'
       : phase === 'rest'
@@ -109,6 +117,7 @@ const TimerClockStage: React.FC<TimerClockStageProps> = React.memo(
         tone={chronoTone}
         pulse={isWarning}
         sweepKey={`${phase}-${currentRound}`}
+        finalCountdownSecond={finalCountdownSecond}
         className="timer-hero-ring"
         ariaLabel="Eräajastimen edistyminen"
         valueNow={Math.round(ringProgress * 100)}
@@ -116,7 +125,14 @@ const TimerClockStage: React.FC<TimerClockStageProps> = React.memo(
       >
         <div className="timer-phase-label">{phaseLabel}</div>
         <div
-          className={`timer-clock tabular-nums${isWarning ? ' is-warning-tick' : ''}`}
+          key={
+            finalCountdownSecond !== null
+              ? `clap-${phase}-${currentRound}-${finalCountdownSecond}`
+              : 'steady'
+          }
+          className={`timer-clock tabular-nums${isWarning ? ' is-warning-tick' : ''}${
+            finalCountdownSecond !== null ? ' is-clapper-punch' : ''
+          }`}
           aria-live="off"
         >
           <RollingNumber value={displayClock} />
@@ -370,8 +386,12 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
     <div
       className={`timer-instrument ${phaseClass} ${
         isWarningActive ? 'timer-phase-warning' : ''
-      } ${isSessionInProgress ? 'is-session-active' : ''} ${focusMode ? 'timer-focus-mode' : ''}`}
+      } ${isSessionInProgress ? 'is-session-active' : ''} ${
+        focusMode ? 'timer-focus-mode' : 'stagger-item'
+      }`}
+      style={!focusMode ? ({ '--stagger-i': 1 } as React.CSSProperties) : undefined}
     >
+      <div className="timer-ambient-aura" aria-hidden="true" />
         {focusMode && (
           <div className="timer-focus-top-controls">
             <button
@@ -573,7 +593,8 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
 
       {/* Presets */}
       <div
-        className="pill-group pill-row-scroll timer-presets-row"
+        className="pill-group pill-row-scroll timer-presets-row stagger-item"
+        style={{ '--stagger-i': 0 } as React.CSSProperties}
         role="group"
         aria-label="Ajastimen esiasetukset"
       >

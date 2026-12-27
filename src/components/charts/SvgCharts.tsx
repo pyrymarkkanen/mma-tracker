@@ -57,11 +57,37 @@ function useChartDimensions(
   return fixedHeight !== undefined ? { width: size.width, height: fixedHeight } : size;
 }
 
+function resampleArray(arr: number[], targetLen: number): number[] {
+  if (targetLen <= 0) return [];
+  if (arr.length === 0) return new Array(targetLen).fill(0);
+  if (arr.length === 1 || targetLen === 1) {
+    return new Array(targetLen).fill(arr[0] ?? 0);
+  }
+  const out: number[] = new Array(targetLen);
+  const srcLast = arr.length - 1;
+  const dstLast = targetLen - 1;
+  for (let i = 0; i < targetLen; i += 1) {
+    const pos = (i / dstLast) * srcLast;
+    const lo = Math.floor(pos);
+    const hi = Math.min(srcLast, Math.ceil(pos));
+    const frac = pos - lo;
+    const a = arr[lo] ?? 0;
+    const b = arr[hi] ?? a;
+    out[i] = a + (b - a) * frac;
+  }
+  return out;
+}
+
 /**
  * Interpolates an array of normalized numeric targets with cubic ease-out via requestAnimationFrame.
- * Snaps immediately on first mount, when motion is skipped, or when array length changes.
+ * Snaps immediately on first mount or when motion is skipped.
+ * When `allowResample` is true, cross-length updates linearly resample the previous series.
  */
-function useAnimatedNumbers(targets: number[], durationMs = 240): number[] {
+function useAnimatedNumbers(
+  targets: number[],
+  durationMs = 240,
+  allowResample = false
+): number[] {
   const [displayed, setDisplayed] = useState<number[]>(targets);
   const displayedRef = useRef<number[]>(targets);
   const hasMountedRef = useRef(false);
@@ -86,19 +112,26 @@ function useAnimatedNumbers(targets: number[], durationMs = 240): number[] {
       return undefined;
     }
 
-    if (shouldSkipMotion() || targets.length !== prevTargets.length) {
+    const isCrossLength = targets.length !== prevTargets.length;
+    const canResample =
+      allowResample && isCrossLength && prevTargets.length >= 2 && targets.length >= 2;
+
+    if (shouldSkipMotion() || (isCrossLength && !canResample)) {
       displayedRef.current = targets;
       setDisplayed(targets);
       return undefined;
     }
 
-    const from =
-      displayedRef.current.length === targets.length ? displayedRef.current : prevTargets;
-    let changed = false;
-    for (let i = 0; i < targets.length; i += 1) {
-      if (Math.abs((from[i] ?? 0) - targets[i]) > 1e-4) {
-        changed = true;
-        break;
+    const baseFrom =
+      displayedRef.current.length === prevTargets.length ? displayedRef.current : prevTargets;
+    const from = isCrossLength ? resampleArray(baseFrom, targets.length) : baseFrom;
+    let changed = isCrossLength;
+    if (!changed) {
+      for (let i = 0; i < targets.length; i += 1) {
+        if (Math.abs((from[i] ?? 0) - targets[i]) > 1e-4) {
+          changed = true;
+          break;
+        }
       }
     }
 
@@ -140,7 +173,7 @@ function useAnimatedNumbers(targets: number[], durationMs = 240): number[] {
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signature, durationMs]);
+  }, [signature, durationMs, allowResample]);
 
   if (!hasMountedRef.current || shouldSkipMotion() || displayed.length !== targets.length) {
     return targets;
@@ -148,11 +181,146 @@ function useAnimatedNumbers(targets: number[], durationMs = 240): number[] {
   return displayed;
 }
 
+interface NormalizedCurve {
+  uStart: number;
+  uEnd: number;
+  values: number[];
+}
+
+const MORPH_SAMPLE_COUNT = 32;
+
+function sampleNormalizedCurve(
+  points: Array<{ u: number; v: number }>,
+  sampleCount = MORPH_SAMPLE_COUNT
+): NormalizedCurve {
+  if (points.length === 0) {
+    return { uStart: 0, uEnd: 1, values: new Array(sampleCount).fill(0) };
+  }
+  if (points.length === 1) {
+    return {
+      uStart: points[0].u,
+      uEnd: points[0].u,
+      values: new Array(sampleCount).fill(points[0].v),
+    };
+  }
+  const uStart = points[0].u;
+  const uEnd = points[points.length - 1].u;
+  const span = Math.max(1e-6, uEnd - uStart);
+  const values: number[] = new Array(sampleCount);
+  let cursor = 0;
+
+  for (let i = 0; i < sampleCount; i += 1) {
+    const u = uStart + (i / (sampleCount - 1)) * span;
+    while (cursor < points.length - 2 && points[cursor + 1].u < u) {
+      cursor += 1;
+    }
+    const p0 = points[cursor];
+    const p1 = points[Math.min(points.length - 1, cursor + 1)];
+    const segSpan = p1.u - p0.u;
+    const t = segSpan > 1e-6 ? Math.min(1, Math.max(0, (u - p0.u) / segSpan)) : 0;
+    values[i] = p0.v + (p1.v - p0.v) * t;
+  }
+
+  return { uStart, uEnd, values };
+}
+
+/**
+ * Morphs a single continuous curve across arbitrary data lengths via 32 evenly spaced
+ * normalized control points, settling back onto exact native vertices once done.
+ */
+function useResampledAreaMorph(
+  normPoints: Array<{ u: number; v: number }>,
+  enabled: boolean,
+  durationMs = 250
+): NormalizedCurve | null {
+  const [morphCurve, setMorphCurve] = useState<NormalizedCurve | null>(null);
+  const prevCurveRef = useRef<NormalizedCurve | null>(null);
+  const prevCountRef = useRef<number>(normPoints.length);
+  const hasMountedRef = useRef(false);
+  const rafRef = useRef<number | null>(null);
+
+  const signature = `${normPoints.length}:${normPoints
+    .map((p) => `${p.u.toFixed(3)},${p.v.toFixed(3)}`)
+    .join('|')}`;
+
+  useEffect(() => {
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+
+    const nextSampled = sampleNormalizedCurve(normPoints, MORPH_SAMPLE_COUNT);
+    const prevSampled = prevCurveRef.current;
+    const prevCount = prevCountRef.current;
+    prevCurveRef.current = nextSampled;
+    prevCountRef.current = normPoints.length;
+
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      setMorphCurve(null);
+      return undefined;
+    }
+
+    if (
+      !enabled ||
+      shouldSkipMotion() ||
+      !prevSampled ||
+      normPoints.length < 2 ||
+      prevCount < 2 ||
+      prevCount === normPoints.length
+    ) {
+      setMorphCurve(null);
+      return undefined;
+    }
+
+    const startTs = performance.now();
+    const tick = (now: number) => {
+      const elapsed = now - startTs;
+      const t = Math.min(1, Math.max(0, elapsed / durationMs));
+      const eased = 1 - Math.pow(1 - t, 3);
+
+      if (t >= 1) {
+        rafRef.current = null;
+        setMorphCurve(null);
+        return;
+      }
+
+      const uStart = prevSampled.uStart + (nextSampled.uStart - prevSampled.uStart) * eased;
+      const uEnd = prevSampled.uEnd + (nextSampled.uEnd - prevSampled.uEnd) * eased;
+      const values = nextSampled.values.map((target, idx) => {
+        const start = prevSampled.values[idx] ?? target;
+        return start + (target - start) * eased;
+      });
+      setMorphCurve({ uStart, uEnd, values });
+      rafRef.current = window.requestAnimationFrame(tick);
+    };
+
+    rafRef.current = window.requestAnimationFrame(tick);
+
+    return () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signature, enabled, durationMs]);
+
+  return morphCurve;
+}
+
 interface TouchDragState {
   x: number;
   y: number;
   dragged: boolean;
   wasSameIdx: boolean;
+}
+
+interface MouseDragState {
+  anchorIdx: number;
+  startX: number;
+  dragged: boolean;
+  wasRangePinned: boolean;
 }
 
 interface UseChartPointerScrubOptions {
@@ -163,6 +331,8 @@ interface UseChartPointerScrubOptions {
   width: number;
   height: number;
   mode: 'slot' | 'point';
+  enableRangeCompare?: boolean;
+  onTapSlot?: (index: number) => void;
 }
 
 function useChartPointerScrub({
@@ -173,16 +343,32 @@ function useChartPointerScrub({
   width,
   height,
   mode,
+  enableRangeCompare = false,
+  onTapSlot,
 }: UseChartPointerScrubOptions) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [touchPinned, setTouchPinned] = useState(false);
+  const [rangeSelection, setRangeSelection] = useState<[number, number] | null>(null);
+  const [rangePinned, setRangePinned] = useState(false);
   const hoverIdxRef = useRef<number | null>(null);
   hoverIdxRef.current = hoverIdx;
+  const rangeSelectionRef = useRef<[number, number] | null>(null);
+  rangeSelectionRef.current = rangeSelection;
 
   const svgRectRef = useRef<DOMRect | null>(null);
   const svgRectTsRef = useRef<number>(0);
   const touchDragRef = useRef<TouchDragState | null>(null);
+  const mouseDragRef = useRef<MouseDragState | null>(null);
+  const activeTouchesRef = useRef<Map<number, number>>(new Map());
   const lastHapticTsRef = useRef<number>(0);
+
+  const fireThrottledHaptic = useCallback(() => {
+    const now = performance.now();
+    if (now - lastHapticTsRef.current >= 40) {
+      lastHapticTsRef.current = now;
+      triggerHaptic('selection');
+    }
+  }, []);
 
   const getIndexFromClientX = useCallback(
     (svgEl: SVGSVGElement, clientX: number, forceFresh = false): number | null => {
@@ -209,30 +395,43 @@ function useChartPointerScrub({
     [count, padLeft, plotW, width, mode]
   );
 
-  const commitHoverIdx = useCallback((idx: number | null, fireHaptic = false) => {
-    const prev = hoverIdxRef.current;
-    if (prev === idx) return;
-    hoverIdxRef.current = idx;
-    setHoverIdx(idx);
-    if (fireHaptic && idx !== null) {
-      const now = performance.now();
-      if (now - lastHapticTsRef.current >= 40) {
-        lastHapticTsRef.current = now;
-        triggerHaptic('selection');
+  const commitHoverIdx = useCallback(
+    (idx: number | null, fireHaptic = false) => {
+      const prev = hoverIdxRef.current;
+      if (prev === idx) return;
+      hoverIdxRef.current = idx;
+      setHoverIdx(idx);
+      if (fireHaptic && idx !== null) {
+        fireThrottledHaptic();
       }
-    }
-  }, []);
+    },
+    [fireThrottledHaptic]
+  );
+
+  const commitRange = useCallback(
+    (next: [number, number] | null, fireHaptic = false) => {
+      const prev = rangeSelectionRef.current;
+      if (prev === null && next === null) return;
+      if (prev && next && prev[0] === next[0] && prev[1] === next[1]) return;
+      rangeSelectionRef.current = next;
+      setRangeSelection(next);
+      if (fireHaptic && next !== null) {
+        fireThrottledHaptic();
+      }
+    },
+    [fireThrottledHaptic]
+  );
 
   const handlePointerEnter = useCallback(
     (e: React.PointerEvent<SVGSVGElement>) => {
       svgRectRef.current = e.currentTarget.getBoundingClientRect();
       svgRectTsRef.current = performance.now();
-      if (e.pointerType !== 'touch') {
+      if (e.pointerType !== 'touch' && !rangePinned) {
         const idx = getIndexFromClientX(e.currentTarget, e.clientX);
         commitHoverIdx(idx, false);
       }
     },
-    [getIndexFromClientX, commitHoverIdx]
+    [getIndexFromClientX, commitHoverIdx, rangePinned]
   );
 
   const handlePointerDown = useCallback(
@@ -241,27 +440,66 @@ function useChartPointerScrub({
       svgRectTsRef.current = performance.now();
       const idx = getIndexFromClientX(e.currentTarget, e.clientX);
       if (e.pointerType === 'touch') {
+        if (enableRangeCompare) {
+          activeTouchesRef.current.set(e.pointerId, e.clientX);
+          if (activeTouchesRef.current.size >= 2) {
+            const xs = Array.from(activeTouchesRef.current.values());
+            const a = getIndexFromClientX(e.currentTarget, xs[0]);
+            const b = getIndexFromClientX(e.currentTarget, xs[1]);
+            if (a !== null && b !== null && a !== b) {
+              setRangePinned(true);
+              commitHoverIdx(null, false);
+              commitRange([Math.min(a, b), Math.max(a, b)], true);
+              return;
+            }
+          }
+        }
         touchDragRef.current = {
           x: e.clientX,
           y: e.clientY,
           dragged: false,
           wasSameIdx: hoverIdxRef.current === idx && idx !== null,
         };
-        if (idx !== null) {
+        if (idx !== null && !rangeSelectionRef.current) {
           setTouchPinned(true);
           commitHoverIdx(idx, false);
         }
-      } else if (idx !== null) {
-        commitHoverIdx(idx, false);
+      } else {
+        const hadPinnedRange = rangeSelectionRef.current !== null;
+        if (idx !== null && (enableRangeCompare || onTapSlot)) {
+          mouseDragRef.current = {
+            anchorIdx: idx,
+            startX: e.clientX,
+            dragged: false,
+            wasRangePinned: hadPinnedRange,
+          };
+        }
+        if (idx !== null && !hadPinnedRange) {
+          commitHoverIdx(idx, false);
+        }
       }
     },
-    [getIndexFromClientX, commitHoverIdx]
+    [getIndexFromClientX, commitHoverIdx, commitRange, enableRangeCompare, onTapSlot]
   );
 
   const handlePointerMove = useCallback(
     (e: React.PointerEvent<SVGSVGElement>) => {
       if (count <= 0) return;
       if (e.pointerType === 'touch') {
+        if (enableRangeCompare && activeTouchesRef.current.has(e.pointerId)) {
+          activeTouchesRef.current.set(e.pointerId, e.clientX);
+          if (activeTouchesRef.current.size >= 2) {
+            const xs = Array.from(activeTouchesRef.current.values());
+            const a = getIndexFromClientX(e.currentTarget, xs[0]);
+            const b = getIndexFromClientX(e.currentTarget, xs[1]);
+            if (a !== null && b !== null && a !== b) {
+              setRangePinned(true);
+              commitHoverIdx(null, false);
+              commitRange([Math.min(a, b), Math.max(a, b)], true);
+              return;
+            }
+          }
+        }
         const start = touchDragRef.current;
         if (!start) return;
         const dx = Math.abs(e.clientX - start.x);
@@ -273,31 +511,87 @@ function useChartPointerScrub({
           start.dragged = true;
           const idx = getIndexFromClientX(e.currentTarget, e.clientX);
           if (idx !== null) {
+            commitRange(null, false);
+            setRangePinned(false);
             commitHoverIdx(idx, true);
           }
         }
         return;
       }
+
+      const mDrag = mouseDragRef.current;
+      if (enableRangeCompare && mDrag && (e.shiftKey || (e.buttons & 1) === 1)) {
+        const dx = Math.abs(e.clientX - mDrag.startX);
+        if (dx > 8) {
+          mDrag.dragged = true;
+          const idx = getIndexFromClientX(e.currentTarget, e.clientX);
+          if (idx !== null && idx !== mDrag.anchorIdx) {
+            commitHoverIdx(null, false);
+            commitRange([Math.min(mDrag.anchorIdx, idx), Math.max(mDrag.anchorIdx, idx)], true);
+            return;
+          }
+        }
+      } else if (mDrag && Math.abs(e.clientX - mDrag.startX) > 8) {
+        mDrag.dragged = true;
+      }
+
+      if (rangePinned) return;
       const idx = getIndexFromClientX(e.currentTarget, e.clientX);
       commitHoverIdx(idx, false);
     },
-    [count, getIndexFromClientX, commitHoverIdx]
+    [count, getIndexFromClientX, commitHoverIdx, commitRange, enableRangeCompare, rangePinned]
   );
 
-  const handlePointerUp = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
-    if (e.pointerType !== 'touch') return;
-    const start = touchDragRef.current;
-    touchDragRef.current = null;
-    if (start && !start.dragged && start.wasSameIdx) {
-      setTouchPinned(false);
-      hoverIdxRef.current = null;
-      setHoverIdx(null);
-    }
-  }, []);
+  const handlePointerUp = useCallback(
+    (e: React.PointerEvent<SVGSVGElement>) => {
+      if (e.pointerType === 'touch') {
+        activeTouchesRef.current.delete(e.pointerId);
+        const start = touchDragRef.current;
+        touchDragRef.current = null;
+        if (start && !start.dragged && activeTouchesRef.current.size === 0) {
+          if (rangeSelectionRef.current !== null) {
+            setRangePinned(false);
+            commitRange(null, false);
+            return;
+          }
+          const tapIdx = getIndexFromClientX(e.currentTarget, e.clientX);
+          if (onTapSlot && tapIdx !== null) {
+            onTapSlot(tapIdx);
+            return;
+          }
+          if (start.wasSameIdx) {
+            setTouchPinned(false);
+            hoverIdxRef.current = null;
+            setHoverIdx(null);
+          }
+        }
+        return;
+      }
+
+      const mDrag = mouseDragRef.current;
+      mouseDragRef.current = null;
+      if (mDrag && mDrag.dragged && rangeSelectionRef.current !== null) {
+        setRangePinned(true);
+        return;
+      }
+      if (mDrag && !mDrag.dragged) {
+        if (mDrag.wasRangePinned) {
+          setRangePinned(false);
+          commitRange(null, false);
+          return;
+        }
+        if (onTapSlot) {
+          onTapSlot(mDrag.anchorIdx);
+        }
+      }
+    },
+    [getIndexFromClientX, commitRange, onTapSlot]
+  );
 
   const handlePointerLeave = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'touch') return;
     svgRectRef.current = null;
+    mouseDragRef.current = null;
     hoverIdxRef.current = null;
     setHoverIdx(null);
   }, []);
@@ -319,29 +613,43 @@ function useChartPointerScrub({
   }, []);
 
   useEffect(() => {
-    if (!touchPinned || hoverIdx === null) return undefined;
+    if ((!touchPinned && !rangePinned) || (hoverIdx === null && rangeSelection === null)) {
+      return undefined;
+    }
     const handleOutside = (e: PointerEvent) => {
       const container = containerRef.current;
       if (container && !container.contains(e.target as Node)) {
         setTouchPinned(false);
+        setRangePinned(false);
         hoverIdxRef.current = null;
         setHoverIdx(null);
+        commitRange(null, false);
       }
     };
     document.addEventListener('pointerdown', handleOutside, { passive: true });
     return () => document.removeEventListener('pointerdown', handleOutside);
-  }, [touchPinned, hoverIdx, containerRef]);
+  }, [touchPinned, rangePinned, hoverIdx, rangeSelection, containerRef, commitRange]);
 
   useEffect(() => {
     setTouchPinned(false);
+    setRangePinned(false);
     hoverIdxRef.current = null;
     setHoverIdx(null);
-  }, [count]);
+    commitRange(null, false);
+  }, [count, commitRange]);
 
   const safeHoverIdx = hoverIdx !== null && hoverIdx < count ? hoverIdx : null;
+  const safeRangeSelection: [number, number] | null =
+    rangeSelection &&
+    rangeSelection[0] >= 0 &&
+    rangeSelection[1] < count &&
+    rangeSelection[0] < rangeSelection[1]
+      ? rangeSelection
+      : null;
 
   return {
     safeHoverIdx,
+    safeRangeSelection,
     svgPointerProps: {
       onPointerEnter: handlePointerEnter,
       onPointerDown: handlePointerDown,
@@ -567,6 +875,8 @@ export interface SvgBarChartProps<T> {
   referenceLineY?: number;
   referenceLineColor?: string;
   highlightPeak?: boolean;
+  selectedIndex?: number | null;
+  onSelectIndex?: (index: number | null) => void;
   renderTooltip?: (item: T, index: number) => React.ReactNode;
 }
 
@@ -585,6 +895,8 @@ export function SvgBarChart<T>({
   referenceLineY,
   referenceLineColor = CHART_COLORS.slate,
   highlightPeak = false,
+  selectedIndex = null,
+  onSelectIndex,
   renderTooltip,
 }: SvgBarChartProps<T>) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -598,6 +910,15 @@ export function SvgBarChart<T>({
   const plotH = Math.max(10, chartHeight - padTop - padBottom);
   const baselineY = padTop + plotH;
 
+  const handleTapSlot = useCallback(
+    (idx: number) => {
+      if (!onSelectIndex) return;
+      triggerHaptic('selection');
+      onSelectIndex(selectedIndex === idx ? null : idx);
+    },
+    [onSelectIndex, selectedIndex]
+  );
+
   const { safeHoverIdx, svgPointerProps, containerPointerProps } = useChartPointerScrub({
     containerRef,
     count: data.length,
@@ -606,6 +927,7 @@ export function SvgBarChart<T>({
     width,
     height: chartHeight,
     mode: 'slot',
+    onTapSlot: onSelectIndex ? handleTapSlot : undefined,
   });
 
   const { maxVal, yTicks } = useMemo(() => {
@@ -623,7 +945,7 @@ export function SvgBarChart<T>({
     () => data.map((d) => Math.max(0, getValue(d)) / maxVal),
     [data, getValue, maxVal]
   );
-  const animatedRatios = useAnimatedNumbers(rawRatios, 240);
+  const animatedRatios = useAnimatedNumbers(rawRatios, 240, true);
 
   const peakIdx = useMemo(() => {
     if (!highlightPeak || data.length < 2) return null;
@@ -662,7 +984,9 @@ export function SvgBarChart<T>({
         width="100%"
         height={chartHeight}
         viewBox={`0 0 ${width} ${chartHeight}`}
-        className={`svg-chart-canvas${safeHoverIdx !== null ? ' has-hover' : ''}`}
+        className={`svg-chart-canvas${safeHoverIdx !== null ? ' has-hover' : ''}${
+          onSelectIndex ? ' is-selectable' : ''
+        }`}
         {...svgPointerProps}
       >
         {/* Horizontal dashed grid & Y labels */}
@@ -707,7 +1031,7 @@ export function SvgBarChart<T>({
         )}
 
         {/* Bars */}
-        <g key={`n-${data.length}`}>
+        <g>
           {data.map((item, idx) => {
             const ratio = Math.max(0, animatedRatios[idx] ?? 0);
             const barH = ratio * plotH;
@@ -719,12 +1043,15 @@ export function SvgBarChart<T>({
                 ? CHART_COLORS.accent
                 : CHART_COLORS.barNeutral;
             const isHovered = safeHoverIdx === idx;
+            const isSelected = selectedIndex === idx;
             const isPeak = peakIdx === idx && barH > 0;
 
             return (
               <g
                 key={idx}
-                className={`svg-chart-bar-slot${isHovered ? ' is-hovered' : ''}`}
+                className={`svg-chart-bar-slot${isHovered ? ' is-hovered' : ''}${
+                  isSelected ? ' is-selected' : ''
+                }`}
                 pointerEvents="none"
               >
                 {barH > 0 && (
@@ -735,14 +1062,25 @@ export function SvgBarChart<T>({
                       className="svg-chart-bar-enter"
                       style={{ '--bar-idx': idx } as React.CSSProperties}
                     />
-                    {isHovered && (
+                    {(isHovered || isSelected) && (
                       <line
                         x1={x + Math.min(barRadius, barW / 2)}
                         x2={x + barW - Math.min(barRadius, barW / 2)}
                         y1={y + 0.5}
                         y2={y + 0.5}
-                        stroke="rgba(245, 244, 240, 0.48)"
-                        strokeWidth={1}
+                        stroke={
+                          isSelected ? 'var(--text-primary)' : 'rgba(245, 244, 240, 0.48)'
+                        }
+                        strokeWidth={isSelected ? 2 : 1}
+                      />
+                    )}
+                    {isSelected && (
+                      <path
+                        d={buildRoundedTopRectPath(x - 1, y - 1, barW + 2, barH + 1, barRadius)}
+                        fill="none"
+                        stroke="var(--text-primary)"
+                        strokeOpacity={0.78}
+                        strokeWidth={1.25}
                       />
                     )}
                   </>
@@ -837,6 +1175,13 @@ export interface SvgAreaChartProps<T> {
   referenceArea?: { y1: number; y2: number; fill: string; stroke?: string };
   referenceLineY?: number;
   referenceLineColor?: string;
+  enableRangeCompare?: boolean;
+  renderRangeTooltip?: (
+    startItem: T,
+    endItem: T,
+    startIdx: number,
+    endIdx: number
+  ) => React.ReactNode;
   renderTooltip?: (item: T, index: number) => React.ReactNode;
 }
 
@@ -862,11 +1207,21 @@ export function SvgAreaChart<T>({
   referenceArea,
   referenceLineY,
   referenceLineColor = CHART_COLORS.warning,
+  enableRangeCompare = false,
+  renderRangeTooltip,
   renderTooltip,
 }: SvgAreaChartProps<T>) {
   const gradId = useId();
+  const rangeClipId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
   const { width, height: chartHeight } = useChartDimensions(containerRef, height, 520, 240);
+  const [hasFinishedInitialDraw, setHasFinishedInitialDraw] = useState(() => shouldSkipMotion());
+
+  useEffect(() => {
+    if (hasFinishedInitialDraw) return undefined;
+    const tid = window.setTimeout(() => setHasFinishedInitialDraw(true), 440);
+    return () => window.clearTimeout(tid);
+  }, [hasFinishedInitialDraw]);
 
   const padLeft = margin.left + yAxisWidth;
   const padRight = margin.right;
@@ -876,15 +1231,17 @@ export function SvgAreaChart<T>({
   const plotH = Math.max(10, chartHeight - padTop - padBottom);
   const baselineY = padTop + plotH;
 
-  const { safeHoverIdx, svgPointerProps, containerPointerProps } = useChartPointerScrub({
-    containerRef,
-    count: data.length,
-    padLeft,
-    plotW,
-    width,
-    height: chartHeight,
-    mode: 'point',
-  });
+  const { safeHoverIdx, safeRangeSelection, svgPointerProps, containerPointerProps } =
+    useChartPointerScrub({
+      containerRef,
+      count: data.length,
+      padLeft,
+      plotW,
+      width,
+      height: chartHeight,
+      mode: 'point',
+      enableRangeCompare,
+    });
 
   const { maxVal, yTicks } = useMemo(() => {
     let rawMax = 0;
@@ -911,12 +1268,56 @@ export function SvgAreaChart<T>({
   );
   const animatedRatios = useAnimatedNumbers(rawRatios, 240);
 
+  const validNormPoints = useMemo(() => {
+    const out: Array<{ u: number; v: number }> = [];
+    const denom = Math.max(1, data.length - 1);
+    for (let i = 0; i < data.length; i += 1) {
+      const val = getValue(data[i]);
+      if (val !== null && Number.isFinite(val)) {
+        out.push({ u: data.length <= 1 ? 0.5 : i / denom, v: rawRatios[i] ?? 0 });
+      }
+    }
+    return out;
+  }, [data, getValue, rawRatios]);
+
+  const hasGaps = useMemo(() => {
+    if (connectNulls) return false;
+    let seenValid = false;
+    let seenGapAfterValid = false;
+    for (let i = 0; i < data.length; i += 1) {
+      const v = getValue(data[i]);
+      const valid = v !== null && Number.isFinite(v);
+      if (valid) {
+        if (seenGapAfterValid) return true;
+        seenValid = true;
+      } else if (seenValid) {
+        seenGapAfterValid = true;
+      }
+    }
+    return false;
+  }, [connectNulls, data, getValue]);
+
+  const morphCurve = useResampledAreaMorph(validNormPoints, !hasGaps, 250);
+
   const xForIndex = (idx: number) =>
     data.length <= 1 ? padLeft + plotW / 2 : padLeft + (idx / (data.length - 1)) * plotW;
   const yToPx = (val: number) => baselineY - (Math.max(0, val) / maxVal) * plotH;
   const yForRatio = (ratio: number) => baselineY - Math.max(0, ratio) * plotH;
 
   const segments = useMemo(() => {
+    if (morphCurve && !hasGaps) {
+      const span = Math.max(0, morphCurve.uEnd - morphCurve.uStart);
+      const count = morphCurve.values.length;
+      return [
+        morphCurve.values.map((v, idx) => {
+          const u =
+            count <= 1
+              ? morphCurve.uStart
+              : morphCurve.uStart + (idx / (count - 1)) * span;
+          return { x: padLeft + u * plotW, y: yForRatio(v) };
+        }),
+      ];
+    }
     const out: Point2D[][] = [];
     let current: Point2D[] = [];
     for (let i = 0; i < data.length; i += 1) {
@@ -933,7 +1334,7 @@ export function SvgAreaChart<T>({
     if (current.length > 0) out.push(current);
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, getValue, animatedRatios, connectNulls, padLeft, plotW, plotH, maxVal]);
+  }, [morphCurve, hasGaps, data, getValue, animatedRatios, connectNulls, padLeft, plotW, plotH, maxVal]);
 
   const peakIdx = useMemo(() => {
     if (!highlightPeak || data.length < 2) return null;
@@ -966,6 +1367,27 @@ export function SvgAreaChart<T>({
       ? getPointTone(activeItem, safeHoverIdx)
       : strokeColor;
 
+  const rangeStartIdx = safeRangeSelection ? safeRangeSelection[0] : null;
+  const rangeEndIdx = safeRangeSelection ? safeRangeSelection[1] : null;
+  const rangeStartItem = rangeStartIdx !== null ? data[rangeStartIdx] : undefined;
+  const rangeEndItem = rangeEndIdx !== null ? data[rangeEndIdx] : undefined;
+  const isRangeActive =
+    Boolean(enableRangeCompare && renderRangeTooltip && rangeStartIdx !== null && rangeEndIdx !== null) &&
+    rangeStartItem !== undefined &&
+    rangeEndItem !== undefined;
+  const rangeStartX = rangeStartIdx !== null ? xForIndex(rangeStartIdx) : 0;
+  const rangeEndX = rangeEndIdx !== null ? xForIndex(rangeEndIdx) : 0;
+  const rangeStartVal = rangeStartItem !== undefined ? getValue(rangeStartItem) : null;
+  const rangeEndVal = rangeEndItem !== undefined ? getValue(rangeEndItem) : null;
+  const rangeStartY =
+    rangeStartIdx !== null && rangeStartVal !== null && Number.isFinite(rangeStartVal)
+      ? yForRatio(animatedRatios[rangeStartIdx] ?? 0)
+      : 0;
+  const rangeEndY =
+    rangeEndIdx !== null && rangeEndVal !== null && Number.isFinite(rangeEndVal)
+      ? yForRatio(animatedRatios[rangeEndIdx] ?? 0)
+      : 0;
+
   return (
     <div
       ref={containerRef}
@@ -978,15 +1400,29 @@ export function SvgAreaChart<T>({
         width="100%"
         height={chartHeight}
         viewBox={`0 0 ${width} ${chartHeight}`}
-        className={`svg-chart-canvas${safeHoverIdx !== null ? ' has-hover' : ''}`}
+        className={`svg-chart-canvas${safeHoverIdx !== null ? ' has-hover' : ''}${
+          isRangeActive ? ' has-range' : ''
+        }`}
         {...svgPointerProps}
       >
-        {useGradientFill && (
+        {(useGradientFill || isRangeActive) && (
           <defs>
-            <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor={fillColor} stopOpacity={0.28} />
-              <stop offset="95%" stopColor={fillColor} stopOpacity={0.02} />
-            </linearGradient>
+            {useGradientFill && (
+              <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="5%" stopColor={fillColor} stopOpacity={0.28} />
+                <stop offset="95%" stopColor={fillColor} stopOpacity={0.02} />
+              </linearGradient>
+            )}
+            {isRangeActive && (
+              <clipPath id={rangeClipId}>
+                <rect
+                  x={rangeStartX}
+                  y={padTop}
+                  width={Math.max(1, rangeEndX - rangeStartX)}
+                  height={plotH}
+                />
+              </clipPath>
+            )}
           </defs>
         )}
 
@@ -1050,24 +1486,36 @@ export function SvgAreaChart<T>({
         )}
 
         {/* Area & Line segments */}
-        <g key={`n-${data.length}`}>
+        <g opacity={isRangeActive ? 0.24 : 1}>
           {segments.map((seg, idx) => (
             <g key={idx}>
               <path
                 d={buildAreaPath(seg, baselineY)}
                 fill={useGradientFill ? `url(#${gradId})` : fillColor}
                 fillOpacity={useGradientFill ? 1 : fillOpacity}
-                className="svg-chart-area-fade"
+                className={!hasFinishedInitialDraw ? 'svg-chart-area-fade' : undefined}
               />
               <path
                 d={buildMonotonePath(seg)}
                 fill="none"
                 stroke={strokeColor}
                 strokeWidth={2}
-                pathLength={1}
-                className="svg-chart-line-draw"
+                pathLength={!hasFinishedInitialDraw ? 1 : undefined}
+                className={!hasFinishedInitialDraw ? 'svg-chart-line-draw' : undefined}
               />
+              {!hasFinishedInitialDraw && (
+                <path
+                  d={buildMonotonePath(seg)}
+                  fill="none"
+                  stroke="rgba(245, 244, 240, 0.72)"
+                  strokeWidth={1.6}
+                  pathLength={1}
+                  className="svg-chart-line-laser"
+                  pointerEvents="none"
+                />
+              )}
               {showDots &&
+                !morphCurve &&
                 seg.map((pt, pIdx) => (
                   <circle
                     key={pIdx}
@@ -1075,13 +1523,82 @@ export function SvgAreaChart<T>({
                     cy={pt.y}
                     r={3}
                     fill={strokeColor}
-                    className="svg-chart-dot-pop"
+                    className={!hasFinishedInitialDraw ? 'svg-chart-dot-pop' : undefined}
                     style={{ '--dot-idx': pIdx } as React.CSSProperties}
                   />
                 ))}
             </g>
           ))}
         </g>
+
+        {/* Illuminated range-comparison slice */}
+        {isRangeActive && (
+          <g pointerEvents="none">
+            <rect
+              x={rangeStartX}
+              y={padTop}
+              width={Math.max(1, rangeEndX - rangeStartX)}
+              height={plotH}
+              fill={strokeColor}
+              fillOpacity={0.08}
+            />
+            <g clipPath={`url(#${rangeClipId})`}>
+              {segments.map((seg, idx) => (
+                <g key={`rc-${idx}`}>
+                  <path
+                    d={buildAreaPath(seg, baselineY)}
+                    fill={useGradientFill ? `url(#${gradId})` : fillColor}
+                    fillOpacity={useGradientFill ? 1 : fillOpacity * 1.4}
+                  />
+                  <path
+                    d={buildMonotonePath(seg)}
+                    fill="none"
+                    stroke={strokeColor}
+                    strokeWidth={2.4}
+                  />
+                </g>
+              ))}
+            </g>
+            <line
+              x1={rangeStartX}
+              x2={rangeStartX}
+              y1={padTop}
+              y2={baselineY}
+              stroke="rgba(245, 244, 240, 0.42)"
+              strokeDasharray="3 3"
+              strokeWidth={1}
+            />
+            <line
+              x1={rangeEndX}
+              x2={rangeEndX}
+              y1={padTop}
+              y2={baselineY}
+              stroke="rgba(245, 244, 240, 0.42)"
+              strokeDasharray="3 3"
+              strokeWidth={1}
+            />
+            <line
+              x1={rangeStartX}
+              x2={rangeEndX}
+              y1={padTop + 2}
+              y2={padTop + 2}
+              stroke="var(--text-primary)"
+              strokeWidth={1.5}
+              strokeOpacity={0.65}
+            />
+            {rangeStartVal !== null && Number.isFinite(rangeStartVal) && (
+              <g style={{ transform: `translate3d(${rangeStartX}px, ${rangeStartY}px, 0)` }}>
+                <circle cx={0} cy={0} r={4.25} fill="var(--bg-surface)" stroke={strokeColor} strokeWidth={2} />
+              </g>
+            )}
+            {rangeEndVal !== null && Number.isFinite(rangeEndVal) && (
+              <g style={{ transform: `translate3d(${rangeEndX}px, ${rangeEndY}px, 0)` }}>
+                <circle cx={0} cy={0} r={7.5} fill={strokeColor} fillOpacity={0.22} />
+                <circle cx={0} cy={0} r={4.25} fill="var(--bg-surface)" stroke={strokeColor} strokeWidth={2} />
+              </g>
+            )}
+          </g>
+        )}
 
         {/* Persistent peak / PR reticle ring */}
         {peakIdx !== null && (
@@ -1151,12 +1668,27 @@ export function SvgAreaChart<T>({
         })}
       </svg>
 
-      {safeHoverIdx !== null && activeItem !== undefined && renderTooltip && (
+      {isRangeActive &&
+      rangeStartItem !== undefined &&
+      rangeEndItem !== undefined &&
+      rangeStartIdx !== null &&
+      rangeEndIdx !== null &&
+      renderRangeTooltip ? (
         <ChartTooltipOverlay
-          x={activeX}
+          x={(rangeStartX + rangeEndX) / 2}
           containerWidth={width}
-          content={renderTooltip(activeItem, safeHoverIdx)}
+          content={renderRangeTooltip(rangeStartItem, rangeEndItem, rangeStartIdx, rangeEndIdx)}
         />
+      ) : (
+        safeHoverIdx !== null &&
+        activeItem !== undefined &&
+        renderTooltip && (
+          <ChartTooltipOverlay
+            x={activeX}
+            containerWidth={width}
+            content={renderTooltip(activeItem, safeHoverIdx)}
+          />
+        )
       )}
     </div>
   );
@@ -1181,6 +1713,8 @@ export interface SvgComposedBarLineChartProps<T> {
   rightDomainMax?: number;
   rightTicks?: number[];
   minTickGap?: number;
+  selectedIndex?: number | null;
+  onSelectIndex?: (index: number | null) => void;
   renderTooltip?: (item: T, index: number) => React.ReactNode;
 }
 
@@ -1199,6 +1733,8 @@ export function SvgComposedBarLineChart<T>({
   rightDomainMax = 10,
   rightTicks = [2, 4, 6, 8, 10],
   minTickGap = 42,
+  selectedIndex = null,
+  onSelectIndex,
   renderTooltip,
 }: SvgComposedBarLineChartProps<T>) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -1212,6 +1748,15 @@ export function SvgComposedBarLineChart<T>({
   const plotH = Math.max(10, chartHeight - padTop - padBottom);
   const baselineY = padTop + plotH;
 
+  const handleTapSlot = useCallback(
+    (idx: number) => {
+      if (!onSelectIndex) return;
+      triggerHaptic('selection');
+      onSelectIndex(selectedIndex === idx ? null : idx);
+    },
+    [onSelectIndex, selectedIndex]
+  );
+
   const { safeHoverIdx, svgPointerProps, containerPointerProps } = useChartPointerScrub({
     containerRef,
     count: data.length,
@@ -1220,6 +1765,7 @@ export function SvgComposedBarLineChart<T>({
     width,
     height: chartHeight,
     mode: 'slot',
+    onTapSlot: onSelectIndex ? handleTapSlot : undefined,
   });
 
   const { leftMax, leftTicks } = useMemo(() => {
@@ -1244,8 +1790,8 @@ export function SvgComposedBarLineChart<T>({
       }),
     [data, getLineValue, rightDomainMax]
   );
-  const animatedBarRatios = useAnimatedNumbers(rawBarRatios, 240);
-  const animatedLineRatios = useAnimatedNumbers(rawLineRatios, 240);
+  const animatedBarRatios = useAnimatedNumbers(rawBarRatios, 240, true);
+  const animatedLineRatios = useAnimatedNumbers(rawLineRatios, 240, true);
 
   const slotW = plotW / Math.max(1, data.length);
   const barW = Math.min(maxBarSize, Math.max(4, slotW * 0.62));
@@ -1292,7 +1838,9 @@ export function SvgComposedBarLineChart<T>({
         width="100%"
         height={chartHeight}
         viewBox={`0 0 ${width} ${chartHeight}`}
-        className={`svg-chart-canvas${safeHoverIdx !== null ? ' has-hover' : ''}`}
+        className={`svg-chart-canvas${safeHoverIdx !== null ? ' has-hover' : ''}${
+          onSelectIndex ? ' is-selectable' : ''
+        }`}
         {...svgPointerProps}
       >
         {/* Grid & left Y axis */}
@@ -1352,16 +1900,19 @@ export function SvgComposedBarLineChart<T>({
         )}
 
         {/* Bars */}
-        <g key={`c-${data.length}`}>
+        <g>
           {data.map((_item, idx) => {
             const barH = Math.max(0, animatedBarRatios[idx] ?? 0) * plotH;
             const x = padLeft + idx * slotW + (slotW - barW) / 2;
             const y = baselineY - barH;
             const isHovered = safeHoverIdx === idx;
+            const isSelected = selectedIndex === idx;
             return (
               <g
                 key={idx}
-                className={`svg-chart-bar-slot${isHovered ? ' is-hovered' : ''}`}
+                className={`svg-chart-bar-slot${isHovered ? ' is-hovered' : ''}${
+                  isSelected ? ' is-selected' : ''
+                }`}
                 pointerEvents="none"
               >
                 {barH > 0 && (
@@ -1372,14 +1923,25 @@ export function SvgComposedBarLineChart<T>({
                       className="svg-chart-bar-enter"
                       style={{ '--bar-idx': idx } as React.CSSProperties}
                     />
-                    {isHovered && (
+                    {(isHovered || isSelected) && (
                       <line
                         x1={x + Math.min(4, barW / 2)}
                         x2={x + barW - Math.min(4, barW / 2)}
                         y1={y + 0.5}
                         y2={y + 0.5}
-                        stroke="rgba(245, 244, 240, 0.48)"
-                        strokeWidth={1}
+                        stroke={
+                          isSelected ? 'var(--text-primary)' : 'rgba(245, 244, 240, 0.48)'
+                        }
+                        strokeWidth={isSelected ? 2 : 1}
+                      />
+                    )}
+                    {isSelected && (
+                      <path
+                        d={buildRoundedTopRectPath(x - 1, y - 1, barW + 2, barH + 1, 4)}
+                        fill="none"
+                        stroke="var(--text-primary)"
+                        strokeOpacity={0.78}
+                        strokeWidth={1.25}
                       />
                     )}
                   </>
@@ -1488,6 +2050,8 @@ export interface SvgStackedBarChartProps<T> {
   maxBarSize?: number;
   referenceLineY?: number;
   referenceLineLabel?: string;
+  selectedIndex?: number | null;
+  onSelectIndex?: (index: number | null) => void;
   renderTooltip?: (item: T, index: number) => React.ReactNode;
 }
 
@@ -1503,6 +2067,8 @@ export function SvgStackedBarChart<T>({
   maxBarSize = 34,
   referenceLineY,
   referenceLineLabel,
+  selectedIndex = null,
+  onSelectIndex,
   renderTooltip,
 }: SvgStackedBarChartProps<T>) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -1516,6 +2082,15 @@ export function SvgStackedBarChart<T>({
   const plotH = Math.max(10, height - padTop - padBottom);
   const baselineY = padTop + plotH;
 
+  const handleTapSlot = useCallback(
+    (idx: number) => {
+      if (!onSelectIndex) return;
+      triggerHaptic('selection');
+      onSelectIndex(selectedIndex === idx ? null : idx);
+    },
+    [onSelectIndex, selectedIndex]
+  );
+
   const { safeHoverIdx, svgPointerProps, containerPointerProps } = useChartPointerScrub({
     containerRef,
     count: data.length,
@@ -1524,6 +2099,7 @@ export function SvgStackedBarChart<T>({
     width,
     height,
     mode: 'slot',
+    onTapSlot: onSelectIndex ? handleTapSlot : undefined,
   });
 
   const { maxVal, yTicks } = useMemo(() => {
@@ -1577,7 +2153,9 @@ export function SvgStackedBarChart<T>({
         width="100%"
         height={height}
         viewBox={`0 0 ${width} ${height}`}
-        className={`svg-chart-canvas${safeHoverIdx !== null ? ' has-hover' : ''}`}
+        className={`svg-chart-canvas${safeHoverIdx !== null ? ' has-hover' : ''}${
+          onSelectIndex ? ' is-selectable' : ''
+        }`}
         {...svgPointerProps}
       >
         {/* Grid & Y labels */}
@@ -1627,6 +2205,7 @@ export function SvgStackedBarChart<T>({
             const x = padLeft + idx * slotW + (slotW - barW) / 2;
             const isCurrent = Boolean(isCurrentItem?.(item));
             const isHovered = safeHoverIdx === idx;
+            const isSelected = selectedIndex === idx;
             const positiveSegments = series
               .map((s) => ({ key: s.key, color: s.color, value: Math.max(0, s.getValue(item)) }))
               .filter((seg) => seg.value > 0);
@@ -1638,7 +2217,9 @@ export function SvgStackedBarChart<T>({
             return (
               <g
                 key={idx}
-                className={`svg-chart-bar-slot${isHovered ? ' is-hovered' : ''}`}
+                className={`svg-chart-bar-slot${isHovered ? ' is-hovered' : ''}${
+                  isSelected ? ' is-selected' : ''
+                }`}
                 pointerEvents="none"
               >
                 <g

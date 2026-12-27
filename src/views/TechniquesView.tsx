@@ -45,6 +45,7 @@ import {
   Topic,
 } from '../types/training';
 import { getTechniqueStats, TechniqueStat } from '../utils/analytics';
+import { closeSharedDetailTransition, openSharedDetailTransition } from '../utils/motion';
 import { getAllRelatedTechniqueIds, getTechniqueStanceView, STANCES } from '../utils/stance';
 
 interface TechniquesViewProps {
@@ -179,6 +180,20 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
   const [manageTopicsMounted, setManageTopicsMounted] = useState(false);
   const [detailTechId, setDetailTechId] = useState<string | null>(null);
   const [renderedDetailTechId, setRenderedDetailTechId] = useState<string | null>(null);
+
+  const handleOpenTechDetail = useCallback((techId: string, sourceEl?: HTMLElement | null) => {
+    openSharedDetailTransition(`tech:${techId}`, sourceEl ?? null, () => {
+      setRenderedDetailTechId(techId);
+      setDetailTechId(techId);
+    });
+  }, []);
+
+  const handleCloseTechDetail = useCallback(() => {
+    const key = detailTechId ? `tech:${detailTechId}` : '';
+    closeSharedDetailTransition(key, () => {
+      setDetailTechId(null);
+    });
+  }, [detailTechId]);
 
   useEffect(() => {
     if (addTechOpen) setAddTechMounted(true);
@@ -693,7 +708,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
                         stat={stat}
                         activeStance={stanceOverrides[stat.technique.id] ?? activeStance}
                         isFocused={focusSet.has(stat.technique.id)}
-                        onOpenDetail={setDetailTechId}
+                        onOpenDetail={handleOpenTechDetail}
                         onToggleFocus={toggleFocusTechnique}
                         onToggleStance={handleToggleRowStance}
                         onQuickLog={onQuickLog}
@@ -975,7 +990,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
                 ? (stanceOverrides[renderedDetailTechId] ?? activeStance)
                 : activeStance
             }
-            onClose={() => setDetailTechId(null)}
+            onClose={handleCloseTechDetail}
             onAfterClose={() => setRenderedDetailTechId(null)}
             onSelectTechnique={(nextId) => setDetailTechId(nextId)}
             onDelete={handleRequestDeleteTech}

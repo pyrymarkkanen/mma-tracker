@@ -1,10 +1,17 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { X } from 'lucide-react';
 import { useTabDirection } from '../../hooks/useTabDirection';
+import { SESSION_TYPE_LABELS, TrainingSession } from '../../types/training';
 import {
   AcwrResult,
   AcwrStatus,
   AcwrTrendPoint,
+  addDays,
   formatDecimalFi,
+  formatFiDate,
+  getSessionLoad,
+  parseISODate,
+  toISODate,
   WeeklyTrendPoint,
 } from '../../utils/analytics';
 import { CHART_COLORS } from '../../utils/chartTheme';
@@ -14,6 +21,7 @@ import {
   SvgComposedBarLineChart,
 } from '../charts/SvgCharts';
 import { SegmentedControl } from '../SegmentedControl';
+import { SmoothCollapse } from '../SmoothCollapse';
 
 type HeroTrendTab = 'load' | 'acwr' | 'volume_rpe';
 const HERO_TABS: readonly HeroTrendTab[] = ['load', 'acwr', 'volume_rpe'];
@@ -24,6 +32,8 @@ interface HeroTrendCardProps {
   acwr: AcwrResult;
   acwrTrend: AcwrTrendPoint[];
   acwrDays: number;
+  sessions?: TrainingSession[];
+  onEditSession?: (session: TrainingSession) => void;
 }
 
 const ACWR_STATUS_BADGE: Record<AcwrStatus, { label: string; badgeClass: string }> = {
@@ -128,9 +138,30 @@ const HeroTrendTooltip: React.FC<GlassTooltipProps> = ({ active, payload, label,
 };
 
 export const HeroTrendCard: React.FC<HeroTrendCardProps> = React.memo(
-  ({ weeklyTrend, trendWeeks, acwr, acwrTrend, acwrDays }) => {
+  ({ weeklyTrend, trendWeeks, acwr, acwrTrend, acwrDays, sessions, onEditSession }) => {
     const [heroTab, setHeroTab] = useState<HeroTrendTab>('load');
     const heroDir = useTabDirection(heroTab, HERO_TABS);
+    const [selectedWeekIdx, setSelectedWeekIdx] = useState<number | null>(null);
+
+    useEffect(() => {
+      setSelectedWeekIdx(null);
+    }, [heroTab, trendWeeks, weeklyTrend.length]);
+
+    const selectedWeek =
+      heroTab !== 'acwr' &&
+      selectedWeekIdx !== null &&
+      selectedWeekIdx >= 0 &&
+      selectedWeekIdx < weeklyTrend.length
+        ? weeklyTrend[selectedWeekIdx]
+        : null;
+
+    const selectedWeekSessions = useMemo(() => {
+      if (!selectedWeek || !sessions) return [];
+      const weekEnd = toISODate(addDays(parseISODate(selectedWeek.weekStart), 6));
+      return sessions
+        .filter((s) => s.date >= selectedWeek.weekStart && s.date <= weekEnd)
+        .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    }, [selectedWeek, sessions]);
 
     const hasLoadData = weeklyTrend.some((w) => w.load > 0);
     const hasMinutesData = weeklyTrend.some((w) => w.minutes > 0);
@@ -157,7 +188,7 @@ export const HeroTrendCard: React.FC<HeroTrendCardProps> = React.memo(
             };
 
     return (
-      <section className="card hero-trend-card" aria-label="Harjoitustrendi">
+      <section className="card hero-trend-card instrument-boot-rim" aria-label="Harjoitustrendi">
         <div className="card-header">
           <div>
             <h2 className="card-title">{headerMeta.title}</h2>
@@ -253,6 +284,8 @@ export const HeroTrendCard: React.FC<HeroTrendCardProps> = React.memo(
                   referenceLineY={acwr.chronicWeeklyLoad > 0 ? acwr.chronicWeeklyLoad : undefined}
                   referenceLineColor={CHART_COLORS.slate}
                   highlightPeak
+                  selectedIndex={selectedWeekIdx}
+                  onSelectIndex={sessions ? setSelectedWeekIdx : undefined}
                   renderTooltip={(point) => (
                     <HeroTrendTooltip
                       active
@@ -297,6 +330,33 @@ export const HeroTrendCard: React.FC<HeroTrendCardProps> = React.memo(
                   }}
                   referenceLineY={1.5}
                   referenceLineColor={CHART_COLORS.warning}
+                  enableRangeCompare
+                  renderRangeTooltip={(start, end) => {
+                    const startR = start.ratio ?? 0;
+                    const endR = end.ratio ?? 0;
+                    const diff = endR - startR;
+                    const sign = diff > 0 ? '+' : '';
+                    const tone = diff > 0.01 ? 'is-up' : diff < -0.01 ? 'is-down' : 'is-flat';
+                    return (
+                      <div className="trends-tooltip range-compare-tooltip">
+                        <div className="trends-tooltip-label tabular-nums">
+                          {start.label} → {end.label}
+                        </div>
+                        <div className="trends-tooltip-row tabular-nums">
+                          <span className="trends-tooltip-key">ACWR</span>
+                          <span className="trends-tooltip-val">
+                            {formatDecimalFi(startR, 2)} → {formatDecimalFi(endR, 2)}
+                          </span>
+                        </div>
+                        <div className="trends-tooltip-sub tabular-nums">
+                          <span className={`range-delta-val ${tone}`}>
+                            Δ {sign}
+                            {formatDecimalFi(diff, 2)}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  }}
                   renderTooltip={(point) => (
                     <HeroTrendTooltip
                       active
@@ -335,6 +395,8 @@ export const HeroTrendCard: React.FC<HeroTrendCardProps> = React.memo(
                 rightDomainMax={10}
                 rightTicks={[2, 4, 6, 8, 10]}
                 minTickGap={42}
+                selectedIndex={selectedWeekIdx}
+                onSelectIndex={sessions ? setSelectedWeekIdx : undefined}
                 renderTooltip={(point) => (
                   <HeroTrendTooltip
                     active
@@ -351,6 +413,62 @@ export const HeroTrendCard: React.FC<HeroTrendCardProps> = React.memo(
             </div>
           )}
         </div>
+
+        <SmoothCollapse open={selectedWeek !== null && Boolean(sessions)}>
+          {selectedWeek && (
+            <div className="week-drilldown-drawer" aria-label={`Viikkoerittely vko ${selectedWeek.weekLabel}`}>
+              <div className="week-drilldown-head">
+                <div>
+                  <span className="week-drilldown-title">
+                    Vko {selectedWeek.weekLabel}
+                  </span>
+                  <span className="week-drilldown-meta tabular-nums">
+                    {selectedWeek.sessions} {selectedWeek.sessions === 1 ? 'treeni' : 'treeniä'} &middot;{' '}
+                    {selectedWeek.minutes} min &middot; Kuorma {selectedWeek.load.toLocaleString('fi-FI')}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm week-drilldown-close"
+                  aria-label="Sulje viikkoerittely"
+                  onClick={() => setSelectedWeekIdx(null)}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+              {selectedWeekSessions.length === 0 ? (
+                <p className="week-drilldown-empty">Ei kirjattuja treenejä tällä viikolla.</p>
+              ) : (
+                <div className="week-drilldown-list">
+                  {selectedWeekSessions.map((session) => {
+                    const label = session.gymWorkout
+                      ? session.gymWorkout.name
+                      : session.sessionTypes.map((st) => SESSION_TYPE_LABELS[st]).join(', ') || 'Treeni';
+                    return (
+                      <button
+                        key={session.id}
+                        type="button"
+                        className="week-drilldown-row"
+                        onClick={() => onEditSession?.(session)}
+                      >
+                        <span className="week-drilldown-row-main">
+                          <span className="week-drilldown-row-date tabular-nums">
+                            {formatFiDate(session.date, false)}
+                          </span>
+                          <span className="week-drilldown-row-label">{label}</span>
+                        </span>
+                        <span className="week-drilldown-row-stats tabular-nums">
+                          {session.durationMinutes} min &middot; RPE {session.rpe} &middot;{' '}
+                          {getSessionLoad(session).toLocaleString('fi-FI')}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </SmoothCollapse>
       </section>
     );
   }

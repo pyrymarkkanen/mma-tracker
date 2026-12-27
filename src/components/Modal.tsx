@@ -13,7 +13,38 @@ const EXIT_DURATION_MS = 190;
 
 const openModalStack: string[] = [];
 const bodyScrollLockTokens = new Set<string>();
+const shellRecessTokens = new Set<string>();
 let savedBodyOverflow: string | null = null;
+
+export function acquireShellRecess(token: string): void {
+  if (typeof document === 'undefined') return;
+  shellRecessTokens.add(token);
+  document.documentElement.dataset.shellRecessed = 'true';
+}
+
+export function releaseShellRecess(token: string): void {
+  if (typeof document === 'undefined') return;
+  if (!shellRecessTokens.delete(token)) return;
+  if (shellRecessTokens.size === 0) {
+    const root = document.documentElement;
+    delete root.dataset.shellRecessed;
+    delete root.dataset.shellRecessDragging;
+    root.style.removeProperty('--shell-recess-drag');
+  }
+}
+
+export function setShellRecessDragProgress(progress: number | null): void {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  if (progress === null) {
+    delete root.dataset.shellRecessDragging;
+    root.style.removeProperty('--shell-recess-drag');
+    return;
+  }
+  const clamped = Math.min(1, Math.max(0, progress));
+  root.dataset.shellRecessDragging = 'true';
+  root.style.setProperty('--shell-recess-drag', clamped.toFixed(4));
+}
 
 export function acquireBodyScrollLock(token: string): void {
   if (typeof document === 'undefined') return;
@@ -107,7 +138,10 @@ export const Modal: React.FC<ModalProps> = ({
       return;
     }
 
-    if (shouldSkipMotion()) {
+    const isVtDetailClose =
+      typeof document !== 'undefined' &&
+      document.documentElement.dataset.vtDetail === 'close';
+    if (shouldSkipMotion() || isVtDetailClose) {
       setRendered(false);
       setIsClosing(false);
       onAfterCloseRef.current?.();
@@ -198,10 +232,19 @@ export const Modal: React.FC<ModalProps> = ({
     }
   }, [open, rendered, initialFocusRef, autoFocusDesktopOnly]);
 
-  if (!rendered) return null;
-
   const isSheet = Boolean(cardClassName?.includes('modal-card-sheet'));
+  const shouldRecessShell = Boolean(isSheet || cardClassName?.includes('modal-card-wide'));
   const enableSwipeDismiss = Boolean((swipeDismiss ?? isSheet) && open && !isClosing);
+
+  useEffect(() => {
+    if (!open || !shouldRecessShell) return undefined;
+    acquireShellRecess(modalId);
+    return () => {
+      releaseShellRecess(modalId);
+    };
+  }, [open, shouldRecessShell, modalId]);
+
+  if (!rendered) return null;
 
   const handleCardPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!enableSwipeDismiss || shouldSkipMotion()) return;
@@ -240,6 +283,9 @@ export const Modal: React.FC<ModalProps> = ({
     state.lastY = dy;
 
     const progress = Math.min(1, Math.max(0, dy / 300));
+    if (shouldRecessShell) {
+      setShellRecessDragProgress(progress);
+    }
     if (dialogRef.current) {
       dialogRef.current.style.transform = `translate3d(0, ${dy.toFixed(1)}px, 0)`;
     }
@@ -252,6 +298,9 @@ export const Modal: React.FC<ModalProps> = ({
     const state = dragStateRef.current;
     if (!state || state.pointerId !== e.pointerId) return;
     dragStateRef.current = null;
+    if (shouldRecessShell) {
+      setShellRecessDragProgress(null);
+    }
     try {
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);

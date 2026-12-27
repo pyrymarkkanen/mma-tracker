@@ -23,7 +23,7 @@ import { SmoothCollapse } from '../SmoothCollapse';
 import { CustomGymExerciseModal, DeleteCustomGymExerciseDialog } from './CustomGymExerciseModal';
 
 interface GymLibraryPanelProps {
-  onOpenExerciseDetail: (exerciseId: string) => void;
+  onOpenExerciseDetail: (exerciseId: string, sourceEl?: HTMLElement | null) => void;
 }
 
 type GymStatusFilter = 'all' | 'pinned' | 'logged' | 'custom';
@@ -445,7 +445,7 @@ export const GymLibraryPanel: React.FC<GymLibraryPanelProps> = ({ onOpenExercise
                             className="gym-lib-row-surface"
                             onClick={(e) => {
                               if ((e.target as HTMLElement).closest('button')) return;
-                              onOpenExerciseDetail(ex.id);
+                              onOpenExerciseDetail(ex.id, e.currentTarget);
                             }}
                           >
                             <div className="gym-lib-row-main">
@@ -460,7 +460,13 @@ export const GymLibraryPanel: React.FC<GymLibraryPanelProps> = ({ onOpenExercise
                                 <button
                                   type="button"
                                   className="tech-row-title-btn"
-                                  onClick={() => onOpenExerciseDetail(ex.id)}
+                                  onClick={(e) =>
+                                    onOpenExerciseDetail(
+                                      ex.id,
+                                      (e.currentTarget.closest('.gym-lib-row-surface') as HTMLElement | null) ??
+                                        e.currentTarget
+                                    )
+                                  }
                                 >
                                   {ex.name}
                                 </button>

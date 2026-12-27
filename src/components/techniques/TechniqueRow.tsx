@@ -16,7 +16,7 @@ interface TechniqueRowProps {
   stat: TechniqueStat;
   activeStance: Stance;
   isFocused: boolean;
-  onOpenDetail: (techId: string) => void;
+  onOpenDetail: (techId: string, sourceEl?: HTMLElement | null) => void;
   onToggleFocus: (techId: string) => void;
   onToggleStance: (techId: string) => void;
   onQuickLog: (preselect: QuickLogPreselect) => void;
@@ -261,7 +261,7 @@ export const TechniqueRow: React.FC<TechniqueRowProps> = React.memo(
           onClick={(e) => {
             if (didDragRef.current) return;
             if ((e.target as HTMLElement).closest('button, a')) return;
-            onOpenDetail(technique.id);
+            onOpenDetail(technique.id, surfaceRef.current);
           }}
         >
           <div className="tech-row-main">
@@ -276,7 +276,7 @@ export const TechniqueRow: React.FC<TechniqueRowProps> = React.memo(
               <button
                 type="button"
                 className="tech-row-title-btn"
-                onClick={() => onOpenDetail(technique.id)}
+                onClick={() => onOpenDetail(technique.id, surfaceRef.current)}
               >
                 {technique.name}
               </button>

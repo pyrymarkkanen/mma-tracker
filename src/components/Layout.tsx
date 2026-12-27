@@ -1,4 +1,5 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Activity,
   AlertCircle,
@@ -510,7 +511,7 @@ export const Layout: React.FC<LayoutProps> = ({
           })}
         </nav>
 
-        <ToastHost />
+        {typeof document !== 'undefined' ? createPortal(<ToastHost />, document.body) : <ToastHost />}
       </div>
     </HeaderActionsContext.Provider>
   );

@@ -47,7 +47,7 @@ interface HistoryViewProps {
   onEditSession: (session: TrainingSession) => void;
   onQuickLog: (preselect?: QuickLogPreselect) => void;
   onOpenSettings: () => void;
-  onOpenExerciseDetail: (exerciseId: string) => void;
+  onOpenExerciseDetail: (exerciseId: string, sourceEl?: HTMLElement | null) => void;
 }
 
 type HistoryQuickRange = 'all' | '30d' | '90d';

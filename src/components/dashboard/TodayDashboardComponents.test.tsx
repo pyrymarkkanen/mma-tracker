@@ -178,6 +178,8 @@ describe('TodayHero & WeekRhythmStrip', () => {
     expect(friBtn.querySelector('.week-rhythm-empty')).toBeInTheDocument();
 
     fireEvent.click(todayBtn);
+    expect(onQuickLog).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Kirjaa treeni/i }));
     expect(onQuickLog).toHaveBeenCalledWith({ date: '2026-12-17' });
   });
 

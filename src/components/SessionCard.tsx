@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { ChevronDown, ChevronRight, Copy, Dumbbell, Edit3, Trash2 } from 'lucide-react';
 import {
   GymWorkoutExercise,
@@ -12,7 +12,33 @@ import {
   countCompletedSets,
   estimateOneRepMax,
 } from '../utils/gymAnalytics';
+import { triggerHaptic } from '../utils/haptics';
 import { SmoothCollapse } from './SmoothCollapse';
+
+const SWIPE_THRESHOLD = 62;
+const MAX_SWIPE_OFFSET = 92;
+const DRAG_ACTIVATION_PX = 8;
+
+function clampSessionSwipeOffset(dx: number): number {
+  if (dx > MAX_SWIPE_OFFSET) {
+    return MAX_SWIPE_OFFSET + (dx - MAX_SWIPE_OFFSET) * 0.15;
+  }
+  if (dx < -MAX_SWIPE_OFFSET) {
+    return -MAX_SWIPE_OFFSET + (dx + MAX_SWIPE_OFFSET) * 0.15;
+  }
+  return dx;
+}
+
+function railOpacityFromDx(x: number, dir: 'copy' | 'edit'): number {
+  if (dir === 'copy') {
+    if (x <= 10) return 0;
+    if (x >= 44) return 1;
+    return (x - 10) / 34;
+  }
+  if (x >= -10) return 0;
+  if (x <= -44) return 1;
+  return (-x - 10) / 34;
+}
 
 interface SessionCardProps {
   session: TrainingSession;
@@ -30,7 +56,7 @@ interface SessionCardProps {
   onRepeat: (session: TrainingSession) => void;
   onEdit: (session: TrainingSession) => void;
   onDelete: (id: string) => void;
-  onOpenExerciseDetail?: (exerciseId: string) => void;
+  onOpenExerciseDetail?: (exerciseId: string, sourceEl?: HTMLElement | null) => void;
 }
 
 function summarizeGymExercise(ex: GymWorkoutExercise): string {
@@ -123,6 +149,139 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(
         ? ({ '--stagger-i': Math.min(staggerIndex, 10) } as React.CSSProperties)
         : undefined;
 
+    const surfaceRef = useRef<HTMLElement>(null);
+    const copyRailRef = useRef<HTMLDivElement>(null);
+    const editRailRef = useRef<HTMLDivElement>(null);
+    const didDragRef = useRef(false);
+    const dragStateRef = useRef<{
+      pointerId: number;
+      startX: number;
+      startY: number;
+      lastX: number;
+      axisLocked: 'none' | 'x' | 'y';
+      armedSide: 'none' | 'copy' | 'edit';
+    } | null>(null);
+
+    const resetSwipeVisuals = (animateBack: boolean) => {
+      const surface = surfaceRef.current;
+      const copyRail = copyRailRef.current;
+      const editRail = editRailRef.current;
+      if (surface) {
+        surface.style.transition = animateBack
+          ? 'transform 200ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1))'
+          : 'none';
+        surface.style.transform = 'translate3d(0px, 0px, 0px)';
+      }
+      if (copyRail) {
+        copyRail.style.transition = animateBack ? 'opacity 180ms ease-out' : 'none';
+        copyRail.style.opacity = '0';
+        copyRail.classList.remove('is-armed');
+      }
+      if (editRail) {
+        editRail.style.transition = animateBack ? 'opacity 180ms ease-out' : 'none';
+        editRail.style.opacity = '0';
+        editRail.classList.remove('is-armed');
+      }
+    };
+
+    const handleSwipePointerDown = (e: React.PointerEvent<HTMLElement>) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('a, .session-card-mono-actions button')) return;
+      dragStateRef.current = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        lastX: 0,
+        axisLocked: 'none',
+        armedSide: 'none',
+      };
+    };
+
+    const handleSwipePointerMove = (e: React.PointerEvent<HTMLElement>) => {
+      const state = dragStateRef.current;
+      if (!state || state.pointerId !== e.pointerId) return;
+      const dx = e.clientX - state.startX;
+      const dy = e.clientY - state.startY;
+
+      if (state.axisLocked === 'none') {
+        if (Math.abs(dx) < DRAG_ACTIVATION_PX && Math.abs(dy) < DRAG_ACTIVATION_PX) {
+          return;
+        }
+        if (Math.abs(dx) > Math.abs(dy)) {
+          state.axisLocked = 'x';
+          didDragRef.current = true;
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+            // Ignore capture errors in synthetic test environments
+          }
+          if (surfaceRef.current) surfaceRef.current.style.transition = 'none';
+          if (copyRailRef.current) copyRailRef.current.style.transition = 'none';
+          if (editRailRef.current) editRailRef.current.style.transition = 'none';
+        } else {
+          state.axisLocked = 'y';
+          return;
+        }
+      }
+
+      if (state.axisLocked !== 'x') return;
+
+      state.lastX = dx;
+      const clamped = clampSessionSwipeOffset(dx);
+      if (surfaceRef.current) {
+        surfaceRef.current.style.transform = `translate3d(${clamped}px, 0px, 0px)`;
+      }
+      if (copyRailRef.current) {
+        copyRailRef.current.style.opacity = String(railOpacityFromDx(clamped, 'copy'));
+      }
+      if (editRailRef.current) {
+        editRailRef.current.style.opacity = String(railOpacityFromDx(clamped, 'edit'));
+      }
+
+      const nextArmed: 'none' | 'copy' | 'edit' =
+        dx >= SWIPE_THRESHOLD ? 'copy' : dx <= -SWIPE_THRESHOLD ? 'edit' : 'none';
+      if (nextArmed !== state.armedSide) {
+        state.armedSide = nextArmed;
+        copyRailRef.current?.classList.toggle('is-armed', nextArmed === 'copy');
+        editRailRef.current?.classList.toggle('is-armed', nextArmed === 'edit');
+        if (nextArmed !== 'none') {
+          triggerHaptic('selection');
+        }
+      }
+    };
+
+    const finishSwipeDrag = (e: React.PointerEvent<HTMLElement>, cancelled: boolean) => {
+      const state = dragStateRef.current;
+      if (!state || state.pointerId !== e.pointerId) return;
+      dragStateRef.current = null;
+
+      if (state.axisLocked !== 'x') return;
+
+      try {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore capture errors
+      }
+
+      const finalDx = state.lastX;
+      resetSwipeVisuals(true);
+
+      if (!cancelled) {
+        if (finalDx >= SWIPE_THRESHOLD) {
+          onRepeat(session);
+        } else if (finalDx <= -SWIPE_THRESHOLD) {
+          onEdit(session);
+        }
+      }
+
+      window.setTimeout(() => {
+        didDragRef.current = false;
+      }, 120);
+    };
+
     return (
       <div
         className={`timeline-entry${staggerIndex !== undefined ? ' stagger-item' : ''}${
@@ -130,14 +289,39 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(
         }`}
         style={entryStyle}
       >
-        <article
-          data-intensity={intensityTier}
-          className={`session-card-mono ${isExpanded ? 'expanded' : ''}`}
-          onClick={(e) => {
-            if ((e.target as HTMLElement).closest('button, a')) return;
-            onToggleExpand(session.id);
-          }}
-        >
+        <div className="session-swipe-shell">
+          <div
+            ref={copyRailRef}
+            className="session-swipe-rail session-swipe-rail-copy"
+            style={{ opacity: 0 }}
+            aria-hidden="true"
+          >
+            <Copy size={15} />
+            <span>Kopioi</span>
+          </div>
+          <div
+            ref={editRailRef}
+            className="session-swipe-rail session-swipe-rail-edit"
+            style={{ opacity: 0 }}
+            aria-hidden="true"
+          >
+            <Edit3 size={15} />
+            <span>Muokkaa</span>
+          </div>
+          <article
+            ref={surfaceRef}
+            data-intensity={intensityTier}
+            className={`session-card-mono ${isExpanded ? 'expanded' : ''}`}
+            onPointerDown={handleSwipePointerDown}
+            onPointerMove={handleSwipePointerMove}
+            onPointerUp={(e) => finishSwipeDrag(e, false)}
+            onPointerCancel={(e) => finishSwipeDrag(e, true)}
+            onClick={(e) => {
+              if (didDragRef.current) return;
+              if ((e.target as HTMLElement).closest('button, a')) return;
+              onToggleExpand(session.id);
+            }}
+          >
           <button
             ref={(el) => {
               if (toggleBtnRef) toggleBtnRef(el);
@@ -149,7 +333,10 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(
             aria-label={`${dateLabel}, ${session.durationMinutes} min, RPE ${session.rpe}: ${
               isExpanded ? 'piilota tiedot' : 'näytä tiedot'
             }`}
-            onClick={() => onToggleExpand(session.id)}
+            onClick={() => {
+              if (didDragRef.current) return;
+              onToggleExpand(session.id);
+            }}
           >
             <span className="session-card-mono-body-left">
               <span className="session-card-mono-left">
@@ -235,7 +422,7 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(
                       key={ex.id}
                       type="button"
                       className="session-gym-exercise-btn"
-                      onClick={() => onOpenExerciseDetail?.(ex.exerciseId)}
+                      onClick={(e) => onOpenExerciseDetail?.(ex.exerciseId, e.currentTarget)}
                     >
                       <span className="session-gym-ex-name">{ex.exerciseName}</span>
                       <span className="session-gym-ex-summary tabular-nums">
@@ -298,6 +485,7 @@ export const SessionCard: React.FC<SessionCardProps> = React.memo(
             </div>
           </SmoothCollapse>
         </article>
+        </div>
       </div>
     );
   }

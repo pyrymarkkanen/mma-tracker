@@ -38,7 +38,7 @@ interface TrendsPanelProps {
   onQuickLog: (preselect?: QuickLogPreselect) => void;
   onEditSession: (session: TrainingSession) => void;
   onOpenTechniques?: () => void;
-  onOpenExerciseDetail: (exerciseId: string) => void;
+  onOpenExerciseDetail: (exerciseId: string, sourceEl?: HTMLElement | null) => void;
 }
 
 const DASHBOARD_STATE_KEY = 'reflexion_dashboard_filters_v1';
@@ -275,6 +275,8 @@ export const TrendsPanel: React.FC<TrendsPanelProps> = ({
               acwr={activeAcwr}
               acwrTrend={acwrTrend}
               acwrDays={acwrDays}
+              sessions={baseSessions}
+              onEditSession={onEditSession}
             />
           </div>
 
@@ -311,6 +313,8 @@ export const TrendsPanel: React.FC<TrendsPanelProps> = ({
               acwr={activeAcwr}
               acwrTrend={acwrTrend}
               acwrDays={acwrDays}
+              sessions={baseSessions}
+              onEditSession={onEditSession}
             />
           </div>
 

@@ -162,7 +162,7 @@ describe('StrengthTrendsSection', () => {
     expect(within(overloadRegion).getAllByText('Uusi').length).toBeGreaterThanOrEqual(1);
 
     fireEvent.click(within(overloadRegion).getByRole('button', { name: /Back Squat/i }));
-    expect(onOpenExerciseDetail).toHaveBeenCalledWith('ex-back-squat');
+    expect(onOpenExerciseDetail).toHaveBeenCalledWith('ex-back-squat', expect.any(HTMLElement));
   });
 
   it('switches Viikkokuormitus between Sarjat and Tonnit, opens pin picker, and shows movement pattern balance', () => {

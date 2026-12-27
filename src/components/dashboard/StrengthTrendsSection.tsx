@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Award, Check, ChevronRight, Dumbbell, SlidersHorizontal, Star, X } from 'lucide-react';
 import { useTrainingActions, useTrainingPreferences } from '../../context/TrainingContext';
 import { buildGymExerciseMap, getAllGymExercises } from '../../data/gymExercises';
@@ -11,10 +11,13 @@ import {
   TrainingSession,
 } from '../../types/training';
 import {
+  addDays,
   filterSessionsByPreviousRange,
   filterSessionsByRange,
   formatDecimalFi,
+  formatFiDate,
   parseISODate,
+  toISODate,
 } from '../../utils/analytics';
 import {
   CHART_COLORS,
@@ -23,6 +26,8 @@ import {
 import { StackedSeriesDef, SvgStackedBarChart } from '../charts/SvgCharts';
 import {
   calculateStrengthComparison,
+  calculateWorkoutVolume,
+  countCompletedSets,
   getExerciseOverloadRow,
   getMovementPatternBalance,
   getPinnedOrTopGymExercises,
@@ -35,12 +40,13 @@ import {
 import { Modal } from '../Modal';
 import { RollingNumber } from '../RollingNumber';
 import { SegmentedControl } from '../SegmentedControl';
+import { SmoothCollapse } from '../SmoothCollapse';
 
 interface StrengthTrendsSectionProps {
   sessions: TrainingSession[];
   range: TimeRange;
   todayKey: string;
-  onOpenExerciseDetail: (exerciseId: string) => void;
+  onOpenExerciseDetail: (exerciseId: string, sourceEl?: HTMLElement | null) => void;
 }
 
 type WeeklyLoadMetric = 'sets' | 'tonnage';
@@ -288,6 +294,11 @@ export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = React
   const { togglePinnedGymExercise } = useTrainingActions();
   const [pinPickerOpen, setPinPickerOpen] = useState(false);
   const [loadMetric, setLoadMetric] = useState<WeeklyLoadMetric>('sets');
+  const [selectedWeekIdx, setSelectedWeekIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    setSelectedWeekIdx(null);
+  }, [loadMetric, range]);
 
   const todayDate = useMemo(() => parseISODate(todayKey), [todayKey]);
 
@@ -348,6 +359,21 @@ export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = React
     () => getWeeklyGymLoadTrend(gymSessions, exerciseMap, 8, todayDate),
     [gymSessions, exerciseMap, todayDate]
   );
+
+  const selectedGymWeek =
+    selectedWeekIdx !== null &&
+    selectedWeekIdx >= 0 &&
+    selectedWeekIdx < weeklyLoadTrend.points.length
+      ? weeklyLoadTrend.points[selectedWeekIdx]
+      : null;
+
+  const selectedGymWeekSessions = useMemo(() => {
+    if (!selectedGymWeek) return [];
+    const weekEnd = toISODate(addDays(parseISODate(selectedGymWeek.weekStart), 6));
+    return gymSessions
+      .filter((s) => s.date >= selectedGymWeek.weekStart && s.date <= weekEnd)
+      .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  }, [selectedGymWeek, gymSessions]);
 
   const balance = useMemo(
     () => getMovementPatternBalance(filteredGymSessions, exerciseMap),
@@ -429,7 +455,11 @@ export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = React
   return (
     <div className="strength-trends-section">
       {/* 1. Unified Precision Telemetry KPI Strip */}
-      <section className="card telemetry-strip" aria-label="Voimaharjoittelun tunnusluvut">
+      <section
+        className="card telemetry-strip stagger-item"
+        style={{ '--stagger-i': 0 } as React.CSSProperties}
+        aria-label="Voimaharjoittelun tunnusluvut"
+      >
         <div className="telemetry-strip-cell">
           <div className="telemetry-cell-label">
             <span>Salitreenit</span>
@@ -532,7 +562,11 @@ export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = React
       </section>
 
       {/* 2. Compact Progressive Overload List */}
-      <section className="card strength-overload-card" aria-label="Progressive Overload -lista">
+      <section
+        className="card strength-overload-card instrument-boot-rim stagger-item"
+        style={{ '--stagger-i': 1 } as React.CSSProperties}
+        aria-label="Progressive Overload -lista"
+      >
         <div className="strength-section-header">
           <div>
             <h2 className="card-title">Voimakehitys</h2>
@@ -562,7 +596,7 @@ export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = React
                 key={row.exercise.id}
                 type="button"
                 className="strength-overload-row"
-                onClick={() => onOpenExerciseDetail(row.exercise.id)}
+                onClick={(e) => onOpenExerciseDetail(row.exercise.id, e.currentTarget)}
               >
                 <div className="strength-overload-identity">
                   <span className="strength-overload-name">{row.exercise.name}</span>
@@ -625,7 +659,10 @@ export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = React
       </section>
 
       {/* 3. Bottom 65% / 35% Row: Weekly Load (8 wks) + Movement Pattern Balance */}
-      <div className="strength-bottom-grid">
+      <div
+        className="strength-bottom-grid stagger-item"
+        style={{ '--stagger-i': 2 } as React.CSSProperties}
+      >
         <section className="card strength-load-card" aria-label="Viikkokuormitus">
           <div className="strength-section-header">
             <div>
@@ -688,6 +725,8 @@ export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = React
                       activePatterns={activeStackPatterns}
                     />
                   )}
+                  selectedIndex={selectedWeekIdx}
+                  onSelectIndex={setSelectedWeekIdx}
                 />
               </div>
 
@@ -708,6 +747,77 @@ export const StrengthTrendsSection: React.FC<StrengthTrendsSectionProps> = React
                   Kuluva vko
                 </span>
               </div>
+
+              <SmoothCollapse open={selectedGymWeek !== null}>
+                {selectedGymWeek && (
+                  <div
+                    className="week-drilldown-drawer"
+                    aria-label={`Saliviikon erittely vko ${selectedGymWeek.label}`}
+                  >
+                    <div className="week-drilldown-head">
+                      <div>
+                        <span className="week-drilldown-title">Vko {selectedGymWeek.label}</span>
+                        <span className="week-drilldown-meta tabular-nums">
+                          {selectedGymWeek.sessions}{' '}
+                          {selectedGymWeek.sessions === 1 ? 'salitreeni' : 'salitreeniä'} &middot;{' '}
+                          {selectedGymWeek.totalHardSets} kovaa sarjaa &middot;{' '}
+                          {selectedGymWeek.totalVolumeKg.toLocaleString('fi-FI')} kg
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm week-drilldown-close"
+                        aria-label="Sulje viikkoerittely"
+                        onClick={() => setSelectedWeekIdx(null)}
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                    {selectedGymWeekSessions.length === 0 ? (
+                      <p className="week-drilldown-empty">Ei salitreenejä tällä viikolla.</p>
+                    ) : (
+                      <div className="week-drilldown-list">
+                        {selectedGymWeekSessions.map((session) => {
+                          const gym = session.gymWorkout;
+                          const vol = gym ? calculateWorkoutVolume(gym) : 0;
+                          const sets = gym ? countCompletedSets(gym) : 0;
+                          return (
+                            <div key={session.id} className="week-drilldown-gym-item">
+                              <div className="week-drilldown-row-main">
+                                <span className="week-drilldown-row-date tabular-nums">
+                                  {formatFiDate(session.date, false)}
+                                </span>
+                                <span className="week-drilldown-row-label">
+                                  {gym?.name ?? 'Salitreeni'}
+                                </span>
+                                <span className="week-drilldown-row-stats tabular-nums">
+                                  {sets} sarjaa &middot; {vol.toLocaleString('fi-FI')} kg
+                                </span>
+                              </div>
+                              {gym && gym.exercises.length > 0 && (
+                                <div className="week-drilldown-ex-chips">
+                                  {gym.exercises.map((ex) => (
+                                    <button
+                                      key={ex.id}
+                                      type="button"
+                                      className="week-drilldown-ex-chip"
+                                      onClick={(e) =>
+                                        onOpenExerciseDetail(ex.exerciseId, e.currentTarget)
+                                      }
+                                    >
+                                      {ex.exerciseName}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </SmoothCollapse>
             </>
           ) : (
             <div className="empty-state-compact">

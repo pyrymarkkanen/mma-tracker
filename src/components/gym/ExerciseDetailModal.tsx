@@ -133,7 +133,9 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
         onClose={onClose}
         onAfterClose={onAfterClose}
         labelledBy={titleId}
-        cardClassName="modal-card-wide exercise-detail-modal"
+        cardClassName={`modal-card-wide exercise-detail-modal${
+          !editOpen && !deleteConfirmOpen ? ' detail-morph-target' : ''
+        }`}
       >
         <div className="modal-header modal-header-compact">
           <div>
@@ -325,6 +327,39 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
                   useGradientFill
                   showDots
                   highlightPeak
+                  enableRangeCompare
+                  renderRangeTooltip={(start, end) => {
+                    const startVal = Number(start[dataKey] ?? 0);
+                    const endVal = Number(end[dataKey] ?? 0);
+                    const diff = endVal - startVal;
+                    const pct = startVal > 0 ? (diff / startVal) * 100 : null;
+                    const tone = diff > 0.05 ? 'is-up' : diff < -0.05 ? 'is-down' : 'is-flat';
+                    const sign = diff > 0 ? '+' : '';
+                    const formattedDiff =
+                      metric === '1rm'
+                        ? `${sign}${formatDecimalFi(diff, 1)} ${metricUnit}`
+                        : `${sign}${Math.round(diff).toLocaleString('fi-FI')} ${metricUnit}`;
+                    return (
+                      <div className="trends-tooltip range-compare-tooltip">
+                        <div className="trends-tooltip-label tabular-nums">
+                          {start.label} → {end.label}
+                        </div>
+                        <div className="trends-tooltip-row tabular-nums">
+                          <span className="trends-tooltip-key">Muutos</span>
+                          <span className={`trends-tooltip-val range-delta-val ${tone}`}>
+                            {formattedDiff}
+                            {pct !== null && (
+                              <span className="range-delta-pct">
+                                {' '}
+                                ({pct > 0 ? '+' : ''}
+                                {formatDecimalFi(pct, 1)} %)
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  }}
                   renderTooltip={(pt) => {
                     const val = pt[dataKey];
                     return (

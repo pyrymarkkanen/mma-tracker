@@ -10,7 +10,7 @@ import { TrainingProvider } from './context/TrainingContext';
 import { useTabDirection } from './hooks/useTabDirection';
 import { QuickLogPreselect, TrainingSession } from './types/training';
 import { isGymSession } from './utils/gymAnalytics';
-import { runViewTransition } from './utils/motion';
+import { closeSharedDetailTransition, openSharedDetailTransition, runViewTransition } from './utils/motion';
 
 const DashboardView = lazy(() => import('./views/DashboardView'));
 const QuickLogView = lazy(() => import('./views/QuickLogView'));
@@ -194,8 +194,13 @@ function hashForTab(tab: NavTab, subView: HomeSubView): string {
 
 const AppContent: React.FC = () => {
   const { isPasswordRecovery } = useAuth();
-  const { activeWorkout, expand: expandGymWorkout, minimize: minimizeGymWorkout, startEditSession } =
-    useGymWorkoutState();
+  const {
+    activeWorkout,
+    displayMode,
+    expand: expandGymWorkout,
+    minimize: minimizeGymWorkout,
+    startEditSession,
+  } = useGymWorkoutState();
   const [initialRoute] = useState<ParsedRoute>(() => parseRouteFromHash('today'));
   const [activeTab, setActiveTab] = useState<NavTab>(initialRoute.tab);
   const [homeSubView, setHomeSubView] = useState<HomeSubView>(
@@ -252,6 +257,8 @@ const AppContent: React.FC = () => {
       void import('./views/TimerView');
       void import('./views/HistoryView');
       void import('./views/LibraryView');
+      void import('./components/gym/ExerciseDetailModal');
+      void import('./components/TechniqueDetailModal');
     };
 
     const win = window as Window & {
@@ -392,6 +399,27 @@ const AppContent: React.FC = () => {
   const closeAuthModal = useCallback(() => setAuthModalOpen(false), []);
   const handleAfterCloseAuth = useCallback(() => setAuthModalMounted(false), []);
   const handleAfterCloseExercise = useCallback(() => setRenderedExerciseId(null), []);
+  const handleOpenExerciseDetail = useCallback(
+    (exerciseId: string, sourceEl?: HTMLElement | null) => {
+      openSharedDetailTransition(`exercise:${exerciseId}`, sourceEl ?? null, () => {
+        setRenderedExerciseId(exerciseId);
+        setSelectedExerciseId(exerciseId);
+      });
+    },
+    []
+  );
+  const handleCloseExerciseDetail = useCallback(() => {
+    const key = selectedExerciseId ? `exercise:${selectedExerciseId}` : '';
+    closeSharedDetailTransition(key, () => {
+      setSelectedExerciseId(null);
+    });
+  }, [selectedExerciseId]);
+
+  const isOverlayCovering =
+    quickLogOpen ||
+    workoutTypePickerOpen ||
+    gymStartSheetOpen ||
+    Boolean(activeWorkout && displayMode === 'expanded');
 
   return (
     <>
@@ -411,17 +439,18 @@ const AppContent: React.FC = () => {
               {activeTab === 'today' && (
                 <DashboardView
                   subView={homeSubView}
+                  isOverlayCovering={isOverlayCovering}
                   onChangeSubView={handleChangeHomeSubView}
                   onQuickLog={handleOpenQuickLog}
                   onEditSession={handleEditSession}
                   onOpenTechniques={() => handleTabChange('library')}
-                  onOpenExerciseDetail={setSelectedExerciseId}
+                  onOpenExerciseDetail={handleOpenExerciseDetail}
                 />
               )}
               {activeTab === 'library' && (
                 <LibraryView
                   onQuickLog={handleOpenQuickLog}
-                  onOpenExerciseDetail={setSelectedExerciseId}
+                  onOpenExerciseDetail={handleOpenExerciseDetail}
                 />
               )}
               {activeTab === 'timer' && (
@@ -432,7 +461,7 @@ const AppContent: React.FC = () => {
                   onEditSession={handleEditSession}
                   onQuickLog={handleOpenQuickLog}
                   onOpenSettings={handleOpenSettings}
-                  onOpenExerciseDetail={setSelectedExerciseId}
+                  onOpenExerciseDetail={handleOpenExerciseDetail}
                 />
               )}
               {activeTab === 'settings' && <SettingsView onOpenAuth={openAuthModal} />}
@@ -493,7 +522,7 @@ const AppContent: React.FC = () => {
       {activeWorkout && (
         <ViewErrorBoundary asModal onDismiss={minimizeGymWorkout}>
           <Suspense fallback={null}>
-            <GymWorkoutOverlay onOpenExerciseDetail={setSelectedExerciseId} />
+            <GymWorkoutOverlay onOpenExerciseDetail={handleOpenExerciseDetail} />
           </Suspense>
         </ViewErrorBoundary>
       )}
@@ -510,7 +539,7 @@ const AppContent: React.FC = () => {
             <ExerciseDetailModal
               exerciseId={renderedExerciseId}
               open={Boolean(selectedExerciseId)}
-              onClose={() => setSelectedExerciseId(null)}
+              onClose={handleCloseExerciseDetail}
               onAfterClose={handleAfterCloseExercise}
             />
           </Suspense>

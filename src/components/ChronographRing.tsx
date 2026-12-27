@@ -9,6 +9,7 @@ export interface ChronographRingProps {
   tone?: ChronographTone;
   pulse?: boolean;
   sweepKey?: string | number;
+  finalCountdownSecond?: 1 | 2 | 3 | null;
   className?: string;
   ariaLabel?: string;
   valueNow?: number;
@@ -56,6 +57,7 @@ export const ChronographRing: React.FC<ChronographRingProps> = React.memo(({
   tone = 'idle',
   pulse = false,
   sweepKey,
+  finalCountdownSecond = null,
   className,
   ariaLabel,
   valueNow,
@@ -106,6 +108,9 @@ export const ChronographRing: React.FC<ChronographRingProps> = React.memo(({
   return (
     <div className={classes} {...meterProps}>
       <div className="chronograph-halo" aria-hidden="true" />
+      {isSweeping && (tone === 'work' || tone === 'rest' || tone === 'finished') && (
+        <div key={String(sweepKey)} className="chronograph-shockwave" aria-hidden="true" />
+      )}
       <svg
         className="chronograph-svg"
         viewBox={`0 0 ${VIEWBOX} ${VIEWBOX}`}
@@ -134,6 +139,8 @@ export const ChronographRing: React.FC<ChronographRingProps> = React.memo(({
               strokeLinecap="round"
               className={`chronograph-tick ${isLit ? 'is-lit' : 'is-dim'} ${
                 tick.isCardinal ? 'is-cardinal' : ''
+              } ${
+                tick.isCardinal && finalCountdownSecond !== null ? 'is-clapper-cardinal' : ''
               }`}
               style={{ '--tick-idx': idx } as React.CSSProperties}
             />

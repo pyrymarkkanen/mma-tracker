@@ -374,7 +374,7 @@ export const TechniqueDetailModal: React.FC<TechniqueDetailModalProps> = ({
         onClose={() => requestGuardedAction(onClose)}
         onAfterClose={onAfterClose}
         labelledBy={titleId}
-        cardClassName="modal-card-tabbed"
+        cardClassName="modal-card-tabbed detail-morph-target"
         initialFocusRef={nameInputRef}
         autoFocusDesktopOnly
       >

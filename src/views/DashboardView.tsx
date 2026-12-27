@@ -37,11 +37,12 @@ export type { QuickLogPreselect };
 
 interface DashboardViewProps {
   subView?: 'today' | 'trends';
+  isOverlayCovering?: boolean;
   onChangeSubView?: (subView: 'today' | 'trends') => void;
   onQuickLog: (preselect?: QuickLogPreselect) => void;
   onEditSession: (session: TrainingSession) => void;
   onOpenTechniques?: () => void;
-  onOpenExerciseDetail: (exerciseId: string) => void;
+  onOpenExerciseDetail: (exerciseId: string, sourceEl?: HTMLElement | null) => void;
 }
 
 const DASHBOARD_STATE_KEY = 'reflexion_dashboard_filters_v1';
@@ -91,6 +92,7 @@ const TrendsSkeleton: React.FC = () => (
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   subView = 'today',
+  isOverlayCovering = false,
   onChangeSubView,
   onQuickLog,
   onEditSession,
@@ -152,6 +154,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [isTrendsView, data.sessions, todayKey]
   );
+
+  const weekSessions = useMemo(() => {
+    if (isTrendsView || weekDays.length === 0) return [];
+    const start = weekDays[0].date;
+    const end = weekDays[weekDays.length - 1].date;
+    return data.sessions
+      .filter((s) => s.date >= start && s.date <= end)
+      .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  }, [isTrendsView, weekDays, data.sessions]);
 
   const currentWeekStreak = useMemo(
     () => (isTrendsView ? 0 : calculateWeekStreak(data.sessions)),
@@ -383,6 +394,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               weekProgress={weekProgress}
               weekDays={weekDays}
               acwr={acwr}
+              isOverlayCovering={isOverlayCovering}
               onSavePreferences={updatePreferences}
               onNotify={(msg) => showToast(msg)}
             />
@@ -394,9 +406,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           >
             <WeekRhythmStrip
               weekDays={weekDays}
+              weekSessions={weekSessions}
               currentWeekStreak={currentWeekStreak}
               sessionsThisWeek={weekProgress.sessions}
               onQuickLog={onQuickLog}
+              onEditSession={onEditSession}
             />
 
             <FocusBriefCard

@@ -10388,6 +10388,285 @@ html[data-vt-dir] .tab-view-stage {
   animation: none;
 }
 
+/* Phase 1: Recessed App-Canvas Depth Scaling on Sheets & Wide Modals */
+.app-shell {
+  transition:
+    transform 240ms var(--ease-out),
+    border-radius 240ms var(--ease-out),
+    opacity 220ms var(--ease-out);
+  transform-origin: center top;
+}
+
+html[data-shell-recessed='true'] .app-shell {
+  --_recess-p: var(--shell-recess-drag, 0);
+  transform:
+    scale(calc(0.968 + (0.032 * var(--_recess-p))))
+    translate3d(0, calc(4px * (1 - var(--_recess-p))), 0);
+  border-radius: calc(18px * (1 - var(--_recess-p)));
+  opacity: calc(0.9 + (0.1 * var(--_recess-p)));
+  overflow: hidden;
+  will-change: transform, opacity;
+}
+
+html[data-shell-recess-dragging='true'] .app-shell {
+  transition: none;
+}
+
+/* Phase 1: Shared-Element Card-to-Modal Morphing */
+html[data-vt-detail] .detail-morph-target {
+  view-transition-name: detail-card-morph;
+}
+
+html[data-vt-detail] .modal-card-animated,
+html[data-vt-detail] .modal-backdrop-animated {
+  animation: none;
+}
+
+::view-transition-group(detail-card-morph) {
+  animation-duration: 230ms;
+  animation-timing-function: var(--ease-out);
+}
+
+::view-transition-old(detail-card-morph),
+::view-transition-new(detail-card-morph) {
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Phase 1: Instrument Boot Chalk Rim Sweep & Segmented Goal Cascade */
+@keyframes instrumentBootRim {
+  0% {
+    opacity: 0.78;
+    transform: scaleX(0.15);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+
+.instrument-boot-rim {
+  position: relative;
+}
+
+.instrument-boot-rim::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(245, 244, 240, 0.72) 50%,
+    transparent 100%
+  );
+  transform-origin: center;
+  opacity: 0;
+  animation: instrumentBootRim 280ms var(--ease-out) both;
+}
+
+@keyframes goalSegmentBoot {
+  0% {
+    opacity: 0.28;
+    transform: scaleY(0.6);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+.today-goal-segment.is-filled {
+  transform-origin: bottom center;
+  animation: goalSegmentBoot 220ms var(--ease-out) both;
+  animation-delay: calc(var(--seg-idx, 0) * 22ms);
+}
+
+/* Phase 2: Laser Draw-On, Range Comparison & Week Drill-Down Drawer */
+@keyframes svgLineLaser {
+  0% {
+    stroke-dashoffset: 1;
+    opacity: 0.9;
+  }
+  75% {
+    stroke-dashoffset: 0;
+    opacity: 0.55;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+.svg-chart-line-laser {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: svgLineLaser 420ms var(--ease-out) forwards;
+}
+
+.svg-chart-canvas.is-selectable {
+  cursor: pointer;
+}
+
+.svg-chart-canvas.has-range .svg-chart-bar-slot {
+  opacity: 0.35;
+}
+
+.svg-chart-bar-slot.is-selected {
+  opacity: 1 !important;
+}
+
+.range-compare-tooltip .range-delta-val.is-up {
+  color: var(--success-text);
+}
+
+.range-compare-tooltip .range-delta-val.is-down {
+  color: var(--danger-text);
+}
+
+.range-compare-tooltip .range-delta-val.is-flat {
+  color: var(--text-secondary);
+}
+
+.range-delta-pct {
+  font-weight: 500;
+  opacity: 0.88;
+}
+
+.week-drilldown-drawer {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.week-drilldown-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.week-drilldown-title {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.week-drilldown-meta {
+  display: block;
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.week-drilldown-close {
+  padding: 4px;
+  min-width: auto;
+  height: auto;
+}
+
+.week-drilldown-empty {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.week-drilldown-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.week-drilldown-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 8px 4px;
+  color: var(--text-primary);
+  cursor: pointer;
+  border-radius: 4px;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.week-drilldown-row:last-child {
+  border-bottom: none;
+}
+
+.week-drilldown-row:hover {
+  background: rgba(245, 244, 240, 0.04);
+}
+
+.week-drilldown-row-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.week-drilldown-row-date {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.week-drilldown-row-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.week-drilldown-row-stats {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.week-drilldown-gym-item {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.week-drilldown-gym-item:last-child {
+  border-bottom: none;
+}
+
+.week-drilldown-ex-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.week-drilldown-ex-chip {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs);
+  color: var(--text-secondary);
+  font-size: 12px;
+  padding: 3px 8px;
+  cursor: pointer;
+  transition:
+    color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+.week-drilldown-ex-chip:hover {
+  color: var(--text-primary);
+  border-color: var(--border-default);
+}
+
 /* Mobile bottom-nav sliding active hairline */
 .bottom-nav-indicator {
   position: absolute;
@@ -10839,11 +11118,68 @@ html[data-vt-dir] .tab-view-stage {
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(76, 195, 138, 0.28) 45%,
-    rgba(239, 238, 233, 0.16) 55%,
+    rgba(52, 211, 153, 0.34) 44%,
+    rgba(245, 244, 240, 0.2) 52%,
     transparent 100%
   );
-  animation: gymSetSweep 480ms var(--ease-out) forwards;
+  transform: translate3d(-105%, 0, 0);
+  animation: gymSetSweepFull 380ms var(--ease-out) forwards;
+}
+
+@keyframes gymSetSweepFull {
+  0% {
+    transform: translate3d(-105%, 0, 0);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(105%, 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes gymRestFreshStart {
+  0% {
+    opacity: 0.65;
+    transform: translate3d(0, -6px, 0) scale(0.99);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.gym-rest-banner.is-fresh-start {
+  animation: gymRestFreshStart 220ms var(--ease-out) both;
+}
+
+@keyframes gymPrStampIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.94) translate3d(0, -4px, 0);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.02) translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+.gym-card-pr-stamp {
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  border-radius: var(--radius-xs);
+  border: 1px solid rgba(217, 154, 46, 0.62);
+  background: rgba(217, 154, 46, 0.14);
+  color: var(--gold-text);
+  font-family: var(--font-data);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: center;
+  animation: gymPrStampIn 280ms var(--ease-out) both;
 }
 
 .gym-set-check-btn.is-just-completed .gym-set-check-icon svg {
@@ -10919,6 +11255,97 @@ html[data-vt-dir] .tab-view-stage {
 }
 
 /* 10. Chronograph Sweep Reset, Ambient Halo & Visual Gong Edge Flash */
+@keyframes chronoShockwave {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.86);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.28);
+  }
+}
+
+.chronograph-shockwave {
+  position: absolute;
+  inset: 2%;
+  border-radius: 50%;
+  border: 2px solid var(--chrono-lit);
+  pointer-events: none;
+  z-index: 0;
+  animation: chronoShockwave 500ms var(--ease-out) forwards;
+}
+
+@keyframes clapperCardinalFlash {
+  0% {
+    stroke: var(--text-primary);
+    stroke-width: 3.2;
+  }
+  100% {
+    stroke: var(--chrono-lit);
+  }
+}
+
+.chronograph-tick.is-clapper-cardinal {
+  animation: clapperCardinalFlash 360ms var(--ease-out) both;
+}
+
+@keyframes timerClapperPunch {
+  0% {
+    transform: scale(1.07);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.timer-clock.is-clapper-punch {
+  animation: timerClapperPunch 210ms var(--ease-out) both;
+}
+
+.timer-ambient-aura {
+  position: absolute;
+  inset: -12px;
+  border-radius: var(--radius-lg);
+  pointer-events: none;
+  opacity: 0;
+  z-index: 0;
+  transition: opacity 280ms ease;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 40%,
+    rgba(230, 57, 46, 0.14) 100%
+  );
+}
+
+.timer-instrument.is-session-active .timer-ambient-aura {
+  opacity: 0.65;
+}
+
+.timer-instrument.timer-focus-mode .timer-ambient-aura {
+  position: fixed;
+  inset: 0;
+  border-radius: 0;
+  opacity: 0.85;
+}
+
+.timer-instrument.timer-phase-warning .timer-ambient-aura {
+  background: radial-gradient(
+    ellipse at center,
+    transparent 36%,
+    rgba(245, 158, 11, 0.24) 100%
+  );
+}
+
+.timer-instrument.timer-phase-rest .timer-ambient-aura,
+.timer-instrument.timer-phase-finished .timer-ambient-aura {
+  background: radial-gradient(
+    ellipse at center,
+    transparent 40%,
+    rgba(52, 211, 153, 0.18) 100%
+  );
+}
+
 .chronograph-halo {
   position: absolute;
   inset: 10%;
@@ -11064,6 +11491,139 @@ html[data-vt-dir] .tab-view-stage {
   animation: rowCollapseOut 190ms var(--ease-out) forwards;
 }
 
+/* Phase 3: SessionCard Spring Swipe Rails & WeekRhythmStrip Day Drawer */
+.session-swipe-shell {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+}
+
+.session-swipe-rail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 100px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.session-swipe-rail-copy {
+  left: 0;
+  justify-content: flex-start;
+  padding-left: 14px;
+  color: var(--success-text);
+  background: linear-gradient(90deg, rgba(52, 211, 153, 0.18), transparent);
+}
+
+.session-swipe-rail-edit {
+  right: 0;
+  justify-content: flex-end;
+  padding-right: 14px;
+  color: var(--text-primary);
+  background: linear-gradient(270deg, rgba(230, 57, 46, 0.22), transparent);
+}
+
+.session-swipe-rail svg {
+  transition: transform 140ms var(--ease-out);
+}
+
+.session-swipe-rail.is-armed svg {
+  transform: scale(1.18);
+}
+
+.session-swipe-shell .session-card-mono {
+  position: relative;
+  z-index: 1;
+  touch-action: pan-y;
+}
+
+.week-rhythm-day.is-selected {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.week-rhythm-drawer {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.week-rhythm-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.week-rhythm-drawer-date {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.week-rhythm-drawer-meta {
+  display: block;
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 1px;
+}
+
+.week-rhythm-drawer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.week-rhythm-drawer-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: 8px;
+}
+
+.week-rhythm-drawer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 8px 4px;
+  text-align: left;
+  color: var(--text-primary);
+  cursor: pointer;
+  border-radius: 4px;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.week-rhythm-drawer-row:last-child {
+  border-bottom: none;
+}
+
+.week-rhythm-drawer-row:hover {
+  background: rgba(245, 244, 240, 0.04);
+}
+
+.week-rhythm-drawer-row-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.week-rhythm-drawer-row-stats {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
 /* 12. Off-Screen List Containment */
 .history-week-section {
   content-visibility: auto;
@@ -11169,15 +11729,23 @@ html[data-vt-dir] .tab-view-stage {
   .week-rhythm-bar-animate,
   .heatmap-grid .heatmap-cell,
   .gym-set-row.is-just-completed::after,
+  .gym-rest-banner.is-fresh-start,
+  .gym-card-pr-stamp,
   .gym-set-check-btn.is-just-completed .gym-set-check-icon svg,
   .is-sheen::after,
   .gym-set-row.is-just-pr,
   .today-goal-scale.is-just-reached,
   .chronograph-pulse .chronograph-halo,
+  .chronograph-shockwave,
+  .chronograph-tick.is-clapper-cardinal,
   .chronograph-ring.is-sweeping .chronograph-tick.is-lit,
   .timer-clock.is-warning-tick,
+  .timer-clock.is-clapper-punch,
   .timer-edge-flash,
   .stagger-item,
+  .instrument-boot-rim::after,
+  .today-goal-segment.is-filled,
+  .svg-chart-line-laser,
   .timeline-entry.is-exiting,
   .gym-set-row.is-exiting {
     animation: none !important;
@@ -11213,10 +11781,16 @@ html[data-vt-dir] .tab-view-stage {
   .modal-list-row-btn,
   .tech-row,
   .gym-lib-row-surface,
+  .app-shell,
   .tech-row-quicklog-btn,
   .gym-lib-pin-btn,
   .gym-lib-action-btn,
-  .chronograph-halo {
+  .chronograph-halo,
+  .timer-ambient-aura,
+  .session-swipe-rail svg,
+  .week-drilldown-row,
+  .week-drilldown-ex-chip,
+  .week-rhythm-drawer-row {
     transition: none !important;
   }
 

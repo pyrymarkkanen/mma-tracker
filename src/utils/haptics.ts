@@ -2,6 +2,7 @@ export type HapticKind =
   | 'selection'
   | 'tap'
   | 'success'
+  | 'pr'
   | 'warning'
   | 'roundStart'
   | 'roundEnd'
@@ -11,6 +12,7 @@ const HAPTIC_PATTERNS: Record<HapticKind, number | number[]> = {
   selection: 5,
   tap: 10,
   success: [12, 40, 18],
+  pr: [15, 40, 25],
   warning: [20, 60, 20],
   roundStart: [35, 50, 35],
   roundEnd: [60, 60, 100],

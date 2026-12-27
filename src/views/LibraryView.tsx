@@ -24,7 +24,7 @@ function loadSavedLibrarySection(): LibrarySection {
 
 interface LibraryViewProps {
   onQuickLog: (preselect?: QuickLogPreselect) => void;
-  onOpenExerciseDetail: (exerciseId: string) => void;
+  onOpenExerciseDetail: (exerciseId: string, sourceEl?: HTMLElement | null) => void;
 }
 
 export const LibraryView: React.FC<LibraryViewProps> = ({

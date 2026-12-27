@@ -14,11 +14,62 @@ import { SegmentedControl } from '../SegmentedControl';
 import { SmoothCollapse } from '../SmoothCollapse';
 import { AcwrCalibratedGauge } from './AcwrCalibratedGauge';
 
+function useDeferredWhileCovered<T>(value: T, isCovered: boolean, delayMs = 180): T {
+  const [displayed, setDisplayed] = useState<T>(value);
+  const wasCoveredRef = useRef(isCovered);
+  const releaseTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (shouldSkipMotion()) {
+      if (releaseTimerRef.current !== null) {
+        window.clearTimeout(releaseTimerRef.current);
+        releaseTimerRef.current = null;
+      }
+      wasCoveredRef.current = isCovered;
+      setDisplayed(value);
+      return undefined;
+    }
+
+    const wasCovered = wasCoveredRef.current;
+    wasCoveredRef.current = isCovered;
+
+    if (isCovered) {
+      if (releaseTimerRef.current !== null) {
+        window.clearTimeout(releaseTimerRef.current);
+        releaseTimerRef.current = null;
+      }
+      return undefined;
+    }
+
+    if (wasCovered && !isCovered) {
+      if (releaseTimerRef.current !== null) {
+        window.clearTimeout(releaseTimerRef.current);
+      }
+      releaseTimerRef.current = window.setTimeout(() => {
+        releaseTimerRef.current = null;
+        setDisplayed(value);
+      }, delayMs);
+      return () => {
+        if (releaseTimerRef.current !== null) {
+          window.clearTimeout(releaseTimerRef.current);
+          releaseTimerRef.current = null;
+        }
+      };
+    }
+
+    setDisplayed(value);
+    return undefined;
+  }, [value, isCovered, delayMs]);
+
+  return shouldSkipMotion() ? value : displayed;
+}
+
 interface TodayHeroProps {
   preferences: UserPreferences;
   weekProgress: WeekProgress;
   weekDays: WeekDayActivity[];
   acwr: AcwrResult;
+  isOverlayCovering?: boolean;
   onSavePreferences: (patch: Partial<UserPreferences>) => void;
   onNotify: (msg: string) => void;
 }
@@ -37,12 +88,15 @@ function getRemainingWeekLabel(weekDays: WeekDayActivity[], goalReached: boolean
 export const TodayHero: React.FC<TodayHeroProps> = React.memo(
   ({
     preferences,
-    weekProgress,
+    weekProgress: liveWeekProgress,
     weekDays,
-    acwr,
+    acwr: liveAcwr,
+    isOverlayCovering = false,
     onSavePreferences,
     onNotify,
   }) => {
+    const weekProgress = useDeferredWhileCovered(liveWeekProgress, isOverlayCovering, 180);
+    const acwr = useDeferredWhileCovered(liveAcwr, isOverlayCovering, 180);
     const [editingGoal, setEditingGoal] = useState(false);
     const [goalModeDraft, setGoalModeDraft] = useState<WeeklyGoalMode>(preferences.weeklyGoalMode);
     const [goalValueDraft, setGoalValueDraft] = useState<string>(() =>
@@ -124,7 +178,7 @@ export const TodayHero: React.FC<TodayHeroProps> = React.memo(
 
     return (
       <section
-        className="today-hero-canvas"
+        className="today-hero-canvas instrument-boot-rim"
         data-acwr-status={acwr.status}
         aria-label="Viikon tilanne ja kuormitus"
       >
@@ -196,6 +250,7 @@ export const TodayHero: React.FC<TodayHeroProps> = React.memo(
                         <span
                           key={idx}
                           className={`today-goal-segment ${isFilled ? 'is-filled' : ''}`}
+                          style={{ '--seg-idx': idx } as React.CSSProperties}
                         />
                       );
                     })}
