@@ -12,6 +12,7 @@ import {
   TrainingTemplate,
   UserPreferences,
 } from '../types/training';
+import { sanitizeGymWorkout } from './storage';
 
 export const PREFS_STORAGE_KEY = 'reflexion_prefs_v1';
 export const MAX_FOCUS_TECHNIQUES = 3;
@@ -220,6 +221,8 @@ function sanitizeTemplates(raw: unknown, fallback: TrainingTemplate[]): Training
         ? Math.round(t.roundDurationMinutes * 10) / 10
         : undefined;
 
+    const gymWorkout = sanitizeGymWorkout(t.gymWorkout);
+
     result.push({
       id: t.id.trim(),
       name: t.name.trim(),
@@ -230,6 +233,7 @@ function sanitizeTemplates(raw: unknown, fallback: TrainingTemplate[]): Training
       ...(techniqueIds.length > 0 ? { techniqueIds } : {}),
       ...(sparringRounds !== undefined ? { sparringRounds } : {}),
       ...(roundDurationMinutes !== undefined ? { roundDurationMinutes } : {}),
+      ...(gymWorkout ? { gymWorkout } : {}),
     });
   }
   return result;

@@ -313,7 +313,8 @@ export const TechniquesView: React.FC<TechniquesViewProps> = ({
     search.trim() !== '' ||
     topicFilter !== 'all' ||
     proficiencyFilter !== 'all' ||
-    statusFilter !== 'all';
+    statusFilter !== 'all' ||
+    sortBy !== 'rusty';
 
   const clearFilters = () => {
     setSearch('');

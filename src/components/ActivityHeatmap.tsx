@@ -382,7 +382,7 @@ export const ActivityHeatmap: React.FC<ActivityHeatmapProps> = React.memo(({
                         <span className={`session-load-pill session-load-${rpeTone} tabular-nums`}>
                           RPE {session.rpe} &middot; {load.toLocaleString('fi-FI')}
                         </span>
-                        {session.sparringRounds && (
+                        {(session.sparringRounds ?? 0) > 0 && (
                           <span className="session-type-chip tabular-nums">
                             {session.sparringRounds}
                             {session.roundDurationMinutes

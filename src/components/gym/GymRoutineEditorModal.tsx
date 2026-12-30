@@ -110,13 +110,17 @@ export const GymRoutineEditorModal: React.FC<GymRoutineEditorModalProps> = ({
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    const normalizedExercises: GymRoutineExercise[] = exercises.map((item) => ({
-      exerciseId: item.exerciseId,
-      defaultSets: parseClampedInt(item.defaultSets, 1, 1, 20),
-      targetReps: parseClampedInt(item.targetReps, 1, 1, 100),
-      ...(item.targetWeightKg !== undefined ? { targetWeightKg: item.targetWeightKg } : {}),
-      restSeconds: parseClampedInt(item.restSeconds, 0, 0, 600),
-    }));
+    const normalizedExercises: GymRoutineExercise[] = exercises.map((item) => {
+      const trimmedReps = item.targetReps.trim();
+      const targetReps = trimmedReps ? parseClampedInt(trimmedReps, 1, 1, 100) : undefined;
+      return {
+        exerciseId: item.exerciseId,
+        defaultSets: parseClampedInt(item.defaultSets, 1, 1, 20),
+        ...(targetReps !== undefined ? { targetReps } : {}),
+        ...(item.targetWeightKg !== undefined ? { targetWeightKg: item.targetWeightKg } : {}),
+        restSeconds: parseClampedInt(item.restSeconds, 0, 0, 600),
+      };
+    });
     saveGymRoutine({
       ...(routine ? { id: routine.id } : {}),
       name: name.trim(),

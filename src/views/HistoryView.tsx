@@ -173,7 +173,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   }, []);
   const todayStr = todayKey;
   const yesterdayStr = useMemo(() => toISODate(addDays(parseISODate(todayKey), -1)), [todayKey]);
-  const currentYear = useMemo(() => new Date().getFullYear(), []);
+  const currentYear = useMemo(() => parseISODate(todayKey).getFullYear(), [todayKey]);
 
   const toggleSetEntry = (setter: React.Dispatch<React.SetStateAction<Set<string>>>, key: string) => {
     setter((prev) => {

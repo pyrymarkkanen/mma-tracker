@@ -101,7 +101,7 @@ describe('GymRoutineEditorModal', () => {
     fireEvent.change(restInput, { target: { value: '180' } });
     expect(restInput.value).toBe('180');
 
-    // Clear again and save -> defaults to sets=1, reps=1, rest=0
+    // Clear again and save -> defaults to sets=1, rest=0, optional targetReps omitted
     fireEvent.change(restInput, { target: { value: '' } });
     expect(restInput.value).toBe('');
 
@@ -114,9 +114,9 @@ describe('GymRoutineEditorModal', () => {
     expect(saved!.exercises[0]).toEqual({
       exerciseId: 'ex-back-squat',
       defaultSets: 1,
-      targetReps: 1,
       restSeconds: 0,
     });
+    expect(saved!.exercises[0].targetReps).toBeUndefined();
   });
 
   it('renders multiple exercises inside the unified fullscreen scroll container with sticky footer', () => {

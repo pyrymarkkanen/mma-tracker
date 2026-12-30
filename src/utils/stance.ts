@@ -21,6 +21,111 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 const MAX_RELATED_IDS = 100;
 const MAX_STANCE_NOTES_LENGTH = 10_000;
+export const MAX_STANCES_JSON_BYTES = 32_768;
+
+const utf8Encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+
+function utf8ByteLength(value: string): number {
+  if (utf8Encoder) {
+    return utf8Encoder.encode(value).byteLength;
+  }
+  let bytes = 0;
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x7f) bytes += 1;
+    else if (code <= 0x7ff) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      bytes += 4;
+      i += 1;
+    } else bytes += 3;
+  }
+  return bytes;
+}
+
+function trimStringToMaxUtf8Bytes(input: string, maxBytes: number): string {
+  if (maxBytes <= 0) return '';
+  if (utf8ByteLength(input) <= maxBytes) return input;
+  let lo = 0;
+  let hi = input.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    const slice =
+      mid > 0 && input.charCodeAt(mid - 1) >= 0xd800 && input.charCodeAt(mid - 1) <= 0xdbff
+        ? input.slice(0, mid - 1)
+        : input.slice(0, mid);
+    if (utf8ByteLength(slice) <= maxBytes) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  const end =
+    lo > 0 && input.charCodeAt(lo - 1) >= 0xd800 && input.charCodeAt(lo - 1) <= 0xdbff
+      ? lo - 1
+      : lo;
+  return input.slice(0, end);
+}
+
+function enforceStancesJsonByteLimit(stances: TechniqueStances): TechniqueStances {
+  if (utf8ByteLength(JSON.stringify(stances)) <= MAX_STANCES_JSON_BYTES) {
+    return stances;
+  }
+
+  const orth: StanceData = {
+    proficiency: stances.orthodox.proficiency,
+    notes: stances.orthodox.notes,
+    ...(stances.orthodox.relatedTechniqueIds
+      ? { relatedTechniqueIds: [...stances.orthodox.relatedTechniqueIds] }
+      : {}),
+  };
+  const south: StanceData = {
+    proficiency: stances.southpaw.proficiency,
+    notes: stances.southpaw.notes,
+    ...(stances.southpaw.relatedTechniqueIds
+      ? { relatedTechniqueIds: [...stances.southpaw.relatedTechniqueIds] }
+      : {}),
+  };
+
+  // First trim notes from the longer branch proportionally until JSON fits
+  let guard = 0;
+  while (utf8ByteLength(JSON.stringify({ orthodox: orth, southpaw: south })) > MAX_STANCES_JSON_BYTES && guard < 40) {
+    guard += 1;
+    const totalLen = orth.notes.length + south.notes.length;
+    if (totalLen === 0) break;
+    const overBy =
+      utf8ByteLength(JSON.stringify({ orthodox: orth, southpaw: south })) - MAX_STANCES_JSON_BYTES;
+    const orthBytes = utf8ByteLength(orth.notes);
+    const southBytes = utf8ByteLength(south.notes);
+    const totalBytes = orthBytes + southBytes;
+    if (totalBytes <= 0) break;
+
+    if (orthBytes >= southBytes) {
+      const cut = Math.min(orthBytes, Math.max(Math.ceil(overBy / 2), 64));
+      orth.notes = trimStringToMaxUtf8Bytes(orth.notes, Math.max(0, orthBytes - cut));
+    } else {
+      const cut = Math.min(southBytes, Math.max(Math.ceil(overBy / 2), 64));
+      south.notes = trimStringToMaxUtf8Bytes(south.notes, Math.max(0, southBytes - cut));
+    }
+  }
+
+  // If still over budget (e.g. many long relatedTechniqueIds), pop from the longer array
+  while (utf8ByteLength(JSON.stringify({ orthodox: orth, southpaw: south })) > MAX_STANCES_JSON_BYTES) {
+    const oIds = orth.relatedTechniqueIds;
+    const sIds = south.relatedTechniqueIds;
+    const oLen = oIds?.length ?? 0;
+    const sLen = sIds?.length ?? 0;
+    if (oLen === 0 && sLen === 0) break;
+    if (oLen >= sLen && oIds) {
+      oIds.pop();
+      if (oIds.length === 0) delete orth.relatedTechniqueIds;
+    } else if (sIds) {
+      sIds.pop();
+      if (sIds.length === 0) delete south.relatedTechniqueIds;
+    }
+  }
+
+  return { orthodox: orth, southpaw: south };
+}
 
 export function sanitizeRelatedIds(raw: unknown, selfId: string): string[] | undefined {
   if (!Array.isArray(raw)) return undefined;
@@ -163,13 +268,13 @@ export function sanitizeTechniqueStances(
   fallbackBase: StanceData
 ): TechniqueStances {
   const record = isRecord(raw) ? raw : {};
-  return {
+  return enforceStancesJsonByteLimit({
     orthodox: sanitizeStanceData(record.orthodox, selfId, fallbackBase),
     southpaw: sanitizeStanceData(record.southpaw, selfId, {
       proficiency: 'learning',
       notes: '',
     }),
-  };
+  });
 }
 
 /** Initializes stance branches when enabling stance awareness on an existing technique. */

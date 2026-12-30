@@ -51,7 +51,7 @@ export const GymFinishModal: React.FC<GymFinishModalProps> = ({ open, onClose, o
     } else {
       const elapsedSec = Math.max(0, Math.floor((Date.now() - activeWorkout.startedAtMs) / 1000));
       setDate(toISODate(new Date()));
-      setDurationInput(String(Math.max(1, Math.round(elapsedSec / 60) || 1)));
+      setDurationInput(String(Math.min(1440, Math.max(1, Math.round(elapsedSec / 60) || 1))));
       setRpe(preferences.defaultRpe ?? 7);
       setNotes('');
     }

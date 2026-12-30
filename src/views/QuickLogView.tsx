@@ -162,7 +162,11 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
       });
     }
     if (initialDraft) {
-      return initialDraft;
+      return {
+        ...initialDraft,
+        topicIds: initialDraft.topicIds.filter((id) => topicMap.has(id)),
+        techniqueIds: initialDraft.techniqueIds.filter((id) => techMap.has(id)),
+      };
     }
     return {
       date: todayStr,
@@ -176,7 +180,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
       sparringRoundsInput: '',
       roundDurationInput: '',
     };
-  }, [editingSession, preselect, initialDraft, todayStr, defaultDuration, defaultRpe]);
+  }, [editingSession, preselect, initialDraft, todayStr, defaultDuration, defaultRpe, topicMap, techMap]);
 
   const [showDraftBanner, setShowDraftBanner] = useState<boolean>(() =>
     isMeaningfulDraft(initialDraft, defaultDuration, defaultRpe)
@@ -288,18 +292,22 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
       const draft = loadDraftSession(defaultDuration, defaultRpe);
       const meaningful = isMeaningfulDraft(draft, defaultDuration, defaultRpe);
       const next: QuickLogFormState = meaningful && draft
-        ? draft
+        ? {
+            ...draft,
+            topicIds: draft.topicIds.filter((id) => topicMap.has(id)),
+            techniqueIds: draft.techniqueIds.filter((id) => techMap.has(id)),
+          }
         : {
             date: todayStr,
             durationInput: String(defaultDuration),
             rpe: defaultRpe,
-            sessionTypes: ['technique'],
+            sessionTypes: ['technique', 'drill'],
             topicIds: [],
             techniqueIds: [],
             notes: '',
             nextFocus: '',
             sparringRoundsInput: '',
-            roundDurationInput: '5',
+            roundDurationInput: '',
           };
       submittedRef.current = false;
       setShowDraftBanner(meaningful);
@@ -319,7 +327,7 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
       setTechniquesExpanded(next.techniqueIds.length > 0);
       setNotesExpanded(next.notes.trim() !== '' || next.nextFocus.trim() !== '');
     }
-  }, [editingSession, preselect, todayStr, defaultDuration, defaultRpe]);
+  }, [editingSession, preselect, todayStr, defaultDuration, defaultRpe, topicMap, techMap]);
 
   useEffect(() => {
     if (sessionTypes.includes('sparring')) {
@@ -428,6 +436,18 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
   }, [flushPendingDraft]);
 
   useEffect(() => {
+    if (editingSession) return;
+    setTopicIds((prev) => {
+      const next = prev.filter((id) => topicMap.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+    setTechniqueIds((prev) => {
+      const next = prev.filter((id) => techMap.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [editingSession, topicMap, techMap]);
+
+  useEffect(() => {
     if (topicIds.length > 0 || techniqueIds.length > 0) {
       setTopicError(false);
     }
@@ -522,16 +542,18 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
     setTopicIds((prev) => (prev.includes(id) ? prev.filter((t) => t !== id) : [...prev, id]));
   }, []);
 
-  const toggleTechnique = useCallback((techId: string, techTopicId: string) => {
-    setTechniqueIds((prev) => {
-      const adding = !prev.includes(techId);
+  const toggleTechnique = useCallback(
+    (techId: string, techTopicId: string) => {
+      const adding = !techniqueIds.includes(techId);
+      setTechniqueIds((prev) =>
+        adding ? (prev.includes(techId) ? prev : [...prev, techId]) : prev.filter((id) => id !== techId)
+      );
       if (adding) {
         setTopicIds((tPrev) => (tPrev.includes(techTopicId) ? tPrev : [...tPrev, techTopicId]));
-        return [...prev, techId];
       }
-      return prev.filter((id) => id !== techId);
-    });
-  }, []);
+    },
+    [techniqueIds]
+  );
 
   const applyTemplate = (tpl: TrainingTemplate) => {
     const validTopicIds = tpl.topicIds.filter((id) => topicMap.has(id));
@@ -741,7 +763,12 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (topicIds.length === 0 && techniqueIds.length === 0) {
+    if (submittedRef.current) return;
+    const validTopicIds = topicIds.filter((id) => topicMap.has(id));
+    const validTechniqueIds = techniqueIds.filter((id) => techMap.has(id));
+    if (validTopicIds.length === 0 && validTechniqueIds.length === 0) {
+      setTopicIds(validTopicIds);
+      setTechniqueIds(validTechniqueIds);
       setTopicError(true);
       if (
         topicsSectionRef.current &&
@@ -774,8 +801,8 @@ export const QuickLogView: React.FC<QuickLogViewProps> = ({
       durationMinutes: parsedDuration,
       rpe,
       sessionTypes,
-      topicIds,
-      techniqueIds,
+      topicIds: validTopicIds,
+      techniqueIds: validTechniqueIds,
       notes: notes.trim(),
       ...(nextFocus.trim() ? { nextFocus: nextFocus.trim() } : {}),
       sparringRounds,

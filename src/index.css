@@ -2294,9 +2294,13 @@ body.keyboard-open .sticky-action-bar {
 }
 
 .modal-backdrop-sheet {
-  z-index: 75;
+  z-index: 85;
   align-items: flex-end;
   padding: 0;
+}
+
+.modal-backdrop-confirm {
+  z-index: 95;
 }
 
 .modal-card.modal-card-sheet {
@@ -11422,7 +11426,7 @@ html[data-vt-detail] .modal-backdrop-animated {
 }
 
 .heatmap-grid .heatmap-cell {
-  animation: heatmapCellIn 240ms var(--ease-out) both;
+  animation: heatmapCellIn 240ms var(--ease-out) backwards;
   animation-delay: calc(min(var(--hm-wave, 0), 28) * 12ms);
   transition: transform 120ms var(--ease-out), box-shadow 120ms ease, border-color 120ms ease;
 }

@@ -36,6 +36,7 @@ import {
   clearLocalDrafts,
   importAppDataJson,
   loadAppData,
+  sanitizeGymWorkout,
   sanitizeHexColor,
   sanitizeSafeUrl,
   saveAppData,
@@ -459,7 +460,14 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     } finally {
       syncInFlightRef.current = false;
-      if (resyncQueuedRef.current && Boolean(userRef.current)) {
+      if (!userRef.current) {
+        const waiters = queuedSyncWaitersRef.current.splice(0);
+        for (const resolve of waiters) {
+          resolve(false);
+        }
+        resyncQueuedRef.current = false;
+        queuedForceFullRef.current = false;
+      } else if (resyncQueuedRef.current) {
         resyncQueuedRef.current = false;
         const nextForceFull = queuedForceFullRef.current;
         queuedForceFullRef.current = false;
@@ -470,19 +478,11 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             resolve(followUpOk);
           }
         });
-      } else if (!resyncQueuedRef.current && queuedSyncWaitersRef.current.length > 0) {
-        const waiters = queuedSyncWaitersRef.current.splice(0);
-        const resultToResolve = userRef.current ? succeeded : true;
-        for (const resolve of waiters) {
-          resolve(resultToResolve);
-        }
-      } else if (!userRef.current) {
+      } else if (queuedSyncWaitersRef.current.length > 0) {
         const waiters = queuedSyncWaitersRef.current.splice(0);
         for (const resolve of waiters) {
-          resolve(false);
+          resolve(succeeded);
         }
-        resyncQueuedRef.current = false;
-        queuedForceFullRef.current = false;
       }
     }
     if (followUpPromise) {
@@ -588,6 +588,9 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         input.roundDurationMinutes !== undefined
           ? Math.min(60, Math.max(0.5, Math.round(input.roundDurationMinutes * 10) / 10))
           : undefined;
+      const sanitizedGymWorkout = input.gymWorkout
+        ? sanitizeGymWorkout(input.gymWorkout)
+        : undefined;
       const created: TrainingSession = {
         id: generateId('session'),
         date: input.date,
@@ -601,7 +604,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         createdAt: new Date().toISOString(),
         ...(sparringRounds !== undefined ? { sparringRounds } : {}),
         ...(roundDurationMinutes !== undefined ? { roundDurationMinutes } : {}),
-        ...(input.gymWorkout ? { gymWorkout: input.gymWorkout } : {}),
+        ...(sanitizedGymWorkout ? { gymWorkout: sanitizedGymWorkout } : {}),
       };
       commitLocalUpdate((prevData, prevMeta, now) => {
         const nextDeletedSessions = { ...prevMeta.deletedSessions };
@@ -638,6 +641,9 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         input.roundDurationMinutes !== undefined
           ? Math.min(60, Math.max(0.5, Math.round(input.roundDurationMinutes * 10) / 10))
           : undefined;
+      const sanitizedGymWorkout = input.gymWorkout
+        ? sanitizeGymWorkout(input.gymWorkout)
+        : undefined;
       commitLocalUpdate((prevData, prevMeta, now) => {
         const nextDeletedSessions = { ...prevMeta.deletedSessions };
         delete nextDeletedSessions[id];
@@ -659,7 +665,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 ...(trimmedFocus ? { nextFocus: trimmedFocus } : {}),
                 ...(sparringRounds !== undefined ? { sparringRounds } : {}),
                 ...(roundDurationMinutes !== undefined ? { roundDurationMinutes } : {}),
-                ...(input.gymWorkout ? { gymWorkout: input.gymWorkout } : {}),
+                ...(sanitizedGymWorkout ? { gymWorkout: sanitizedGymWorkout } : {}),
               };
               return next;
             }),
@@ -730,10 +736,15 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const addTopic = useCallback(
     (name: string, color: string, category: TopicCategory): Topic => {
+      const trimmedName = name.trim().slice(0, 120);
+      const safeColor = sanitizeHexColor(color);
+      if (!trimmedName) {
+        return { id: '', name: '', color: safeColor, category };
+      }
       const topic: Topic = {
         id: generateId('topic'),
-        name: name.trim().slice(0, 120),
-        color: sanitizeHexColor(color),
+        name: trimmedName,
+        color: safeColor,
         category,
       };
       commitLocalUpdate((prevData, prevMeta, now) => {
@@ -763,6 +774,10 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (!dataRef.current.topics.some((t) => t.id === id)) {
         return;
       }
+      const nextName = patch.name !== undefined ? patch.name.trim().slice(0, 120) : undefined;
+      if (patch.name !== undefined && !nextName) {
+        return;
+      }
       let didUpdate = false;
       commitLocalUpdate((prevData, prevMeta, now) => {
         if (!prevData.topics.some((t) => t.id === id)) {
@@ -779,7 +794,7 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               return {
                 ...t,
                 ...patch,
-                name: patch.name !== undefined ? patch.name.trim().slice(0, 120) : t.name,
+                name: nextName !== undefined ? nextName : t.name,
                 color: patch.color !== undefined ? sanitizeHexColor(patch.color, t.color) : t.color,
               };
             }),
@@ -980,12 +995,23 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         >
       >
     ): Technique => {
+      const trimmedName = name.trim().slice(0, 120);
+      if (!trimmedName) {
+        return normalizeTechniqueStanceFields({
+          id: '',
+          name: '',
+          topicId,
+          proficiency,
+          notes: '',
+          createdAt: new Date().toISOString(),
+        });
+      }
       const safeVideoUrl = sanitizeSafeUrl(extra?.videoUrl);
       const safePositionTag = extra?.positionTag?.trim().slice(0, 80);
       const safeRelated = extra?.relatedTechniqueIds?.slice(0, 100);
       const tech = normalizeTechniqueStanceFields({
         id: generateId('tech'),
-        name: name.trim().slice(0, 120),
+        name: trimmedName,
         topicId,
         proficiency,
         notes: notes.trim().slice(0, 10000),
@@ -1035,6 +1061,10 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         >
       >
     ) => {
+      const nextName = patch.name !== undefined ? patch.name.trim().slice(0, 120) : undefined;
+      if (patch.name !== undefined && !nextName) {
+        return;
+      }
       commitLocalUpdate((prevData, prevMeta, now) => {
         const nextDeletedTechs = { ...prevMeta.deletedTechniques };
         delete nextDeletedTechs[id];
@@ -1044,8 +1074,8 @@ export const TrainingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             techniques: prevData.techniques.map((t) => {
               if (t.id !== id) return t;
               const merged: Technique = { ...t, ...patch };
-              if (patch.name !== undefined) {
-                merged.name = patch.name.trim().slice(0, 120);
+              if (nextName !== undefined) {
+                merged.name = nextName;
               }
               if (patch.notes !== undefined) {
                 merged.notes = patch.notes.slice(0, 10000);

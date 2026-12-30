@@ -1683,4 +1683,56 @@ describe('sync merge engine', () => {
     await syncWithSupabase(client, USER_ID, localData, meta, undefined, { forceFull: true });
     expect(stanceProbeCount).toBe(2);
   });
+
+  it('does not trigger an unhandled rejection when pullRemoteDataset fails on both entities and preferences', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    const proc = (
+      globalThis as unknown as {
+        process: {
+          on: (event: string, listener: (reason: unknown) => void) => void;
+          off: (event: string, listener: (reason: unknown) => void) => void;
+        };
+      }
+    ).process;
+    proc.on('unhandledRejection', onUnhandled);
+
+    const client = {
+      from: (table: string) => ({
+        select: () => ({
+          eq: () => {
+            if (table === 'user_preferences') {
+              return {
+                maybeSingle: () =>
+                  Promise.resolve({ data: null, error: { code: '500', message: 'Pref down' } }),
+              };
+            }
+            return {
+              order: () => ({
+                range: () =>
+                  Promise.resolve({ data: null, error: { code: '500', message: 'DB down' } }),
+              }),
+            };
+          },
+        }),
+      }),
+    } as unknown as SupabaseClient;
+
+    try {
+      await expect(
+        syncWithSupabase(
+          client,
+          USER_ID,
+          { version: 1, topics: [], techniques: [], sessions: [] },
+          createEmptySyncMeta()
+        )
+      ).rejects.toThrow(/epäonnistui/);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(unhandled).toHaveLength(0);
+    } finally {
+      proc.off('unhandledRejection', onUnhandled);
+    }
+  });
 });

@@ -109,6 +109,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const remainingSecondsRef = useRef(remainingSeconds);
   remainingSecondsRef.current = remainingSeconds;
   const phaseEndTimeRef = useRef<number | null>(null);
+  const pausedRemainingMsRef = useRef<number | null>(null);
   const lastCueSecondRef = useRef<number | null>(null);
   const warningClapPlayedRef = useRef(false);
 
@@ -398,6 +399,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setCurrentRound(1);
       lastCueSecondRef.current = null;
       warningClapPlayedRef.current = false;
+      pausedRemainingMsRef.current = null;
       runningRef.current = true;
       if (prepSeconds > 0) {
         phaseRef.current = 'prep';
@@ -420,14 +422,18 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (runningRef.current) {
       stopAllTimerAudio();
       if (phaseEndTimeRef.current !== null) {
-        const secsLeft = Math.max(1, Math.ceil((phaseEndTimeRef.current - Date.now()) / 1000));
+        const msLeft = Math.max(0, phaseEndTimeRef.current - Date.now());
+        pausedRemainingMsRef.current = msLeft;
+        const secsLeft = Math.max(1, Math.ceil(msLeft / 1000));
         setRemainingSeconds(secsLeft);
       }
       phaseEndTimeRef.current = null;
       runningRef.current = false;
       setRunning(false);
     } else {
-      phaseEndTimeRef.current = Date.now() + remainingSecondsRef.current * 1000;
+      const resumeMs = pausedRemainingMsRef.current ?? remainingSecondsRef.current * 1000;
+      pausedRemainingMsRef.current = null;
+      phaseEndTimeRef.current = Date.now() + resumeMs;
       lastCueSecondRef.current = null;
       runningRef.current = true;
       setRunning(true);
@@ -437,6 +443,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const reset = useCallback(() => {
     stopAllTimerAudio();
     phaseEndTimeRef.current = null;
+    pausedRemainingMsRef.current = null;
     lastCueSecondRef.current = null;
     warningClapPlayedRef.current = false;
     runningRef.current = false;
@@ -452,6 +459,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const applyPreset = useCallback((preset: TimerPreset) => {
     stopAllTimerAudio();
     phaseEndTimeRef.current = null;
+    pausedRemainingMsRef.current = null;
     lastCueSecondRef.current = null;
     warningClapPlayedRef.current = false;
     runningRef.current = false;
@@ -496,6 +504,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const setRounds = useCallback(
     (val: number) => {
       const clamped = Math.max(1, Math.min(30, Math.round(val)));
+      pausedRemainingMsRef.current = null;
       setRoundsState(clamped);
       markCustomPreset();
     },
@@ -505,6 +514,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const setWorkSeconds = useCallback(
     (val: number) => {
       const clamped = Math.max(5, Math.min(900, Math.round(val)));
+      pausedRemainingMsRef.current = null;
       setWorkSecondsState(clamped);
       markCustomPreset();
       if (phaseRef.current === 'idle') {
@@ -517,6 +527,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const setRestSeconds = useCallback(
     (val: number) => {
       const clamped = Math.max(0, Math.min(300, Math.round(val)));
+      pausedRemainingMsRef.current = null;
       setRestSecondsState(clamped);
       markCustomPreset();
     },
@@ -525,6 +536,7 @@ export const TimerProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const setPrepSeconds = useCallback((val: number) => {
     const clamped = Math.max(0, Math.min(30, Math.round(val)));
+    pausedRemainingMsRef.current = null;
     setPrepSecondsState(clamped);
   }, []);
 

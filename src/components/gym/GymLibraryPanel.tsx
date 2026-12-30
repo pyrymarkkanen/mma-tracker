@@ -169,7 +169,8 @@ export const GymLibraryPanel: React.FC<GymLibraryPanelProps> = ({ onOpenExercise
     search.trim() !== '' ||
     statusFilter !== 'all' ||
     muscleFilter !== 'all' ||
-    equipmentFilter !== 'all';
+    equipmentFilter !== 'all' ||
+    sortBy !== 'name';
 
   const clearFilters = () => {
     setSearch('');

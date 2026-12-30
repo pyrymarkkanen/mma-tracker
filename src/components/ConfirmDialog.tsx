@@ -35,6 +35,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
       onClose={onCancel}
       labelledBy={titleId}
       describedBy={descId}
+      backdropClassName="modal-backdrop-confirm"
       initialFocusRef={cancelBtnRef}
     >
       <div className="modal-header modal-header-compact">

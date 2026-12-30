@@ -175,4 +175,27 @@ describe('stance utilities', () => {
     expect(cleaned.tech.stances?.orthodox.relatedTechniqueIds).toBeUndefined();
     expect(cleaned.tech.stances?.southpaw.relatedTechniqueIds).toEqual(['tech-teep']);
   });
+
+  it('enforces the 32 KB UTF-8 byte cap for stances with multi-byte characters', () => {
+    const longFinnish = 'äöå'.repeat(3300); // 9900 chars, 19800 UTF-8 bytes per stance
+    const sanitized = sanitizeTechniqueStances(
+      {
+        orthodox: {
+          proficiency: 'go_to',
+          notes: longFinnish,
+          relatedTechniqueIds: Array.from({ length: 100 }, (_, i) => `tech-o-${i}-${'x'.repeat(60)}`),
+        },
+        southpaw: {
+          proficiency: 'drilling',
+          notes: longFinnish,
+          relatedTechniqueIds: Array.from({ length: 100 }, (_, i) => `tech-s-${i}-${'y'.repeat(60)}`),
+        },
+      },
+      'self',
+      { proficiency: 'learning', notes: '' }
+    );
+
+    const bytes = new TextEncoder().encode(JSON.stringify(sanitized)).byteLength;
+    expect(bytes).toBeLessThanOrEqual(32_768);
+  });
 });

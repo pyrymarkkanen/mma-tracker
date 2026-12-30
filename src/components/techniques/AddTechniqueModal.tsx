@@ -67,11 +67,13 @@ export const AddTechniqueModal: React.FC<AddTechniqueModalProps> = ({
   const [stances, setStances] = useState<TechniqueStances>(() => createEmptyStances());
 
   const prevOpenRef = useRef(false);
+  const submittedRef = useRef(false);
 
   useEffect(() => {
     const justOpened = open && !prevOpenRef.current;
     prevOpenRef.current = open;
     if (!justOpened) return;
+    submittedRef.current = false;
     const validDefault =
       defaultTopicId && topics.some((t) => t.id === defaultTopicId)
         ? defaultTopicId
@@ -137,7 +139,9 @@ export const AddTechniqueModal: React.FC<AddTechniqueModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittedRef.current) return;
     if (!name.trim() || !topicId) return;
+    submittedRef.current = true;
     if (stanceAware) {
       const cleanStances: TechniqueStances = {
         orthodox: {
