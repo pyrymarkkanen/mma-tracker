@@ -1,5 +1,6 @@
 import {
   GymExercise,
+  GymRoutine,
   GymSet,
   GymWorkoutData,
   MOVEMENT_PATTERN_ORDER,
@@ -1236,4 +1237,59 @@ export function getMovementPatternBalance(
     pushPullRatio,
     status,
   };
+}
+
+export function getRoutineLastPerformedMap(
+  sessions: TrainingSession[],
+  routines: GymRoutine[]
+): Map<string, string> {
+  const byRoutineId = new Map<string, string>();
+  const byNormalizedName = new Map<string, string>();
+
+  for (const session of sessions) {
+    const workout = session.gymWorkout;
+    if (!workout || !session.date) continue;
+
+    if (workout.routineId) {
+      const prev = byRoutineId.get(workout.routineId);
+      if (!prev || session.date > prev) {
+        byRoutineId.set(workout.routineId, session.date);
+      }
+      continue;
+    }
+
+    const normalizedName = workout.name.trim().toLowerCase();
+    if (!normalizedName) continue;
+    const prev = byNormalizedName.get(normalizedName);
+    if (!prev || session.date > prev) {
+      byNormalizedName.set(normalizedName, session.date);
+    }
+  }
+
+  const result = new Map<string, string>();
+  for (const routine of routines) {
+    const byId = byRoutineId.get(routine.id);
+    if (byId) {
+      result.set(routine.id, byId);
+      continue;
+    }
+    const normalizedName = routine.name.trim().toLowerCase();
+    const byName = normalizedName ? byNormalizedName.get(normalizedName) : undefined;
+    if (byName) {
+      result.set(routine.id, byName);
+    }
+  }
+
+  return result;
+}
+
+export function formatRoutineLastPerformed(
+  lastDateIso: string | undefined,
+  now: Date = new Date()
+): string {
+  if (!lastDateIso) return 'Ei vielä tehty';
+  const days = Math.max(0, diffDays(lastDateIso, now));
+  if (days === 0) return 'Tänään';
+  if (days === 1) return 'Eilen';
+  return `${days} päivää sitten`;
 }

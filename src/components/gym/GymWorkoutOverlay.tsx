@@ -19,7 +19,7 @@ import {
 import { formatClock } from '../../context/TimerContext';
 import { useTrainingData, useTrainingPreferences } from '../../context/TrainingContext';
 import { buildGymExerciseMap } from '../../data/gymExercises';
-import { useElasticOverscroll } from '../../hooks/useElasticOverscroll';
+import { rubberBandDistance, useElasticOverscroll } from '../../hooks/useElasticOverscroll';
 import {
   GYM_SET_TYPE_SHORT,
   GymExercise,
@@ -78,21 +78,26 @@ function parseDecimalInput(raw: string): number | null {
   return Math.min(1000, Math.round(num * 10) / 10);
 }
 
-interface SetWeightInputProps {
+interface SetNumberInputProps {
+  mode: 'decimal' | 'integer';
   value: number | null;
   placeholder: string;
   ariaLabel: string;
   onChangeValue: (next: number | null) => void;
 }
 
-const SetWeightInput: React.FC<SetWeightInputProps> = ({
+const SetNumberInput: React.FC<SetNumberInputProps> = ({
+  mode,
   value,
   placeholder,
   ariaLabel,
   onChangeValue,
 }) => {
   const [draft, setDraft] = useState<string>(() => (value === null ? '' : String(value)));
+  const [focusPlaceholder, setFocusPlaceholder] = useState<string | null>(null);
   const isFocusedRef = useRef(false);
+  const didEditRef = useRef(false);
+  const focusValueRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!isFocusedRef.current) {
@@ -103,33 +108,70 @@ const SetWeightInput: React.FC<SetWeightInputProps> = ({
   return (
     <input
       type="text"
-      inputMode="decimal"
+      inputMode={mode === 'decimal' ? 'decimal' : 'numeric'}
       className="gym-set-input tabular-nums"
       aria-label={ariaLabel}
-      placeholder={placeholder}
+      placeholder={focusPlaceholder ?? placeholder}
       value={draft}
       onFocus={() => {
         isFocusedRef.current = true;
+        didEditRef.current = false;
+        focusValueRef.current = value;
+        setFocusPlaceholder(value === null ? null : String(value));
+        setDraft('');
+      }}
+      onKeyDown={(e) => {
+        if (
+          (e.key === 'Backspace' || e.key === 'Delete') &&
+          draft === '' &&
+          !didEditRef.current &&
+          focusValueRef.current !== null
+        ) {
+          didEditRef.current = true;
+          focusValueRef.current = null;
+          setFocusPlaceholder(null);
+          onChangeValue(null);
+        }
       }}
       onChange={(e) => {
         const raw = e.target.value;
+        didEditRef.current = true;
         setDraft(raw);
-        const normalized = raw.replace(',', '.').trim();
-        if (!normalized) {
-          onChangeValue(null);
-          return;
-        }
-        if (normalized === '.' || /^[0-9]+[.,]$/.test(raw.trim())) {
-          return;
-        }
-        const parsed = parseDecimalInput(raw);
-        if (parsed !== null) {
-          onChangeValue(parsed);
+        if (mode === 'decimal') {
+          const normalized = raw.replace(',', '.').trim();
+          if (!normalized) {
+            onChangeValue(null);
+            return;
+          }
+          if (normalized === '.' || /^[0-9]+[.,]$/.test(raw.trim())) {
+            return;
+          }
+          const parsed = parseDecimalInput(raw);
+          if (parsed !== null) {
+            onChangeValue(parsed);
+          }
+        } else {
+          const normalized = raw.trim();
+          if (!normalized) {
+            onChangeValue(null);
+            return;
+          }
+          const parsed = parseIntInput(raw);
+          if (parsed !== null) {
+            onChangeValue(parsed);
+          }
         }
       }}
       onBlur={() => {
         isFocusedRef.current = false;
-        const parsed = parseDecimalInput(draft);
+        setFocusPlaceholder(null);
+        if (!didEditRef.current && draft === '') {
+          const restored = focusValueRef.current;
+          setDraft(restored === null ? '' : String(restored));
+          return;
+        }
+        const parsed =
+          mode === 'decimal' ? parseDecimalInput(draft) : parseIntInput(draft);
         onChangeValue(parsed);
         setDraft(parsed === null ? '' : String(parsed));
       }}
@@ -232,6 +274,7 @@ interface GymWorkoutExpandedSheetProps {
   historicalBestByExercise: Map<string, number>;
   gymExerciseNotes: Record<string, string> | undefined;
   minimize: () => void;
+  minimizeAfterDrag: () => void;
   setWorkoutName: (name: string) => void;
   removeExercise: (workoutExerciseId: string) => void;
   moveExercise: (workoutExerciseId: string, direction: 'up' | 'down') => void;
@@ -250,11 +293,35 @@ interface GymWorkoutExpandedSheetProps {
   onOpenPicker: () => void;
   onOpenFinish: () => void;
   onOpenDiscardConfirm: () => void;
+  onRequestRemoveLastSet: (workoutExId: string, exerciseName: string) => void;
+}
+
+const SWIPE_LOCK_PX = 8;
+const SWIPE_RAW_TRIGGER_PX = 76;
+const SWIPE_ARM_OFFSET_PX = 70;
+const SWIPE_DISARM_OFFSET_PX = 62;
+const SWIPE_MAX_EXTRA_PX = 48;
+const SWIPE_EXTRA_RESISTANCE = 0.35;
+
+export function computeSwipeOffset(rawDx: number): number {
+  if (!Number.isFinite(rawDx) || rawDx <= 0) return 0;
+  if (rawDx <= SWIPE_RAW_TRIGGER_PX) {
+    return (rawDx / SWIPE_RAW_TRIGGER_PX) * SWIPE_ARM_OFFSET_PX;
+  }
+  return (
+    SWIPE_ARM_OFFSET_PX +
+    rubberBandDistance(
+      rawDx - SWIPE_RAW_TRIGGER_PX,
+      SWIPE_MAX_EXTRA_PX,
+      SWIPE_EXTRA_RESISTANCE
+    )
+  );
 }
 
 interface GymSetRowProps {
   workoutExId: string;
   exerciseId: string;
+  exerciseName: string;
   set: GymSet;
   setIdx: number;
   badgeText: string;
@@ -263,7 +330,8 @@ interface GymSetRowProps {
   isPrRow: boolean;
   isJustPr: boolean;
   isExiting: boolean;
-  canRemove: boolean;
+  isSwipeExiting: boolean;
+  isLastSet: boolean;
   onCycleSetType: (workoutExId: string, set: GymSet) => void;
   onUpdateSet: (
     workoutExerciseId: string,
@@ -271,12 +339,14 @@ interface GymSetRowProps {
     patch: Partial<Pick<GymSet, 'weightKg' | 'reps' | 'type'>>
   ) => void;
   onToggleSetComplete: (workoutExId: string, exerciseId: string, set: GymSet) => void;
-  onRemoveSet: (workoutExId: string, setId: string) => void;
+  onRemoveSet: (workoutExId: string, setId: string, fromSwipe?: boolean) => void;
+  onRequestRemoveLastSet: (workoutExId: string, exerciseName: string) => void;
 }
 
 const GymSetRow = React.memo<GymSetRowProps>(({
   workoutExId,
   exerciseId,
+  exerciseName,
   set,
   setIdx,
   badgeText,
@@ -285,12 +355,42 @@ const GymSetRow = React.memo<GymSetRowProps>(({
   isPrRow,
   isJustPr,
   isExiting,
-  canRemove,
+  isSwipeExiting,
+  isLastSet,
   onCycleSetType,
   onUpdateSet,
   onToggleSetComplete,
   onRemoveSet,
+  onRequestRemoveLastSet,
 }) => {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const iconRef = useRef<HTMLSpanElement>(null);
+  const swipeRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    axis: 'undecided' | 'horizontal';
+    offset: number;
+    armed: boolean;
+  } | null>(null);
+  const suppressClickRef = useRef(false);
+  const suppressTimerRef = useRef<number | null>(null);
+  const snapTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (snapTimerRef.current !== null) {
+        window.clearTimeout(snapTimerRef.current);
+        snapTimerRef.current = null;
+      }
+      if (suppressTimerRef.current !== null) {
+        window.clearTimeout(suppressTimerRef.current);
+        suppressTimerRef.current = null;
+      }
+    };
+  }, []);
+
   const handleWeightChange = useCallback(
     (nextWeight: number | null) => {
       onUpdateSet(workoutExId, set.id, { weightKg: nextWeight });
@@ -298,89 +398,265 @@ const GymSetRow = React.memo<GymSetRowProps>(({
     [onUpdateSet, workoutExId, set.id]
   );
 
+  const handleRepsChange = useCallback(
+    (nextReps: number | null) => {
+      onUpdateSet(workoutExId, set.id, { reps: nextReps });
+    },
+    [onUpdateSet, workoutExId, set.id]
+  );
+
+  const snapBack = useCallback(() => {
+    const wrap = wrapRef.current;
+    const row = rowRef.current;
+    if (wrap) {
+      wrap.classList.remove('is-armed');
+    }
+    if (!row) return;
+    if (shouldSkipMotion()) {
+      row.classList.remove('is-snapping');
+      row.style.transform = '';
+      if (wrap) {
+        wrap.classList.remove('is-swiping');
+        wrap.style.removeProperty('--swipe-progress');
+      }
+      return;
+    }
+    row.classList.add('is-snapping');
+    row.style.transform = 'translate3d(0px, 0, 0)';
+    if (snapTimerRef.current !== null) {
+      window.clearTimeout(snapTimerRef.current);
+    }
+    snapTimerRef.current = window.setTimeout(() => {
+      snapTimerRef.current = null;
+      row.classList.remove('is-snapping');
+      row.style.transform = '';
+      if (wrap) {
+        wrap.classList.remove('is-swiping');
+        wrap.style.removeProperty('--swipe-progress');
+      }
+    }, 320);
+  }, []);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isExiting || isSwipeExiting || e.pointerType !== 'touch') return;
+    if ((e.target as HTMLElement | null)?.closest('input, textarea, select')) {
+      return;
+    }
+    const row = rowRef.current;
+    if (!row) return;
+
+    if (snapTimerRef.current !== null) {
+      window.clearTimeout(snapTimerRef.current);
+      snapTimerRef.current = null;
+    }
+    row.classList.remove('is-snapping');
+    suppressClickRef.current = false;
+    swipeRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      axis: 'undecided',
+      offset: 0,
+      armed: false,
+    };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const state = swipeRef.current;
+    if (!state || state.pointerId !== e.pointerId) return;
+
+    const dx = e.clientX - state.startX;
+    const dy = e.clientY - state.startY;
+
+    if (state.axis === 'undecided') {
+      if (Math.abs(dx) < SWIPE_LOCK_PX && Math.abs(dy) < SWIPE_LOCK_PX) {
+        return;
+      }
+      if (dx <= 0 || Math.abs(dx) <= Math.abs(dy) * 1.15) {
+        swipeRef.current = null;
+        return;
+      }
+      state.axis = 'horizontal';
+      suppressClickRef.current = true;
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore capture errors in synthetic test environments
+      }
+      wrapRef.current?.classList.add('is-swiping');
+    }
+
+    const offset = computeSwipeOffset(dx);
+    state.offset = offset;
+
+    if (rowRef.current) {
+      rowRef.current.style.transform = `translate3d(${offset.toFixed(2)}px, 0, 0)`;
+    }
+    if (wrapRef.current) {
+      const progress = Math.min(1, offset / SWIPE_ARM_OFFSET_PX);
+      wrapRef.current.style.setProperty('--swipe-progress', progress.toFixed(3));
+    }
+
+    if (!state.armed && offset >= SWIPE_ARM_OFFSET_PX) {
+      state.armed = true;
+      wrapRef.current?.classList.add('is-armed');
+      triggerHaptic('swipeAction');
+    } else if (state.armed && offset < SWIPE_DISARM_OFFSET_PX) {
+      state.armed = false;
+      wrapRef.current?.classList.remove('is-armed');
+      triggerHaptic('selection');
+    }
+  };
+
+  const finishSwipe = (e: React.PointerEvent<HTMLDivElement>, cancelled: boolean) => {
+    const state = swipeRef.current;
+    if (!state || state.pointerId !== e.pointerId) return;
+    swipeRef.current = null;
+
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore capture errors
+    }
+
+    if (state.axis !== 'horizontal') return;
+
+    if (suppressTimerRef.current !== null) {
+      window.clearTimeout(suppressTimerRef.current);
+    }
+    suppressTimerRef.current = window.setTimeout(() => {
+      suppressTimerRef.current = null;
+      suppressClickRef.current = false;
+    }, 0);
+
+    if (!cancelled && state.armed) {
+      if (isLastSet) {
+        snapBack();
+        onRequestRemoveLastSet(workoutExId, exerciseName);
+      } else {
+        if (!shouldSkipMotion() && rowRef.current) {
+          rowRef.current.classList.add('is-committing-delete');
+          rowRef.current.style.transform = 'translate3d(102%, 0, 0)';
+        }
+        onRemoveSet(workoutExId, set.id, true);
+      }
+    } else {
+      snapBack();
+    }
+  };
+
+  const handleClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (suppressClickRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressClickRef.current = false;
+    }
+  };
+
   return (
     <div
-      role="row"
-      className={`gym-set-row ${set.completed ? 'is-completed' : ''} ${
-        isJustCompleted ? 'is-just-completed' : ''
-      } ${isPrRow ? 'is-pr-row' : ''} ${isJustPr ? 'is-just-pr' : ''} ${
-        isExiting ? 'is-exiting' : ''
-      } ${set.type !== 'normal' ? `is-type-${set.type}` : ''}`}
+      ref={wrapRef}
+      className={`gym-set-swipe-wrap${isExiting ? ' is-exiting' : ''}${
+        isSwipeExiting ? ' is-swipe-exiting' : ''
+      }`}
     >
-      <span className="gym-set-row-fill" aria-hidden="true" />
-      <button
-        type="button"
-        className={`gym-set-type-btn type-${set.type}`}
-        onClick={() => onCycleSetType(workoutExId, set)}
-        aria-label={`Sarjan tyyppi: ${badgeText}`}
-        title="Napauta vaihtaaksesi sarjatyyppiä (Normaali / W / D / F)"
+      <div className="gym-set-swipe-action" aria-hidden="true">
+        <span ref={iconRef} className="gym-set-swipe-icon">
+          <Trash2 size={16} />
+        </span>
+      </div>
+      <div
+        ref={rowRef}
+        role="row"
+        className={`gym-set-row ${set.completed ? 'is-completed' : ''} ${
+          isJustCompleted ? 'is-just-completed' : ''
+        } ${isPrRow ? 'is-pr-row' : ''} ${isJustPr ? 'is-just-pr' : ''} ${
+          set.type !== 'normal' ? `is-type-${set.type}` : ''
+        }`}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={(e) => finishSwipe(e, false)}
+        onPointerCancel={(e) => finishSwipe(e, true)}
+        onClickCapture={handleClickCapture}
       >
-        {badgeText}
-      </button>
-
-      <span className="gym-set-prev tabular-nums">
-        {isPrRow ? (
-          <span className="gym-live-pr-badge is-sheen">PR</span>
-        ) : (
-          formatSetSummary(prevSet)
-        )}
-      </span>
-
-      <SetWeightInput
-        value={set.weightKg}
-        ariaLabel={`Sarja ${setIdx + 1} paino kg`}
-        placeholder={
-          prevSet?.weightKg !== null && prevSet?.weightKg !== undefined
-            ? String(prevSet.weightKg)
-            : '0'
-        }
-        onChangeValue={handleWeightChange}
-      />
-
-      <input
-        type="text"
-        inputMode="numeric"
-        className="gym-set-input tabular-nums"
-        aria-label={`Sarja ${setIdx + 1} toistot`}
-        placeholder={
-          prevSet?.reps !== null && prevSet?.reps !== undefined ? String(prevSet.reps) : '0'
-        }
-        value={set.reps === null ? '' : String(set.reps)}
-        onChange={(e) =>
-          onUpdateSet(workoutExId, set.id, {
-            reps: parseIntInput(e.target.value),
-          })
-        }
-      />
-
-      <div className="gym-set-actions-cell">
+        <span className="gym-set-row-fill" aria-hidden="true" />
         <button
           type="button"
-          className={`gym-set-check-btn ${set.completed ? 'checked' : ''} ${
-            isJustCompleted ? 'is-just-completed' : ''
-          }`}
-          onClick={() => onToggleSetComplete(workoutExId, exerciseId, set)}
-          aria-pressed={set.completed}
-          aria-label={`Kuittaa sarja ${setIdx + 1} tehdyksi`}
+          className={`gym-set-type-btn type-${set.type}`}
+          onClick={() => onCycleSetType(workoutExId, set)}
+          aria-label={`Sarjan tyyppi: ${badgeText}`}
+          title="Napauta vaihtaaksesi sarjatyyppiä (Normaali / W / D / F)"
         >
-          <span className="gym-set-check-icon">
-            <Check size={15} strokeWidth={2.6} />
-          </span>
+          {badgeText}
         </button>
-        {canRemove && (
+
+        <span className="gym-set-prev tabular-nums">
+          {isPrRow ? (
+            <span className="gym-live-pr-badge is-sheen">PR</span>
+          ) : (
+            formatSetSummary(prevSet)
+          )}
+        </span>
+
+        <SetNumberInput
+          mode="decimal"
+          value={set.weightKg}
+          ariaLabel={`Sarja ${setIdx + 1} paino kg`}
+          placeholder={
+            prevSet?.weightKg !== null && prevSet?.weightKg !== undefined
+              ? String(prevSet.weightKg)
+              : '0'
+          }
+          onChangeValue={handleWeightChange}
+        />
+
+        <SetNumberInput
+          mode="integer"
+          value={set.reps}
+          ariaLabel={`Sarja ${setIdx + 1} toistot`}
+          placeholder={
+            prevSet?.reps !== null && prevSet?.reps !== undefined ? String(prevSet.reps) : '0'
+          }
+          onChangeValue={handleRepsChange}
+        />
+
+        <div className="gym-set-actions-cell">
+          <button
+            type="button"
+            className={`gym-set-check-btn ${set.completed ? 'checked' : ''} ${
+              isJustCompleted ? 'is-just-completed' : ''
+            }`}
+            onClick={() => onToggleSetComplete(workoutExId, exerciseId, set)}
+            aria-pressed={set.completed}
+            aria-label={`Kuittaa sarja ${setIdx + 1} tehdyksi`}
+          >
+            <span className="gym-set-check-icon">
+              <Check size={15} strokeWidth={2.6} />
+            </span>
+          </button>
           <button
             type="button"
             className="gym-set-remove-btn"
-            onClick={() => onRemoveSet(workoutExId, set.id)}
+            onClick={() =>
+              isLastSet
+                ? onRequestRemoveLastSet(workoutExId, exerciseName)
+                : onRemoveSet(workoutExId, set.id)
+            }
             aria-label={`Poista sarja ${setIdx + 1}`}
           >
             <X size={12} />
           </button>
-        )}
+        </div>
       </div>
     </div>
   );
 });
+
+const SHEET_DRAG_ACTIVATE_PX = 8;
+const SHEET_DISMISS_DISTANCE_PX = 90;
+const SHEET_DISMISS_VELOCITY_PX_S = 450;
 
 const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
   activeWorkout,
@@ -391,6 +667,7 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
   historicalBestByExercise,
   gymExerciseNotes,
   minimize,
+  minimizeAfterDrag,
   setWorkoutName,
   removeExercise,
   moveExercise,
@@ -405,17 +682,26 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
   onOpenPicker,
   onOpenFinish,
   onOpenDiscardConfirm,
+  onRequestRemoveLastSet,
 }) => {
   const sheetRef = useRef<HTMLElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
   const dragStateRef = useRef<{
     pointerId: number;
+    startX: number;
     startY: number;
     lastY: number;
     lastTime: number;
     velocityY: number;
     dragging: boolean;
+    startedOnInput: boolean;
   } | null>(null);
+  const suppressHeaderClickRef = useRef(false);
+  const suppressHeaderClickTimerRef = useRef<number | null>(null);
+  const dragDismissTimerRef = useRef<number | null>(null);
+  const isDragDismissingRef = useRef(false);
+  const isClosingRef = useRef(isClosing);
+  isClosingRef.current = isClosing;
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrollContentRef = useRef<HTMLDivElement>(null);
   const isEdit = activeWorkout.mode === 'edit';
@@ -424,31 +710,200 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
     runViewTransition(minimize);
   }, [minimize]);
 
-  const handleTopPullRelease = useCallback(
-    (pullPx: number): boolean => {
-      if (!isEdit && !isClosing && pullPx >= 72) {
-        triggerHaptic('tap');
-        handleMinimize();
-        return true;
-      }
-      return false;
-    },
-    [isEdit, isClosing, handleMinimize]
-  );
+  const commitDragMinimize = useCallback(() => {
+    if (isDragDismissingRef.current) return;
+    triggerHaptic('tap');
+    if (shouldSkipMotion()) {
+      minimizeAfterDrag();
+      return;
+    }
+    isDragDismissingRef.current = true;
+    if (sheetRef.current) {
+      sheetRef.current.style.pointerEvents = 'none';
+      sheetRef.current.style.transition =
+        'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 220ms ease-out';
+      sheetRef.current.style.transform = 'translate3d(0px, 100%, 0px) scale(0.94)';
+      sheetRef.current.style.borderTopLeftRadius = '24px';
+      sheetRef.current.style.borderTopRightRadius = '24px';
+    }
+    if (backdropRef.current) {
+      backdropRef.current.style.transition = 'opacity 200ms ease-out';
+      backdropRef.current.style.opacity = '0';
+    }
+    dragDismissTimerRef.current = window.setTimeout(() => {
+      dragDismissTimerRef.current = null;
+      isDragDismissingRef.current = false;
+      minimizeAfterDrag();
+    }, 220);
+  }, [minimizeAfterDrag]);
+
+  const applySheetDragVisual = useCallback((rawDy: number) => {
+    const dy = rawDy < 0 ? rawDy * 0.05 : rawDy;
+    const progress = Math.min(1, Math.max(0, dy / 360));
+    const scale = 1 - progress * 0.08;
+    const radius = Math.min(24, Math.max(0, (dy / 48) * 24));
+    const backdropOpacity = 1 - progress * 0.85;
+
+    if (sheetRef.current) {
+      sheetRef.current.style.transform = `translate3d(0px, ${dy}px, 0px) scale(${scale})`;
+      sheetRef.current.style.borderTopLeftRadius = `${radius}px`;
+      sheetRef.current.style.borderTopRightRadius = `${radius}px`;
+    }
+    if (backdropRef.current) {
+      backdropRef.current.style.opacity = String(backdropOpacity);
+    }
+  }, []);
+
+  const resetSheetDragVisual = useCallback(() => {
+    if (sheetRef.current) {
+      sheetRef.current.style.transition =
+        'transform 0.24s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), border-radius 0.24s ease-out';
+      sheetRef.current.style.transform = '';
+      sheetRef.current.style.borderTopLeftRadius = '';
+      sheetRef.current.style.borderTopRightRadius = '';
+    }
+    if (backdropRef.current) {
+      backdropRef.current.style.transition = 'opacity 0.24s ease-out';
+      backdropRef.current.style.opacity = '';
+    }
+  }, []);
 
   useElasticOverscroll({
     scrollContainer: scrollRef,
     contentRef: scrollContentRef,
-    onTopPullRelease: handleTopPullRelease,
+    disabled: !isEdit,
   });
+
+  useEffect(() => {
+    const scrollEl = scrollRef.current;
+    if (!scrollEl || isEdit) return;
+
+    let state: {
+      startX: number;
+      startY: number;
+      lastY: number;
+      lastTime: number;
+      velocityY: number;
+      axis: 'undecided' | 'sheet-drag' | 'ignored';
+    } | null = null;
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (
+        isClosingRef.current ||
+        isDragDismissingRef.current ||
+        e.touches.length !== 1 ||
+        scrollEl.scrollTop > 1
+      ) {
+        state = null;
+        return;
+      }
+      if ((e.target as Element | null)?.closest('input, textarea, select')) {
+        state = null;
+        return;
+      }
+      const touch = e.touches[0];
+      state = {
+        startX: touch.clientX,
+        startY: touch.clientY,
+        lastY: 0,
+        lastTime: performance.now(),
+        velocityY: 0,
+        axis: 'undecided',
+      };
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (!state) return;
+      if (e.touches.length !== 1) {
+        if (state.axis === 'sheet-drag') {
+          resetSheetDragVisual();
+        }
+        state = null;
+        return;
+      }
+      if (state.axis === 'ignored') return;
+
+      const touch = e.touches[0];
+      const dx = touch.clientX - state.startX;
+      const dy = touch.clientY - state.startY;
+
+      if (state.axis === 'undecided') {
+        if (
+          Math.abs(dx) < SHEET_DRAG_ACTIVATE_PX &&
+          Math.abs(dy) < SHEET_DRAG_ACTIVATE_PX
+        ) {
+          return;
+        }
+        if (dy <= 0 || Math.abs(dy) <= Math.abs(dx) * 1.15 || scrollEl.scrollTop > 1) {
+          state.axis = 'ignored';
+          return;
+        }
+        state.axis = 'sheet-drag';
+        state.startY = touch.clientY;
+        state.lastY = 0;
+        state.lastTime = performance.now();
+        if (sheetRef.current) sheetRef.current.style.transition = 'none';
+        if (backdropRef.current) backdropRef.current.style.transition = 'none';
+        return;
+      }
+
+      if (e.cancelable) {
+        e.preventDefault();
+      }
+      const rawDy = touch.clientY - state.startY;
+      const nextDy = rawDy < 0 ? rawDy * 0.05 : rawDy;
+      const now = performance.now();
+      const dt = now - state.lastTime;
+      if (dt > 0) {
+        state.velocityY = ((nextDy - state.lastY) / dt) * 1000;
+        state.lastTime = now;
+      }
+      state.lastY = nextDy;
+      applySheetDragVisual(rawDy);
+    };
+
+    const finishTouch = (cancelled: boolean) => {
+      if (!state) return;
+      const current = state;
+      state = null;
+      if (current.axis !== 'sheet-drag') return;
+      if (
+        !cancelled &&
+        !isClosingRef.current &&
+        (current.lastY > SHEET_DISMISS_DISTANCE_PX ||
+          current.velocityY > SHEET_DISMISS_VELOCITY_PX_S)
+      ) {
+        commitDragMinimize();
+      } else {
+        resetSheetDragVisual();
+      }
+    };
+
+    const handleTouchEnd = () => finishTouch(false);
+    const handleTouchCancel = () => finishTouch(true);
+
+    scrollEl.addEventListener('touchstart', handleTouchStart, { passive: true });
+    scrollEl.addEventListener('touchmove', handleTouchMove, { passive: false });
+    scrollEl.addEventListener('touchend', handleTouchEnd, { passive: true });
+    scrollEl.addEventListener('touchcancel', handleTouchCancel, { passive: true });
+
+    return () => {
+      scrollEl.removeEventListener('touchstart', handleTouchStart);
+      scrollEl.removeEventListener('touchmove', handleTouchMove);
+      scrollEl.removeEventListener('touchend', handleTouchEnd);
+      scrollEl.removeEventListener('touchcancel', handleTouchCancel);
+    };
+  }, [isEdit, applySheetDragVisual, resetSheetDragVisual, commitDragMinimize]);
 
   const [justCompletedSetId, setJustCompletedSetId] = useState<string | null>(null);
   const [justPrSetId, setJustPrSetId] = useState<string | null>(null);
-  const [exitingSetIds, setExitingSetIds] = useState<Set<string>>(() => new Set());
+  const [exitingSets, setExitingSets] = useState<Map<string, 'button' | 'swipe'>>(
+    () => new Map()
+  );
   const completedTimerRef = useRef<number | null>(null);
   const prTimerRef = useRef<number | null>(null);
   const removeTimersRef = useRef<
-    Map<string, { tid: number; workoutExId: string; setId: string }>
+    Map<string, { tid: number; collapseTid?: number; workoutExId: string; setId: string }>
   >(new Map());
   const removeSetRef = useRef(removeSet);
   removeSetRef.current = removeSet;
@@ -459,10 +914,13 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
     const entries = Array.from(removeTimers.values());
     removeTimers.clear();
     for (const entry of entries) {
+      if (entry.collapseTid !== undefined) {
+        window.clearTimeout(entry.collapseTid);
+      }
       window.clearTimeout(entry.tid);
       removeSetRef.current(entry.workoutExId, entry.setId);
     }
-    setExitingSetIds(new Set());
+    setExitingSets(new Map());
   }, []);
 
   const prSetIds = useMemo(() => {
@@ -490,7 +948,9 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
 
   useEffect(() => {
     if (isClosing) return;
+    isDragDismissingRef.current = false;
     if (sheetRef.current) {
+      sheetRef.current.style.pointerEvents = '';
       sheetRef.current.style.transition = '';
       sheetRef.current.style.transform = '';
       sheetRef.current.style.borderTopLeftRadius = '';
@@ -506,6 +966,12 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
     return () => {
       if (completedTimerRef.current !== null) window.clearTimeout(completedTimerRef.current);
       if (prTimerRef.current !== null) window.clearTimeout(prTimerRef.current);
+      if (suppressHeaderClickTimerRef.current !== null) {
+        window.clearTimeout(suppressHeaderClickTimerRef.current);
+      }
+      if (dragDismissTimerRef.current !== null) {
+        window.clearTimeout(dragDismissTimerRef.current);
+      }
       flushPendingSetRemovals();
     };
   }, [flushPendingSetRemovals]);
@@ -575,18 +1041,44 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
   );
 
   const handleRemoveSet = useCallback(
-    (workoutExId: string, setId: string) => {
+    (workoutExId: string, setId: string, fromSwipe = false) => {
       if (shouldSkipMotion()) {
         removeSet(workoutExId, setId);
         return;
       }
       if (removeTimersRef.current.has(setId)) return;
-      setExitingSetIds((prev) => new Set(prev).add(setId));
+
+      if (fromSwipe) {
+        const collapseTid = window.setTimeout(() => {
+          setExitingSets((prev) => {
+            const next = new Map(prev);
+            next.set(setId, 'swipe');
+            return next;
+          });
+        }, 180);
+        const tid = window.setTimeout(() => {
+          removeTimersRef.current.delete(setId);
+          removeSet(workoutExId, setId);
+          setExitingSets((prev) => {
+            const next = new Map(prev);
+            next.delete(setId);
+            return next;
+          });
+        }, 350);
+        removeTimersRef.current.set(setId, { tid, collapseTid, workoutExId, setId });
+        return;
+      }
+
+      setExitingSets((prev) => {
+        const next = new Map(prev);
+        next.set(setId, 'button');
+        return next;
+      });
       const tid = window.setTimeout(() => {
         removeTimersRef.current.delete(setId);
         removeSet(workoutExId, setId);
-        setExitingSetIds((prev) => {
-          const next = new Set(prev);
+        setExitingSets((prev) => {
+          const next = new Map(prev);
           next.delete(setId);
           return next;
         });
@@ -605,33 +1097,63 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
   });
 
   const handleHeaderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (isEdit) return;
+    if (isEdit || isClosing || isDragDismissingRef.current) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if ((e.target as HTMLElement | null)?.closest('button, input, select, textarea, a')) {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, select, textarea, a')) {
       return;
     }
-    const now = performance.now();
+    if (target?.closest('input') && document.activeElement === target) {
+      return;
+    }
+    suppressHeaderClickRef.current = false;
     dragStateRef.current = {
       pointerId: e.pointerId,
+      startX: e.clientX,
       startY: e.clientY,
       lastY: 0,
-      lastTime: now,
+      lastTime: performance.now(),
       velocityY: 0,
-      dragging: true,
+      dragging: false,
+      startedOnInput: Boolean(target?.closest('input')),
     };
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore capture errors in synthetic test environments
-    }
-    if (sheetRef.current) sheetRef.current.style.transition = 'none';
-    if (backdropRef.current) backdropRef.current.style.transition = 'none';
   };
 
   const handleHeaderPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const state = dragStateRef.current;
-    if (!state || !state.dragging || state.pointerId !== e.pointerId) return;
+    if (!state || state.pointerId !== e.pointerId) return;
+    const dx = e.clientX - state.startX;
     const rawDy = e.clientY - state.startY;
+
+    if (!state.dragging) {
+      if (
+        Math.abs(rawDy) < SHEET_DRAG_ACTIVATE_PX &&
+        Math.abs(dx) < SHEET_DRAG_ACTIVATE_PX
+      ) {
+        return;
+      }
+      if (rawDy <= 0 || Math.abs(rawDy) <= Math.abs(dx)) {
+        dragStateRef.current = null;
+        return;
+      }
+      state.dragging = true;
+      state.startY = e.clientY;
+      state.lastY = 0;
+      state.lastTime = performance.now();
+      suppressHeaderClickRef.current = true;
+      if (state.startedOnInput && document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore capture errors in synthetic test environments
+      }
+      if (sheetRef.current) sheetRef.current.style.transition = 'none';
+      if (backdropRef.current) backdropRef.current.style.transition = 'none';
+      return;
+    }
+
     const dy = rawDy < 0 ? rawDy * 0.05 : rawDy;
     const now = performance.now();
     const dt = now - state.lastTime;
@@ -640,23 +1162,10 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
       state.lastTime = now;
     }
     state.lastY = dy;
-
-    const progress = Math.min(1, Math.max(0, dy / 360));
-    const scale = 1 - progress * 0.08;
-    const radius = Math.min(24, Math.max(0, (dy / 48) * 24));
-    const backdropOpacity = 1 - progress * 0.85;
-
-    if (sheetRef.current) {
-      sheetRef.current.style.transform = `translate3d(0px, ${dy}px, 0px) scale(${scale})`;
-      sheetRef.current.style.borderTopLeftRadius = `${radius}px`;
-      sheetRef.current.style.borderTopRightRadius = `${radius}px`;
-    }
-    if (backdropRef.current) {
-      backdropRef.current.style.opacity = String(backdropOpacity);
-    }
+    applySheetDragVisual(rawDy);
   };
 
-  const finishHeaderDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+  const finishHeaderDrag = (e: React.PointerEvent<HTMLDivElement>, cancelled = false) => {
     const state = dragStateRef.current;
     if (!state || state.pointerId !== e.pointerId) return;
     dragStateRef.current = null;
@@ -668,21 +1177,33 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
       // Ignore capture errors
     }
 
-    if (state.lastY > 100 || state.velocityY > 450) {
-      handleMinimize();
+    if (!state.dragging) return;
+
+    if (suppressHeaderClickTimerRef.current !== null) {
+      window.clearTimeout(suppressHeaderClickTimerRef.current);
+    }
+    suppressHeaderClickTimerRef.current = window.setTimeout(() => {
+      suppressHeaderClickTimerRef.current = null;
+      suppressHeaderClickRef.current = false;
+    }, 0);
+
+    if (
+      !cancelled &&
+      (state.lastY > SHEET_DISMISS_DISTANCE_PX ||
+        state.velocityY > SHEET_DISMISS_VELOCITY_PX_S)
+    ) {
+      commitDragMinimize();
       return;
     }
 
-    if (sheetRef.current) {
-      sheetRef.current.style.transition =
-        'transform 0.24s var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)), border-radius 0.24s ease-out';
-      sheetRef.current.style.transform = '';
-      sheetRef.current.style.borderTopLeftRadius = '';
-      sheetRef.current.style.borderTopRightRadius = '';
-    }
-    if (backdropRef.current) {
-      backdropRef.current.style.transition = 'opacity 0.24s ease-out';
-      backdropRef.current.style.opacity = '';
+    resetSheetDragVisual();
+  };
+
+  const handleHeaderClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (suppressHeaderClickRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressHeaderClickRef.current = false;
     }
   };
 
@@ -715,8 +1236,9 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
             className={`gym-overlay-top${!isEdit ? ' is-draggable' : ''}`}
             onPointerDown={handleHeaderPointerDown}
             onPointerMove={handleHeaderPointerMove}
-            onPointerUp={finishHeaderDrag}
-            onPointerCancel={finishHeaderDrag}
+            onPointerUp={(e) => finishHeaderDrag(e, false)}
+            onPointerCancel={(e) => finishHeaderDrag(e, true)}
+            onClickCapture={handleHeaderClickCapture}
           >
             {!isEdit && <div className="gym-overlay-drag-pill" aria-hidden="true" />}
 
@@ -885,13 +1407,16 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
                           const isJustCompleted = justCompletedSetId === set.id;
                           const isPrRow = set.completed && prSetIds.has(set.id);
                           const isJustPr = justPrSetId === set.id;
-                          const isExiting = exitingSetIds.has(set.id);
+                          const exitMode = exitingSets.get(set.id);
+                          const isExiting = exitMode !== undefined;
+                          const isSwipeExiting = exitMode === 'swipe';
 
                           return (
                             <GymSetRow
                               key={set.id}
                               workoutExId={ex.id}
                               exerciseId={ex.exerciseId}
+                              exerciseName={meta?.name ?? ex.exerciseName}
                               set={set}
                               setIdx={setIdx}
                               badgeText={badgeText}
@@ -900,11 +1425,13 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
                               isPrRow={isPrRow}
                               isJustPr={isJustPr}
                               isExiting={isExiting}
-                              canRemove={ex.sets.length > 1}
+                              isSwipeExiting={isSwipeExiting}
+                              isLastSet={ex.sets.length <= 1}
                               onCycleSetType={handleCycleSetType}
                               onUpdateSet={updateSet}
                               onToggleSetComplete={handleToggleSetComplete}
                               onRemoveSet={handleRemoveSet}
+                              onRequestRemoveLastSet={onRequestRemoveLastSet}
                             />
                           );
                         })}
@@ -981,6 +1508,10 @@ export const GymWorkoutOverlay: React.FC<GymWorkoutOverlayProps> = ({
   const [finishOpen, setFinishOpen] = useState(false);
   const [finishMounted, setFinishMounted] = useState(false);
   const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
+  const [pendingDeleteExercise, setPendingDeleteExercise] = useState<{
+    workoutExerciseId: string;
+    exerciseName: string;
+  } | null>(null);
 
   useEffect(() => {
     if (pickerOpen) setPickerMounted(true);
@@ -1034,10 +1565,16 @@ export const GymWorkoutOverlay: React.FC<GymWorkoutOverlayProps> = ({
   const [isClosingOverlay, setIsClosingOverlay] = useState(false);
   const prevExpandedRef = useRef(isExpanded);
   const closeOverlayTimerRef = useRef<number | null>(null);
+  const skipCloseAnimRef = useRef(false);
   const lastExpandedWorkoutRef = useRef<ActiveGymWorkout | null>(isExpanded ? activeWorkout : null);
   if (isExpanded && activeWorkout) {
     lastExpandedWorkoutRef.current = activeWorkout;
   }
+
+  const handleMinimizeAfterDrag = useCallback(() => {
+    skipCloseAnimRef.current = true;
+    minimize();
+  }, [minimize]);
 
   useEffect(() => {
     if (closeOverlayTimerRef.current !== null) {
@@ -1049,12 +1586,14 @@ export const GymWorkoutOverlay: React.FC<GymWorkoutOverlayProps> = ({
     prevExpandedRef.current = isExpanded;
 
     if (isExpanded) {
+      skipCloseAnimRef.current = false;
       setRenderExpanded(true);
       setIsClosingOverlay(false);
       return;
     }
 
-    if (!wasExpanded || shouldSkipMotion()) {
+    if (!wasExpanded || shouldSkipMotion() || skipCloseAnimRef.current) {
+      skipCloseAnimRef.current = false;
       setRenderExpanded(false);
       setIsClosingOverlay(false);
       return;
@@ -1081,6 +1620,7 @@ export const GymWorkoutOverlay: React.FC<GymWorkoutOverlayProps> = ({
       setPickerOpen(false);
       setFinishOpen(false);
       setDiscardConfirmOpen(false);
+      setPendingDeleteExercise(null);
       return;
     }
     acquireBodyScrollLock('gym-workout-overlay');
@@ -1116,6 +1656,7 @@ export const GymWorkoutOverlay: React.FC<GymWorkoutOverlayProps> = ({
           historicalBestByExercise={historicalBestByExercise}
           gymExerciseNotes={preferences.gymExerciseNotes}
           minimize={minimize}
+          minimizeAfterDrag={handleMinimizeAfterDrag}
           setWorkoutName={setWorkoutName}
           removeExercise={removeExercise}
           moveExercise={moveExercise}
@@ -1130,6 +1671,9 @@ export const GymWorkoutOverlay: React.FC<GymWorkoutOverlayProps> = ({
           onOpenPicker={() => setPickerOpen(true)}
           onOpenFinish={() => setFinishOpen(true)}
           onOpenDiscardConfirm={() => setDiscardConfirmOpen(true)}
+          onRequestRemoveLastSet={(workoutExerciseId, exerciseName) =>
+            setPendingDeleteExercise({ workoutExerciseId, exerciseName })
+          }
         />
       )}
 
@@ -1169,6 +1713,25 @@ export const GymWorkoutOverlay: React.FC<GymWorkoutOverlayProps> = ({
               discardWorkout();
             }}
             onCancel={() => setDiscardConfirmOpen(false)}
+          />
+
+          <ConfirmDialog
+            open={pendingDeleteExercise !== null}
+            title="Poistetaanko liike?"
+            description={
+              pendingDeleteExercise
+                ? `Tämä on liikkeen ${pendingDeleteExercise.exerciseName} ainoa sarja. Haluatko poistaa koko liikkeen treenistä?`
+                : ''
+            }
+            confirmLabel="Poista liike"
+            cancelLabel="Peruuta"
+            onConfirm={() => {
+              if (pendingDeleteExercise) {
+                removeExercise(pendingDeleteExercise.workoutExerciseId);
+              }
+              setPendingDeleteExercise(null);
+            }}
+            onCancel={() => setPendingDeleteExercise(null)}
           />
         </>
       )}

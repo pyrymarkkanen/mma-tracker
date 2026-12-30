@@ -1,9 +1,13 @@
 import React, { Suspense, lazy, useId, useMemo, useState } from 'react';
-import { Dumbbell, Edit3, Play, Plus, Trash2, X } from 'lucide-react';
+import { Clock, Dumbbell, Edit3, Play, Plus, Trash2, X } from 'lucide-react';
 import { useGymWorkoutState } from '../../context/GymWorkoutContext';
 import { useTraining } from '../../context/TrainingContext';
 import { buildGymExerciseMap } from '../../data/gymExercises';
 import { GymRoutine } from '../../types/training';
+import {
+  formatRoutineLastPerformed,
+  getRoutineLastPerformedMap,
+} from '../../utils/gymAnalytics';
 import { Modal } from '../Modal';
 
 const GymRoutineEditorModal = lazy(() =>
@@ -18,7 +22,7 @@ interface GymStartSheetProps {
 
 export const GymStartSheet: React.FC<GymStartSheetProps> = ({ open, onClose, onAfterClose }) => {
   const titleId = useId();
-  const { preferences, deleteGymRoutine } = useTraining();
+  const { data, preferences, deleteGymRoutine } = useTraining();
   const { startEmptyWorkout, startFromRoutine } = useGymWorkoutState();
 
   const [editorOpen, setEditorOpen] = useState(false);
@@ -31,6 +35,10 @@ export const GymStartSheet: React.FC<GymStartSheetProps> = ({ open, onClose, onA
   );
 
   const routines = preferences.gymRoutines ?? [];
+  const routineLastDateMap = useMemo(
+    () => getRoutineLastPerformedMap(data.sessions, routines),
+    [data.sessions, routines]
+  );
 
   return (
     <>
@@ -105,6 +113,10 @@ export const GymStartSheet: React.FC<GymStartSheetProps> = ({ open, onClose, onA
                       <div className="gym-routine-card-meta">
                         {routine.exercises.length} liikettä
                         {exNames ? ` · ${exNames}` : ''}
+                      </div>
+                      <div className="gym-routine-card-last-used">
+                        <Clock size={12} aria-hidden="true" />
+                        <span>{formatRoutineLastPerformed(routineLastDateMap.get(routine.id))}</span>
                       </div>
                     </div>
                     <div className="gym-routine-card-actions">

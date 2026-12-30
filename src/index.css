@@ -8384,6 +8384,15 @@ body:has(> .timer-focus-mode) {
   margin-top: 2px;
 }
 
+.gym-routine-card-last-used {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
 .gym-routine-card-actions {
   display: inline-flex;
   align-items: center;
@@ -8564,7 +8573,7 @@ body:has(> .timer-focus-mode) {
   flex-shrink: 0;
   background: var(--bg-overlay-bar);
   border-bottom: 1px solid var(--border-subtle);
-  padding: calc(8px + env(safe-area-inset-top)) 14px 10px;
+  padding: calc(10px + env(safe-area-inset-top)) 14px 12px;
 }
 
 .gym-overlay-top.is-draggable {
@@ -8579,11 +8588,11 @@ body:has(> .timer-focus-mode) {
 }
 
 .gym-overlay-drag-pill {
-  width: 38px;
-  height: 4px;
+  width: 44px;
+  height: 5px;
   border-radius: var(--radius-full);
-  background: rgba(255, 255, 255, 0.22);
-  margin: 0 auto 8px;
+  background: rgba(255, 255, 255, 0.28);
+  margin: 0 auto 10px;
 }
 
 .gym-overlay-header {
@@ -8815,12 +8824,71 @@ body:has(> .timer-focus-mode) {
   text-align: center;
 }
 
+.gym-set-swipe-wrap {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  --swipe-progress: 0;
+}
+
+.gym-set-swipe-action {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding-left: 16px;
+  background: rgba(229, 72, 77, 0.16);
+  color: var(--danger-text);
+  opacity: 0;
+  pointer-events: none;
+  transition: background-color 140ms ease, color 140ms ease, opacity 120ms ease;
+}
+
+.gym-set-swipe-wrap.is-swiping .gym-set-swipe-action {
+  opacity: 1;
+}
+
+.gym-set-swipe-wrap.is-armed .gym-set-swipe-action {
+  background: var(--danger);
+  color: #ffffff;
+}
+
+.gym-set-swipe-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform: scale(calc(0.65 + var(--swipe-progress, 0) * 0.35));
+  transition: transform 140ms var(--ease-out);
+}
+
+.gym-set-swipe-wrap.is-armed .gym-set-swipe-icon {
+  animation: gymSwipeIconPop 220ms var(--ease-out) forwards;
+}
+
+@keyframes gymSwipeIconPop {
+  0% { transform: scale(0.95); }
+  50% { transform: scale(1.22); }
+  100% { transform: scale(1.06); }
+}
+
 .gym-set-row {
   position: relative;
   overflow: hidden;
   isolation: isolate;
   padding: 5px 4px;
   border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  touch-action: pan-y;
+}
+
+.gym-set-row.is-snapping {
+  transition: transform 320ms cubic-bezier(0.22, 1.28, 0.36, 1);
+}
+
+.gym-set-row.is-committing-delete {
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
 }
 
 .gym-set-row > :not(.gym-set-row-fill) {
@@ -11340,8 +11408,29 @@ html[data-vt-dir] .tab-view-stage {
   }
 }
 
+@keyframes gymSwipeCollapseOut {
+  0% {
+    opacity: 1;
+    max-height: 64px;
+  }
+  100% {
+    opacity: 0;
+    max-height: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+}
+
+.gym-set-swipe-wrap.is-swipe-exiting {
+  overflow: hidden;
+  pointer-events: none;
+  animation: gymSwipeCollapseOut 170ms var(--ease-out) forwards;
+}
+
 .timeline-entry.is-exiting,
-.gym-set-row.is-exiting {
+.gym-set-swipe-wrap.is-exiting:not(.is-swipe-exiting) {
   overflow: hidden;
   pointer-events: none;
   animation: rowCollapseOut 190ms var(--ease-out) forwards;
@@ -11462,6 +11551,9 @@ html[data-vt-dir] .tab-view-stage {
   .timer-edge-flash,
   .stagger-item,
   .timeline-entry.is-exiting,
+  .gym-set-swipe-wrap.is-exiting,
+  .gym-set-swipe-wrap.is-swipe-exiting,
+  .gym-set-swipe-wrap.is-armed .gym-set-swipe-icon,
   .gym-set-row.is-exiting {
     animation: none !important;
   }
@@ -11484,6 +11576,10 @@ html[data-vt-dir] .tab-view-stage {
   .svg-chart-bar-slot,
   .svg-chart-peak-ring,
   .gym-set-row-fill,
+  .gym-set-row.is-snapping,
+  .gym-set-row.is-committing-delete,
+  .gym-set-swipe-action,
+  .gym-set-swipe-icon,
   .gym-set-check-icon,
   .gym-set-check-btn,
   .bottom-nav-fab,
@@ -12745,5 +12841,16 @@ html[data-vt-dir] .tab-view-stage {
   .tech-kpi-label {
     font-size: 12px;
     white-space: nowrap;
+  }
+}
+
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
+  .gym-set-remove-btn {
+    display: none;
+  }
+
+  .gym-set-head,
+  .gym-set-row {
+    grid-template-columns: 34px 1fr 74px 68px 40px;
   }
 }
