@@ -10,12 +10,14 @@ import {
   countCompletedSets,
   detectWorkoutPRs,
   estimateOneRepMax,
+  formatRoutineLastPerformed,
   getExerciseHistory,
   getExerciseOverloadRow,
   getExerciseRecords,
   getMovementPatternBalance,
   getPinnedOrTopGymExercises,
   getPreviousExerciseSets,
+  getRoutineLastPerformedMap,
   getWeeklyGymLoadTrend,
   getWeeklyGymVolumeTrend,
   isGymSession,
@@ -722,5 +724,35 @@ describe('gymAnalytics', () => {
     for (let i = 1; i < row.recentE1rmPoints.length; i += 1) {
       expect(row.recentE1rmPoints[i]).toBeGreaterThan(row.recentE1rmPoints[i - 1]);
     }
+  });
+});
+
+describe('routine last performed helpers', () => {
+  it('matches routines by routineId first and falls back to trimmed case-insensitive name', () => {
+    const routines = [
+      { id: 'r-a', name: 'A', exercises: [], updatedAt: '2026-12-01T10:00:00.000Z' },
+      { id: 'r-b', name: 'B', exercises: [], updatedAt: '2026-12-01T10:00:00.000Z' },
+      { id: 'r-c', name: 'Jalkapäivä', exercises: [], updatedAt: '2026-12-01T10:00:00.000Z' },
+    ];
+    const sessions: TrainingSession[] = [
+      makeGymSession('s1', '2026-12-01', { name: 'Vanha nimi', routineId: 'r-a', exercises: [] }),
+      makeGymSession('s2', '2026-12-09', { name: 'A', routineId: 'r-a', exercises: [] }),
+      makeGymSession('s3', '2026-12-07', { name: '  b  ', exercises: [] }),
+      makeGymSession('s4', '2026-12-05', { name: 'B', exercises: [] }),
+    ];
+
+    const map = getRoutineLastPerformedMap(sessions, routines);
+    expect(map.get('r-a')).toBe('2026-12-09');
+    expect(map.get('r-b')).toBe('2026-12-07');
+    expect(map.get('r-c')).toBeUndefined();
+  });
+
+  it('formats relative Finnish labels for routine last-performed dates', () => {
+    const now = new Date(2026, 11, 30, 12, 0, 0);
+    expect(formatRoutineLastPerformed(undefined, now)).toBe('Ei vielä tehty');
+    expect(formatRoutineLastPerformed('2026-12-30', now)).toBe('Tänään');
+    expect(formatRoutineLastPerformed('2026-12-29', now)).toBe('Eilen');
+    expect(formatRoutineLastPerformed('2026-12-28', now)).toBe('2 päivää sitten');
+    expect(formatRoutineLastPerformed('2026-12-07', now)).toBe('23 päivää sitten');
   });
 });
