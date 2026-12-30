@@ -935,7 +935,10 @@ export async function pullRemoteDataset(
   const watermark =
     since && sinceMs > 0 ? new Date(Math.max(0, sinceMs - DELTA_CLOCK_SKEW_MS)).toISOString() : null;
 
-  const preferencesPromise = fetchRemotePreferences(client, userId);
+  const preferencesPromise = fetchRemotePreferences(client, userId).then(
+    (value) => ({ ok: true as const, value }),
+    (error: unknown) => ({ ok: false as const, error })
+  );
 
   const fetchEntities = async (wm: string | null) =>
     Promise.all([
@@ -986,7 +989,11 @@ export async function pullRemoteDataset(
     }
   }
 
-  const preferences = await preferencesPromise;
+  const prefResult = await preferencesPromise;
+  if (!prefResult.ok) {
+    throw prefResult.error;
+  }
+  const preferences = prefResult.value;
   return { topics, techniques, sessions, preferences, usedDelta };
 }
 

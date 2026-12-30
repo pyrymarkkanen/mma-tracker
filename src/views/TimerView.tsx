@@ -339,11 +339,19 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
     setShowSavePreset(false);
   };
 
+  const commitRounds = (raw: string) => {
+    const clamped = Math.max(1, Math.min(30, Math.round(Number(raw) || 1)));
+    setRounds(clamped);
+    setRoundsInput(String(clamped));
+  };
+
   const commitWorkMinSec = (minsRaw: string, secsRaw: string) => {
     const m = Math.max(0, Math.min(15, Math.floor(Number(minsRaw) || 0)));
     const s = Math.max(0, Math.min(59, Math.floor(Number(secsRaw) || 0)));
     const total = Math.max(5, Math.min(900, m * 60 + s));
     setWorkSeconds(total);
+    setWorkMinsInput(String(Math.floor(total / 60)));
+    setWorkSecsInput(String(total % 60));
   };
 
   const commitRestMinSec = (minsRaw: string, secsRaw: string) => {
@@ -351,6 +359,8 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
     const s = Math.max(0, Math.min(59, Math.floor(Number(secsRaw) || 0)));
     const total = Math.max(0, Math.min(300, m * 60 + s));
     setRestSeconds(total);
+    setRestMinsInput(String(Math.floor(total / 60)));
+    setRestSecsInput(String(total % 60));
   };
 
   const handleLogSession = () => {
@@ -578,9 +588,13 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
         aria-label="Ajastimen esiasetukset"
       >
         {allPresets.map((preset) => {
+          const isCustomPresetActive = allPresets.some(
+            (p) => Boolean(p.isCustom) && p.id === activePresetId
+          );
           const isMatched =
             activePresetId === preset.id ||
-            (activePresetId !== 'custom' &&
+            (!isCustomPresetActive &&
+              activePresetId !== 'custom' &&
               rounds === preset.rounds &&
               workSeconds === preset.workSeconds &&
               restSeconds === preset.restSeconds);
@@ -726,7 +740,13 @@ export const TimerView: React.FC<TimerViewProps> = ({ onLogFromTimer }) => {
                       setRounds(Math.round(n));
                     }
                   }}
-                  onBlur={() => setRounds(Number(roundsInput) || 1)}
+                  onBlur={() => commitRounds(roundsInput)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      commitRounds(roundsInput);
+                    }
+                  }}
                 />
                 <button
                   type="button"

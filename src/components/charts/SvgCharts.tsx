@@ -295,6 +295,14 @@ function useChartPointerScrub({
     }
   }, []);
 
+  const handlePointerCancel = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.pointerType !== 'touch') return;
+    touchDragRef.current = null;
+    setTouchPinned(false);
+    hoverIdxRef.current = null;
+    setHoverIdx(null);
+  }, []);
+
   const handlePointerLeave = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'touch') return;
     svgRectRef.current = null;
@@ -347,7 +355,7 @@ function useChartPointerScrub({
       onPointerDown: handlePointerDown,
       onPointerMove: handlePointerMove,
       onPointerUp: handlePointerUp,
-      onPointerCancel: handlePointerUp,
+      onPointerCancel: handlePointerCancel,
     },
     containerPointerProps: {
       onPointerLeave: handlePointerLeave,
@@ -1067,13 +1075,13 @@ export function SvgAreaChart<T>({
                 pathLength={1}
                 className="svg-chart-line-draw"
               />
-              {showDots &&
+              {(showDots || seg.length === 1) &&
                 seg.map((pt, pIdx) => (
                   <circle
                     key={pIdx}
                     cx={pt.x}
                     cy={pt.y}
-                    r={3}
+                    r={seg.length === 1 ? 3.5 : 3}
                     fill={strokeColor}
                     className="svg-chart-dot-pop"
                     style={{ '--dot-idx': pIdx } as React.CSSProperties}
@@ -1785,11 +1793,26 @@ export function SvgRadarChart<T>({
   const containerRef = useRef<HTMLDivElement>(null);
   const { width, height: chartHeight } = useChartDimensions(containerRef, height, 360, 260);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const [touchPinned, setTouchPinned] = useState(false);
   const count = data.length;
 
   useEffect(() => {
     setHoverIdx(null);
+    setTouchPinned(false);
   }, [count]);
+
+  useEffect(() => {
+    if (!touchPinned || hoverIdx === null) return undefined;
+    const handleOutside = (e: PointerEvent) => {
+      const container = containerRef.current;
+      if (container && !container.contains(e.target as Node)) {
+        setTouchPinned(false);
+        setHoverIdx(null);
+      }
+    };
+    document.addEventListener('pointerdown', handleOutside, { passive: true });
+    return () => document.removeEventListener('pointerdown', handleOutside);
+  }, [touchPinned, hoverIdx]);
 
   const cx = width / 2;
   const cy = chartHeight / 2;
@@ -1829,7 +1852,11 @@ export function SvgRadarChart<T>({
       className="svg-chart-root recharts-wrapper"
       data-elastic-ignore=""
       style={height !== undefined ? { height } : undefined}
-      onPointerLeave={() => setHoverIdx(null)}
+      onPointerLeave={(e) => {
+        if (e.pointerType !== 'touch') {
+          setHoverIdx(null);
+        }
+      }}
     >
       <svg
         width="100%"
@@ -1869,8 +1896,25 @@ export function SvgRadarChart<T>({
           return (
             <g
               key={idx}
-              onPointerEnter={() => setHoverIdx(idx)}
-              onPointerMove={() => setHoverIdx(idx)}
+              onPointerEnter={(e) => {
+                if (e.pointerType !== 'touch') setHoverIdx(idx);
+              }}
+              onPointerMove={(e) => {
+                if (e.pointerType !== 'touch') setHoverIdx(idx);
+              }}
+              onPointerDown={(e) => {
+                if (e.pointerType === 'touch') {
+                  if (touchPinned && hoverIdx === idx) {
+                    setTouchPinned(false);
+                    setHoverIdx(null);
+                  } else {
+                    setTouchPinned(true);
+                    setHoverIdx(idx);
+                  }
+                } else {
+                  setHoverIdx(idx);
+                }
+              }}
             >
               <line
                 x1={cx}

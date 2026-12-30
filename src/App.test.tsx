@@ -1205,4 +1205,85 @@ describe('Reflexion App integration', () => {
     },
     15000
   );
+
+  it(
+    'prunes deleted topic and technique IDs from restored QuickLog draft',
+    async () => {
+      window.localStorage.setItem(
+        'reflexion_quicklog_draft_v1',
+        JSON.stringify({
+          date: '2026-12-30',
+          durationInput: '60',
+          rpe: 7,
+          sessionTypes: ['technique'],
+          topicIds: ['deleted-topic-id'],
+          techniqueIds: ['deleted-tech-id'],
+          notes: 'Luonnos ilman olemassa olevia aiheita',
+          nextFocus: '',
+          sparringRoundsInput: '',
+          roundDurationInput: '',
+          updatedAt: Date.now(),
+        })
+      );
+
+      render(<App />);
+      expect(
+        await screen.findByRole('heading', { name: TODAY_DATE_HEADING_RE }, { timeout: 10000 })
+      ).toBeInTheDocument();
+
+      fireEvent.click(screen.getAllByRole('button', { name: /Kirjaa treeni/i })[0]);
+      fireEvent.click(await screen.findByRole('button', { name: /Vapaaottelu/i }));
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText(/0 aihetta • 0 tekniikkaa/i)).toBeInTheDocument();
+
+      // Submitting without selecting a real topic is blocked by validation
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Tallenna treeni' }));
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    },
+    15000
+  );
+
+  it(
+    'guards dirty QuickLog edits when clicking TimerMiniBar',
+    async () => {
+      render(<App />);
+      expect(
+        await screen.findByRole('heading', { name: TODAY_DATE_HEADING_RE }, { timeout: 10000 })
+      ).toBeInTheDocument();
+
+      // Create an MMA session first
+      fireEvent.click(screen.getAllByRole('button', { name: /Kirjaa treeni/i })[0]);
+      fireEvent.click(await screen.findByRole('button', { name: /Vapaaottelu/i }));
+      let dialog = await screen.findByRole('dialog');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Nyrkkeily' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Tallenna treeni' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
+
+      // Start round timer so TimerMiniBar appears
+      fireEvent.click(screen.getAllByRole('button', { name: /Ajastin/i })[0]);
+      expect(await screen.findByRole('heading', { name: 'Eräajastin' })).toBeInTheDocument();
+      fireEvent.click(await screen.findByRole('button', { name: 'Käynnistä' }));
+
+      // Go to History and edit the session
+      fireEvent.click(screen.getAllByRole('button', { name: /Historia/i })[0]);
+      expect(await screen.findByRole('heading', { name: 'Historia' })).toBeInTheDocument();
+      const miniBar = await screen.findByRole('button', { name: 'Avaa ajastinnäkymä' });
+      fireEvent.click(screen.getByRole('button', { name: /näytä tiedot/i }));
+      fireEvent.click(await screen.findByRole('button', { name: /Muokkaa/i }));
+
+      dialog = await screen.findByRole('dialog');
+      fireEvent.click(within(dialog).getByRole('button', { name: /Muistiinpanot/i }));
+      const notesField = within(dialog).getByPlaceholderText(/Mikä toimi/i);
+      fireEvent.change(notesField, { target: { value: 'Keskeneräinen muokkaus' } });
+
+      // Clicking TimerMiniBar must open the discard confirmation dialog
+      fireEvent.click(miniBar);
+      expect(
+        await screen.findByRole('heading', { name: 'Hylätäänkö tallentamattomat muutokset?' })
+      ).toBeInTheDocument();
+    },
+    20000
+  );
 });

@@ -8,6 +8,7 @@ import {
   importAppDataJson,
   loadAppData,
   MAX_IMPORT_FILE_BYTES,
+  sanitizeGymWorkout,
   sanitizeHexColor,
   sanitizeSafeUrl,
   STORAGE_KEY,
@@ -483,5 +484,121 @@ describe('storage JSON export/import', () => {
     } finally {
       (globalThis as { window?: unknown }).window = prevWindow;
     }
+  });
+
+  it('deduplicates duplicate entity IDs on JSON import (keeping the last entry)', () => {
+    const imported = importAppDataJson(
+      JSON.stringify({
+        version: 1,
+        topics: [
+          { id: 't-1', name: 'Old', color: '#111111', category: 'mma' },
+          { id: 't-1', name: 'New', color: '#222222', category: 'mma' },
+        ],
+        techniques: [
+          {
+            id: 'tech-1',
+            name: 'First',
+            topicId: 't-1',
+            proficiency: 'learning',
+            notes: '',
+            createdAt: '2026-12-01T10:00:00.000Z',
+          },
+          {
+            id: 'tech-1',
+            name: 'Second',
+            topicId: 't-1',
+            proficiency: 'go_to',
+            notes: '',
+            createdAt: '2026-12-02T10:00:00.000Z',
+          },
+        ],
+        sessions: [
+          {
+            id: 's-1',
+            date: '2026-12-10',
+            durationMinutes: 45,
+            rpe: 6,
+            sessionTypes: ['technique'],
+            topicIds: ['t-1'],
+            techniqueIds: [],
+            notes: 'First',
+          },
+          {
+            id: 's-1',
+            date: '2026-12-10',
+            durationMinutes: 90,
+            rpe: 8,
+            sessionTypes: ['sparring'],
+            topicIds: ['t-1'],
+            techniqueIds: [],
+            notes: 'Second',
+          },
+        ],
+      })
+    );
+
+    expect(imported.topics).toHaveLength(1);
+    expect(imported.topics[0].name).toBe('New');
+    expect(imported.techniques).toHaveLength(1);
+    expect(imported.techniques[0].name).toBe('Second');
+    expect(imported.sessions).toHaveLength(1);
+    expect(imported.sessions[0].notes).toBe('Second');
+    expect(imported.sessions[0].durationMinutes).toBe(90);
+  });
+
+  it('enforces the 64 KB UTF-8 JSON cap in sanitizeGymWorkout', () => {
+    const hugeWorkout = {
+      name: 'Iso treeni',
+      exercises: Array.from({ length: 40 }, (_, i) => ({
+        id: `gex-${i}`,
+        exerciseId: `ex-${i}`,
+        exerciseName: `Liike ${i}`,
+        restSeconds: 120,
+        notes: 'äöå'.repeat(80),
+        sets: Array.from({ length: 30 }, (_, j) => ({
+          id: `set-${i}-${j}`,
+          weightKg: 100,
+          reps: 5,
+          type: 'normal',
+          completed: true,
+        })),
+      })),
+    };
+
+    const sanitized = sanitizeGymWorkout(hugeWorkout);
+    expect(sanitized).toBeDefined();
+    const bytes = new TextEncoder().encode(JSON.stringify(sanitized)).byteLength;
+    expect(bytes).toBeLessThanOrEqual(65_536);
+  });
+
+  it('preserves and sanitizes TrainingTemplate.gymWorkout in sanitizePreferences', () => {
+    const prefs = sanitizePreferences({
+      templates: [
+        {
+          id: 'tpl-gym-1',
+          name: 'Voimapohja',
+          durationMinutes: 75,
+          rpe: 8,
+          sessionTypes: ['gym'],
+          topicIds: [],
+          gymWorkout: {
+            name: 'Yläkroppa',
+            exercises: [
+              {
+                id: 'gex-1',
+                exerciseId: 'ex-bench-press',
+                exerciseName: 'Bench Press',
+                restSeconds: 180,
+                sets: [{ id: 's-1', weightKg: 80, reps: 8, type: 'normal', completed: false }],
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+    expect(prefs.templates).toHaveLength(1);
+    expect(prefs.templates[0].gymWorkout?.name).toBe('Yläkroppa');
+    expect(prefs.templates[0].gymWorkout?.exercises).toHaveLength(1);
   });
 });

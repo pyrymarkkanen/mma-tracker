@@ -222,6 +222,7 @@ const AppContent: React.FC = () => {
   const quickLogBeforeCloseRef = useRef<(() => boolean) | null>(null);
   const quickLogOpenRef = useRef(quickLogOpen);
   quickLogOpenRef.current = quickLogOpen;
+  const pushedLogHashRef = useRef(false);
 
   useEffect(() => {
     if (quickLogOpen) setQuickLogMounted(true);
@@ -327,7 +328,15 @@ const AppContent: React.FC = () => {
   };
 
   const handleTabChange = (tab: NavTab) => {
+    if (
+      quickLogOpen &&
+      quickLogBeforeCloseRef.current &&
+      !quickLogBeforeCloseRef.current()
+    ) {
+      return;
+    }
     setQuickLogOpen(false);
+    pushedLogHashRef.current = false;
     setActiveTab(tab);
     setHashSilentlyIfNeeded(hashForTab(tab, homeSubView));
   };
@@ -338,6 +347,9 @@ const AppContent: React.FC = () => {
     setQuickLogSessionKey((k) => k + 1);
     setQuickLogMounted(true);
     setQuickLogOpen(true);
+    if (typeof window !== 'undefined' && window.location.hash !== '#log') {
+      pushedLogHashRef.current = true;
+    }
     setHashSilentlyIfNeeded('#log');
   };
 
@@ -355,12 +367,22 @@ const AppContent: React.FC = () => {
     setQuickLogSessionKey((k) => k + 1);
     setQuickLogMounted(true);
     setQuickLogOpen(true);
+    if (typeof window !== 'undefined' && window.location.hash !== '#log') {
+      pushedLogHashRef.current = true;
+    }
     setHashSilentlyIfNeeded('#log');
   };
 
   const handleCloseQuickLog = () => {
     setQuickLogOpen(false);
-    setHashSilentlyIfNeeded(hashForTab(activeTab, homeSubView));
+    if (typeof window !== 'undefined' && window.location.hash === '#log') {
+      if (pushedLogHashRef.current) {
+        pushedLogHashRef.current = false;
+        window.history.back();
+      } else {
+        window.history.replaceState(null, '', hashForTab(activeTab, homeSubView));
+      }
+    }
   };
 
   const handleAfterCloseQuickLog = useCallback(() => {

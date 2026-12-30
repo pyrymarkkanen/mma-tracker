@@ -307,4 +307,41 @@ describe('SvgCharts', () => {
     expect(pointsAfter).not.toBe(pointsMid);
     expect(pointsAfter).not.toBe(pointsBefore);
   });
+
+  it('dismisses touch-pinned tooltip on pointercancel and renders single-point dot in SvgAreaChart', () => {
+    const data = [
+      { label: 'W1', value: 10 },
+      { label: 'W2', value: 20 },
+    ];
+    const { container, unmount } = render(
+      <SvgBarChart
+        data={data}
+        height={240}
+        getLabel={(d) => d.label}
+        getValue={(d) => d.value}
+        renderTooltip={(item) => <div>{`CancelTip: ${item.label}`}</div>}
+      />
+    );
+    const svg = container.querySelector('svg.svg-chart-canvas') as SVGSVGElement;
+    mockSvgRect(svg);
+
+    dispatchPointer(svg, 'pointerdown', { pointerType: 'touch', clientX: 150, clientY: 120 });
+    expect(screen.getByText('CancelTip: W1')).toBeInTheDocument();
+
+    dispatchPointer(svg, 'pointercancel', { pointerType: 'touch', clientX: 150, clientY: 160 });
+    expect(screen.queryByText(/CancelTip:/)).not.toBeInTheDocument();
+    expect(svg).not.toHaveClass('has-hover');
+    unmount();
+
+    const singlePoint = render(
+      <SvgAreaChart
+        data={[{ label: 'Only', value: 42 }]}
+        height={200}
+        showDots={false}
+        getLabel={(d) => d.label}
+        getValue={(d) => d.value}
+      />
+    );
+    expect(singlePoint.container.querySelectorAll('.svg-chart-dot-pop')).toHaveLength(1);
+  });
 });

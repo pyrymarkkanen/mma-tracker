@@ -339,7 +339,7 @@ interface GymSetRowProps {
     patch: Partial<Pick<GymSet, 'weightKg' | 'reps' | 'type'>>
   ) => void;
   onToggleSetComplete: (workoutExId: string, exerciseId: string, set: GymSet) => void;
-  onRemoveSet: (workoutExId: string, setId: string, fromSwipe?: boolean) => void;
+  onRemoveSet: (workoutExId: string, setId: string, fromSwipe?: boolean) => boolean;
   onRequestRemoveLastSet: (workoutExId: string, exerciseName: string) => void;
 }
 
@@ -412,6 +412,7 @@ const GymSetRow = React.memo<GymSetRowProps>(({
       wrap.classList.remove('is-armed');
     }
     if (!row) return;
+    row.classList.remove('is-committing-delete');
     if (shouldSkipMotion()) {
       row.classList.remove('is-snapping');
       row.style.transform = '';
@@ -536,16 +537,30 @@ const GymSetRow = React.memo<GymSetRowProps>(({
         snapBack();
         onRequestRemoveLastSet(workoutExId, exerciseName);
       } else {
-        if (!shouldSkipMotion() && rowRef.current) {
-          rowRef.current.classList.add('is-committing-delete');
-          rowRef.current.style.transform = 'translate3d(102%, 0, 0)';
+        const accepted = onRemoveSet(workoutExId, set.id, true);
+        if (accepted) {
+          if (!shouldSkipMotion() && rowRef.current) {
+            rowRef.current.classList.add('is-committing-delete');
+            rowRef.current.style.transform = 'translate3d(102%, 0, 0)';
+          }
+        } else {
+          snapBack();
+          onRequestRemoveLastSet(workoutExId, exerciseName);
         }
-        onRemoveSet(workoutExId, set.id, true);
       }
     } else {
       snapBack();
     }
   };
+
+  useEffect(() => {
+    if (!isExiting && !isSwipeExiting && !swipeRef.current && rowRef.current) {
+      rowRef.current.classList.remove('is-committing-delete');
+      rowRef.current.style.transform = '';
+      wrapRef.current?.classList.remove('is-armed', 'is-swiping');
+      wrapRef.current?.style.removeProperty('--swipe-progress');
+    }
+  }, [isExiting, isSwipeExiting]);
 
   const handleClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
     if (suppressClickRef.current) {
@@ -1041,12 +1056,24 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
   );
 
   const handleRemoveSet = useCallback(
-    (workoutExId: string, setId: string, fromSwipe = false) => {
+    (workoutExId: string, setId: string, fromSwipe = false): boolean => {
+      const targetEx = activeWorkout.exercises.find((e) => e.id === workoutExId);
+      if (targetEx) {
+        let pendingOther = 0;
+        for (const pending of removeTimersRef.current.values()) {
+          if (pending.workoutExId === workoutExId && pending.setId !== setId) {
+            pendingOther += 1;
+          }
+        }
+        if (targetEx.sets.length - pendingOther <= 1) {
+          return false;
+        }
+      }
       if (shouldSkipMotion()) {
         removeSet(workoutExId, setId);
-        return;
+        return true;
       }
-      if (removeTimersRef.current.has(setId)) return;
+      if (removeTimersRef.current.has(setId)) return true;
 
       if (fromSwipe) {
         const collapseTid = window.setTimeout(() => {
@@ -1066,7 +1093,7 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
           });
         }, 350);
         removeTimersRef.current.set(setId, { tid, collapseTid, workoutExId, setId });
-        return;
+        return true;
       }
 
       setExitingSets((prev) => {
@@ -1084,8 +1111,9 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
         });
       }, 180);
       removeTimersRef.current.set(setId, { tid, workoutExId, setId });
+      return true;
     },
-    [removeSet]
+    [activeWorkout.exercises, removeSet]
   );
   const completedSets = countCompletedSets({
     name: activeWorkout.name,
@@ -1410,6 +1438,13 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
                           const exitMode = exitingSets.get(set.id);
                           const isExiting = exitMode !== undefined;
                           const isSwipeExiting = exitMode === 'swipe';
+                          let pendingRemoveForExercise = 0;
+                          for (const pending of removeTimersRef.current.values()) {
+                            if (pending.workoutExId === ex.id && pending.setId !== set.id) {
+                              pendingRemoveForExercise += 1;
+                            }
+                          }
+                          const isLastRemainingSet = ex.sets.length - pendingRemoveForExercise <= 1;
 
                           return (
                             <GymSetRow
@@ -1426,7 +1461,7 @@ const GymWorkoutExpandedSheet: React.FC<GymWorkoutExpandedSheetProps> = ({
                               isJustPr={isJustPr}
                               isExiting={isExiting}
                               isSwipeExiting={isSwipeExiting}
-                              isLastSet={ex.sets.length <= 1}
+                              isLastSet={isLastRemainingSet}
                               onCycleSetType={handleCycleSetType}
                               onUpdateSet={updateSet}
                               onToggleSetComplete={handleToggleSetComplete}

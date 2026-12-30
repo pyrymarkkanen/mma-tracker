@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AcwrResult, AcwrStatus, formatDecimalFi } from '../../utils/analytics';
 import { shouldSkipMotion } from '../../utils/motion';
 import { RollingNumber } from '../RollingNumber';
@@ -38,17 +38,35 @@ export const ACWR_META: Record<
   },
 };
 
-const SVG_WIDTH = 360;
+const DEFAULT_SVG_WIDTH = 360;
 const PAD_X = 12;
-const TRACK_WIDTH = SVG_WIDTH - PAD_X * 2;
 const TICK_COUNT = 41; // 0.00 to 2.00 in 0.05 increments
 
-function ratioToX(ratio: number): number {
-  const clamped = Math.min(2, Math.max(0, ratio));
-  return PAD_X + (clamped / 2) * TRACK_WIDTH;
-}
-
 export const AcwrCalibratedGauge: React.FC<AcwrCalibratedGaugeProps> = React.memo(({ acwr }) => {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [svgWidth, setSvgWidth] = useState(DEFAULT_SVG_WIDTH);
+
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const measure = () => {
+      const next = Math.max(240, Math.round(el.getBoundingClientRect().width));
+      if (next > 0) {
+        setSvgWidth((prev) => (Math.abs(prev - next) >= 1 ? next : prev));
+      }
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const trackWidth = svgWidth - PAD_X * 2;
+  const ratioToX = (ratio: number): number => {
+    const clamped = Math.min(2, Math.max(0, ratio));
+    return PAD_X + (clamped / 2) * trackWidth;
+  };
+
   const meta = ACWR_META[acwr.status];
   const ratioFormatted = acwr.ratio !== null ? formatDecimalFi(acwr.ratio, 2) : '—';
   const needleX = acwr.ratio !== null ? ratioToX(acwr.ratio) : null;
@@ -99,6 +117,7 @@ export const AcwrCalibratedGauge: React.FC<AcwrCalibratedGaugeProps> = React.mem
       </div>
 
       <div
+        ref={wrapRef}
         className="acwr-vernier-wrap"
         role="meter"
         aria-label="Kuormitustasapaino ACWR"
@@ -109,8 +128,7 @@ export const AcwrCalibratedGauge: React.FC<AcwrCalibratedGaugeProps> = React.mem
       >
         <svg
           className="acwr-vernier-svg"
-          viewBox={`0 0 ${SVG_WIDTH} 50`}
-          preserveAspectRatio="none"
+          viewBox={`0 0 ${svgWidth} 50`}
           aria-hidden="true"
         >
           {/* Faded underload (<0.8), optimal (0.8-1.3), elevated (1.3-1.5), high (>1.5) */}

@@ -807,4 +807,45 @@ describe('TimerContext 10s warning clapper', () => {
     expect(staleRelease).toHaveBeenCalledTimes(1);
     expect(harness.timer.wakeLockActive).toBe(false);
   });
+
+  it('preserves sub-second remaining time across repeated pause/resume without inflating duration', () => {
+    const harness = setupTimerHarness();
+    act(() => {
+      harness.timer.setRounds(1);
+      harness.timer.setWorkSeconds(5);
+      harness.timer.setPrepSeconds(0);
+    });
+
+    act(() => {
+      harness.timer.startOrPause();
+    });
+    expect(harness.timer.phase).toBe('work');
+
+    // Run 500ms -> 4500ms left, pause & resume 3 times
+    for (let i = 0; i < 3; i += 1) {
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
+      act(() => {
+        harness.timer.startOrPause(); // pause
+      });
+      act(() => {
+        vi.advanceTimersByTime(2000); // paused time does not count
+      });
+      act(() => {
+        harness.timer.startOrPause(); // resume
+      });
+    }
+
+    // 3 * 500ms = 1500ms elapsed, so 3500ms remain (not inflated to 4000–5000ms)
+    expect(harness.timer.phase).toBe('work');
+    act(() => {
+      vi.advanceTimersByTime(3400);
+    });
+    expect(harness.timer.phase).toBe('work');
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    expect(harness.timer.phase).toBe('finished');
+  });
 });

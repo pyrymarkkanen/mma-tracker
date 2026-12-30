@@ -123,7 +123,35 @@ const MAX_SESSION_TOPIC_IDS = 100;
 const MAX_SESSION_TECHNIQUE_IDS = 200;
 const MAX_GYM_EXERCISES_PER_WORKOUT = 100;
 const MAX_GYM_SETS_PER_EXERCISE = 50;
+export const MAX_GYM_WORKOUT_JSON_BYTES = 65_536;
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+const utf8Encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+
+function utf8ByteLength(value: string): number {
+  if (utf8Encoder) {
+    return utf8Encoder.encode(value).byteLength;
+  }
+  let bytes = 0;
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x7f) bytes += 1;
+    else if (code <= 0x7ff) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      bytes += 4;
+      i += 1;
+    } else bytes += 3;
+  }
+  return bytes;
+}
+
+function dedupeById<T extends { id: string }>(items: T[]): T[] {
+  const map = new Map<string, T>();
+  for (const item of items) {
+    map.set(item.id, item);
+  }
+  return Array.from(map.values());
+}
 
 export function sanitizeHexColor(raw: unknown, fallback: string = '#3b82f6'): string {
   if (typeof raw !== 'string') return fallback;
@@ -231,11 +259,38 @@ export function sanitizeGymWorkout(raw: unknown): GymWorkoutData | undefined {
   const name = isNonEmptyString(raw.name) ? raw.name.trim().slice(0, 80) : 'Kuntosalitreeni';
   const routineId = isNonEmptyString(raw.routineId) ? raw.routineId.trim() : undefined;
 
-  return {
+  const result: GymWorkoutData = {
     name,
     ...(routineId ? { routineId } : {}),
     exercises,
   };
+
+  if (utf8ByteLength(JSON.stringify(result)) > MAX_GYM_WORKOUT_JSON_BYTES) {
+    // First strip exercise notes from the end
+    for (let i = result.exercises.length - 1; i >= 0; i -= 1) {
+      if (result.exercises[i].notes) {
+        delete result.exercises[i].notes;
+        if (utf8ByteLength(JSON.stringify(result)) <= MAX_GYM_WORKOUT_JSON_BYTES) {
+          return result;
+        }
+      }
+    }
+    // Then trim sets / exercises from the end until serialized JSON fits Postgres CHECK limit
+    for (let i = result.exercises.length - 1; i >= 0; i -= 1) {
+      const ex = result.exercises[i];
+      while (ex.sets.length > 0 && utf8ByteLength(JSON.stringify(result)) > MAX_GYM_WORKOUT_JSON_BYTES) {
+        ex.sets.pop();
+      }
+      if (utf8ByteLength(JSON.stringify(result)) <= MAX_GYM_WORKOUT_JSON_BYTES) {
+        return result;
+      }
+      if (ex.sets.length === 0) {
+        result.exercises.pop();
+      }
+    }
+  }
+
+  return result;
 }
 
 export function validateAppData(raw: unknown): AppData {
@@ -370,9 +425,9 @@ export function validateAppData(raw: unknown): AppData {
 
   return {
     version: 1,
-    topics,
-    techniques,
-    sessions,
+    topics: dedupeById(topics),
+    techniques: dedupeById(techniques),
+    sessions: dedupeById(sessions),
     ...(preferences ? { preferences } : {}),
   };
 }
